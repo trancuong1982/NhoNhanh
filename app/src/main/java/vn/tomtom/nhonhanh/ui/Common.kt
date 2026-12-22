@@ -1,0 +1,156 @@
+package vn.tomtom.nhonhanh.ui
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import vn.tomtom.nhonhanh.App
+import vn.tomtom.nhonhanh.core.Checks
+import vn.tomtom.nhonhanh.core.Term
+import vn.tomtom.nhonhanh.core.Text as T
+import vn.tomtom.nhonhanh.data.Attachment
+import vn.tomtom.nhonhanh.data.Full
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+fun day(t: Long): String {
+    val now = Calendar.getInstance()
+    val c = Calendar.getInstance().apply { timeInMillis = t }
+    val sameYear = now[Calendar.YEAR] == c[Calendar.YEAR]
+    fun f(p: String) = SimpleDateFormat(p, Locale("vi")).format(Date(t))
+    return when {
+        sameYear && now[Calendar.DAY_OF_YEAR] == c[Calendar.DAY_OF_YEAR] -> "Hôm nay, " + f("HH:mm")
+        sameYear -> f("dd/MM")
+        else -> f("dd/MM/yyyy")
+    }
+}
+
+fun bytes(n: Long): String = when {
+    n >= 1L shl 20 -> String.format(Locale("vi"), "%.1f MB", n / 1048576.0)
+    n >= 1024 -> "${n / 1024} KB"
+    else -> "$n byte"
+}
+
+fun iconOf(a: Attachment): ImageVector = if (a.isImage) Ic.image else if (a.isAudio) Ic.audio else Ic.doc
+fun iconOf(f: Full): ImageVector = f.files.firstOrNull()?.let { iconOf(it) }
+    ?: if (f.note.url != null) Ic.link else if (Checks.has(f.note.body)) Ic.check else Ic.note
+
+fun kindOf(f: Full): String {
+    val n = f.files.size
+    return when {
+        n > 0 && f.files.all { it.isImage } -> "$n ảnh"
+        n > 0 && f.files.all { it.isAudio } -> "$n âm thanh"
+        n > 0 -> "$n tệp"
+        f.note.url != null -> "Link"
+        Checks.has(f.note.body) -> "Checklist"
+        else -> "Ghi chú"
+    }
+}
+
+@Composable
+fun rememberThumb(app: App, a: Attachment): State<ImageBitmap?> = produceState<ImageBitmap?>(null, a.sha256) {
+    if (a.isImage) value = withContext(Dispatchers.IO) { app.repo.files.thumb(a.sha256)?.asImageBitmap() }
+}
+
+@Composable
+fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modifier) {
+    val img = if (a != null && a.isImage) rememberThumb(app, a).value else null
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
+        if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+fun marked(s: String, terms: List<Term>) = buildAnnotatedString {
+    append(s)
+    val c = highlight()
+    T.hits(s, terms).forEach { addStyle(SpanStyle(background = c), it.first, it.last + 1) }
+}
+
+@Composable
+fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) { Column(content = content) }
+
+@Composable
+fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        val a = f.files.firstOrNull()
+        Thumb(app, a, iconOf(f), Modifier.size(52.dp))
+        Column(Modifier.weight(1f)) {
+            Text(f.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (f.note.pinned) Icon(Ic.pin, "Đã ghim", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        end()
+    }
+
+@Composable
+fun IconBtn(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) =
+    IconButton(onClick, Modifier.size(48.dp)) { Icon(icon, label, tint = tint) }
+
+@Composable
+fun Empty(title: String, text: String, action: @Composable () -> Unit = {}) =
+    Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        action()
+    }
+
+@Composable
+fun Confirm(title: String, text: String, yes: String, onNo: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onDismissRequest = onNo, title = { Text(title) }, text = { Text(text) },
+    confirmButton = { TextButton(onYes) { Text(yes) } }, dismissButton = { TextButton(onNo) { Text("Không") } })
+
+fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()
+
+fun openLink(c: Context, url: String) = try {
+    c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+} catch (e: ActivityNotFoundException) { toast(c, "Máy chưa có app mở link này") }
+
+suspend fun uriOf(app: App, a: Attachment): Uri = withContext(Dispatchers.IO) {
+    FileProvider.getUriForFile(app, "${app.packageName}.files", app.repo.files.export(a))
+}
+
+suspend fun openFile(app: App, c: Context, a: Attachment) = try {
+    c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(app, a), a.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+} catch (e: ActivityNotFoundException) { toast(c, "Máy chưa có app mở loại tệp này") }
+
+suspend fun share(app: App, c: Context, text: String, files: List<Attachment>) {
+    val uris = ArrayList(files.map { uriOf(app, it) })
+    val i = Intent(if (uris.size > 1) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
+    if (text.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, text)
+    if (uris.isEmpty()) i.type = "text/plain" else {
+        i.type = if (files.all { it.isImage }) "image/*" else if (files.size == 1) files[0].mime else "*/*"
+        if (uris.size == 1) i.putExtra(Intent.EXTRA_STREAM, uris[0]) else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        i.clipData = ClipData.newRawUri("", uris[0]).also { cd -> uris.drop(1).forEach { u -> cd.addItem(ClipData.Item(u)) } }
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    c.startActivity(Intent.createChooser(i, "Chia sẻ ghi nhớ"))
+}

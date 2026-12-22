@@ -1,0 +1,136 @@
+package vn.tomtom.nhonhanh.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.exifinterface.media.ExifInterface
+import vn.tomtom.nhonhanh.core.Magic
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+
+class Imported(val sha: String, val name: String, val mime: String, val size: Long, val tmp: File)
+
+/** Tệp gốc được chép nguyên vẹn vào vùng riêng của app, đặt tên theo SHA-256 nên tệp giống nhau chỉ lưu một lần. */
+class FileStore(private val c: Context) {
+    private val blobs = File(c.filesDir, "blob").apply { mkdirs() }
+    private val tmp = File(c.filesDir, "tmp").apply { mkdirs() }
+    private val thumbs = File(c.cacheDir, "thumb").apply { mkdirs() }
+
+    fun file(sha: String) = File(blobs, sha)
+
+    fun read(uri: Uri): Imported {
+        // Không cho app khác đẩy đường dẫn trỏ vào chính vùng dữ liệu riêng của Nhớ Nhanh.
+        if (uri.scheme != "content") throw IOException("Nguồn tệp không được hỗ trợ")
+        var name = "tệp"
+        var declaredSize = -1L
+        runCatching {
+            c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) {
+                    if (!it.isNull(0)) name = it.getString(0)
+                    if (!it.isNull(1)) declaredSize = it.getLong(1)
+                }
+            }
+        }
+        if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
+        if (declaredSize > 0 && declaredSize + RESERVE > blobs.usableSpace) throw IOException("Máy không đủ dung lượng trống")
+        val out = File.createTempFile("in", null, tmp)
+        try {
+            val md = MessageDigest.getInstance("SHA-256")
+            var size = 0L
+            val head = ByteArray(16)
+            var headLen = 0
+            val input = c.contentResolver.openInputStream(uri) ?: throw IOException("Không mở được tệp")
+            input.use { i ->
+                FileOutputStream(out).use { o ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = i.read(buf)
+                        if (n < 0) break
+                        for (k in 0 until n) { if (headLen >= head.size) break; head[headLen++] = buf[k] }
+                        size += n
+                        if (size > MAX) throw IOException("Tệp lớn hơn 500 MB")
+                        md.update(buf, 0, n)
+                        o.write(buf, 0, n)
+                    }
+                    o.fd.sync()
+                }
+            }
+            if (size == 0L) throw IOException("Tệp rỗng")
+            if (declaredSize > 0 && size < declaredSize) throw IOException("Tệp chép chưa đủ")
+            val sha = md.digest().joinToString("") { "%02x".format(it) }
+            val mime = Magic.mime(head.copyOf(headLen), c.contentResolver.getType(uri))
+            return Imported(sha, name.substringAfterLast('/').take(120), mime, size, out)
+        } catch (e: Throwable) {
+            out.delete()
+            throw e
+        }
+    }
+
+    /** Gọi khi đang giữ khóa tệp. */
+    fun commit(i: Imported) {
+        val f = file(i.sha)
+        if (f.exists() && f.length() == i.size) { i.tmp.delete(); return }
+        if (!i.tmp.renameTo(f)) throw IOException("Không ghi được tệp vào bộ nhớ")
+    }
+
+    fun deleteBlob(sha: String) {
+        file(sha).delete()
+        File(thumbs, sha).delete()
+    }
+
+    /** Dọn tệp mồ côi do app bị tắt giữa chừng. Chỉ đụng tệp cũ hơn một ngày. */
+    fun sweep(used: Set<String>) {
+        val old = System.currentTimeMillis() - 86_400_000
+        tmp.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+        blobs.listFiles()?.forEach { if (it.name !in used && it.lastModified() < old) it.delete() }
+        listOf("cam", "share").forEach { d -> File(c.cacheDir, d).listFiles()?.forEach { if (it.lastModified() < old) it.deleteRecursively() } }
+    }
+
+    fun usedBytes(): Long = blobs.listFiles()?.sumOf { it.length() } ?: 0L
+
+    /** null khi ảnh hỏng hoặc máy không đọc được định dạng; tệp gốc vẫn còn. */
+    fun thumb(sha: String): Bitmap? {
+        val t = File(thumbs, sha)
+        if (t.exists()) BitmapFactory.decodeFile(t.path)?.let { return it }
+        val b = decode(sha, 480) ?: return null
+        runCatching {
+            val p = File(thumbs, "$sha.part")
+            FileOutputStream(p).use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+            p.renameTo(t)
+        }
+        return b
+    }
+
+    fun decode(sha: String, edge: Int): Bitmap? = try {
+        val path = file(sha).path
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, o)
+        if (o.outWidth <= 0) null else {
+            var s = 1
+            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= edge) s *= 2
+            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })?.let { b ->
+                val deg = runCatching { ExifInterface(path).rotationDegrees }.getOrDefault(0)
+                if (deg == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(deg.toFloat()) }, true)
+            }
+        }
+    } catch (e: OutOfMemoryError) { null }
+
+    /** Bản sao tạm mang tên thật để mở hoặc chia sẻ ra app khác. */
+    fun export(a: Attachment): File {
+        val dir = File(c.cacheDir, "share/${a.id}").apply { mkdirs() }
+        val safe = a.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trimStart('.').ifBlank { "tep" }
+        val f = File(dir, safe)
+        file(a.sha256).copyTo(f, overwrite = true)
+        return f
+    }
+
+    companion object {
+        const val MAX = 500L * 1024 * 1024
+        const val RESERVE = 50L * 1024 * 1024
+    }
+}
