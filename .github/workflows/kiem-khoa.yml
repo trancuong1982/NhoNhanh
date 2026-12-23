@@ -1,4 +1,5 @@
 name: Kiểm khóa trong Secrets
+# Lan kiem 1798021975
 # Chỉ in có hay không, mở được hay không, và vân tay công khai. Không in giá trị, độ dài hay mật khẩu.
 on:
   workflow_dispatch:
