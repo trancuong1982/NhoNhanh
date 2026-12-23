@@ -1,7 +1,21 @@
 #!/bin/bash
 # Kiểm thử đầy đủ trên máy ảo CI. $1: thư mục bản 0.2.0 để thử cài đè và tắt tiến trình thật (có thể trống)
 adb shell settings put global window_animation_scale 0; adb shell mkdir -p /sdcard/nnshot
-gradle connectedDebugAndroidTest --no-daemon; R=$?
+gradle connectedDebugAndroidTest --no-daemon 2>&1 | tee lan1.txt; R=${PIPESTATUS[0]}
+# Khung kiểm thử Compose đôi khi vẽ giao diện trên luồng nền (app thật luôn vẽ trên luồng chính), làm chính nó hỏng.
+# Chỉ đúng hai vết lỗi đó mới được chạy lại MỘT lần, và phải ghi vào ghi chú bản nháp. Lỗi khác vẫn là lỗi.
+# LapTest bên dưới thử cùng thao tác trên app thật, không qua khung này.
+rm -f chay-lai.txt
+if [ $R != 0 ] && grep -qE 'SlotTableKt\.dataAnchor|Calling: arch_disk_io' lan1.txt && [ "$(grep -cE '\] .*FAILED' lan1.txt)" = 1 ]; then
+  grep -E '\] .*FAILED' lan1.txt | sed 's/\x1b\[[0-9;]*m//g; s/\[emulator.*//' > chay-lai.txt; echo "CHAY LAI vi loi luong cua khung thu: $(cat chay-lai.txt)"
+  gradle connectedDebugAndroidTest --no-daemon; R=$?
+fi
+adb logcat -d -s NNDO
+if [ $R = 0 ]; then
+  P=vn.tomtom.nhonhanh.thu; RUN=$P.test/androidx.test.runner.AndroidJUnitRunner
+  gradle installDebug installDebugAndroidTest --no-daemon -q; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+  adb shell am instrument -w -e lap 25 -e class vn.tomtom.nhonhanh.LapTest $RUN | tee that.txt | cut -c1-300 | head -20; grep -q "OK (1 test)" that.txt && echo "APP THAT 25 lan: DAT" || { echo "LapTest FAILED"; R=1; }
+fi
 adb pull /sdcard/nnshot || true
 if [ -n "$1" ] && [ $R = 0 ]; then
   P=vn.tomtom.nhonhanh.thu; RUN=$P.test/androidx.test.runner.AndroidJUnitRunner
