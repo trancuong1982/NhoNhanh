@@ -133,7 +133,7 @@ class BackupJob(private val app: App) {
                 if ((app.repo.files.info(to)?.second ?: 0) > 0) { mine = false; throw BackupError("Tệp đã chọn có sẵn nội dung. Hãy đặt tên khác để không mất bản sao lưu cũ") }
                 pack.parentFile!!.mkdirs()
                 // Gói và kiểm trong máy trước, đạt rồi mới chép ra nơi người dùng chọn, sau đó đọc lại chính tệp đó.
-                val m = java.io.FileOutputStream(pack).use { o -> app.backup.export(app.repo, o, pw, step("Đang đóng gói")).also { o.fd.sync() } }
+                val m = java.io.FileOutputStream(pack).use { o -> app.backup.export(app.repo, o, pw, step("Đang đóng gói")) }
                 pack.inputStream().use { app.backup.scan(it, pw, progress = step("Đang kiểm từng tệp")) }
                 val want = Book.sha(pack)
                 (r.openOutputStream(to, "wt") ?: throw BackupError("Không ghi được vào nơi đã chọn")).use { o -> val all = pack.length().coerceAtLeast(1); var n = 0L; val p = step("Đang chép ra nơi đã chọn"); pack.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); n += k; p(n.toFloat() / all) } } }

@@ -55,6 +55,24 @@ class SaoLuuTest {
     private suspend fun laA(m: May) { assertEquals(2, m.r.search("so a ghi nho").total); assertEquals(1, m.r.search("wal").total); m.r.dao.active().first().forEach { n -> n.files.single().let { assertEquals(it.sha256, Book.sha(m.r.files.file(it.sha256))) } }; assertTrue(Book.check(m.cho.db, m.cho.blobs, true).whole) }
     private suspend fun laB(m: May) { assertEquals("sổ B", m.r.dao.active().first().single().note.body); assertEquals(0, m.r.search("wal").total) }
 
+    /** Lỗi chỉ lộ khi thử APK đã ký: nút Sao lưu gọi sync trên tệp đã đóng nên luôn báo không ghi được. Bài này đi qua đúng việc mà nút bấm chạy. */
+    @Test fun nutSaoLuuGhiRaTepNgoaiRoiDocLaiDuoc() = runBlocking {
+        val app = c.applicationContext as App; val j = app.backupJob
+        suspend fun doi(co: String) { val t = System.currentTimeMillis(); while (!j.state.value.toString().startsWith(co)) { if (System.currentTimeMillis() - t > 90_000) fail("chờ $co, đang là ${j.state.value}"); kotlinx.coroutines.delay(100) } }
+        val id = app.repo.newDraft(); app.repo.attach(id, tep("nut.png", Mau.anh(77))).getOrThrow(); app.repo.save(id, "", "ghi nhớ thử nút sao lưu")
+        for (pw in listOf("matkhau2027", null)) {
+            val u = tep("nut-${pw != null}.nnbk", ByteArray(0))
+            j.state.value = ""; j.save(u, pw?.toCharArray()); doi("Said")
+            assertTrue("${j.state.value}", "Đã sao lưu đủ và kiểm lại" in j.state.value.toString())
+            val ra = c.contentResolver.openInputStream(u)!!.use { it.readBytes() }; assertTrue(ra.size > 1000)
+            // Chọn lại đúng tệp đã có: từ chối và giữ nguyên từng byte.
+            j.state.value = ""; j.save(u, "khac12345".toCharArray()); doi("Said"); assertTrue("${j.state.value}", "có sẵn nội dung" in j.state.value.toString())
+            assertArrayEquals(ra, c.contentResolver.openInputStream(u)!!.use { it.readBytes() })
+            j.state.value = ""; j.load(u, pw?.toCharArray()) { }; doi("Preview"); app.backup.cancel()
+        }
+        j.state.value = ""; app.repo.trash(listOf(id))
+    }
+
     @Test fun abQuayLaiARoiLamLaiB() = runBlocking {
         val b = May("b"); ghi(b, "sổ B", tep("b.pdf", Mau.pdf(1))); val t = goi(b)
         val a = May("a"); soA(a)
