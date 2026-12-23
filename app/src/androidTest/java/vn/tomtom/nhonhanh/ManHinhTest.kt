@@ -28,7 +28,9 @@ class ManHinhTest {
     private fun chup(ten: String) { ui.waitForIdle(); Thread.sleep(700); sh("screencap -p /sdcard/nnshot/$ten.png") }
     private fun cho(chu: String) = try { ui.waitUntil(20_000) { ui.onAllNodesWithText(chu, substring = true).fetchSemanticsNodes().isNotEmpty() } } catch (e: Throwable) {
         val co = ui.onAllNodes(SemanticsMatcher("có chữ") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) }).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }
-        throw AssertionError("Error: chờ '$chu' không thấy; đang có: $co")
+        val nut = ui.onAllNodesWithText("Lưu").fetchSemanticsNodes().firstOrNull()?.let { "nút Lưu ${if (it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled)) "đang tắt" else "đang bật"} ở ${it.boundsInRoot}" }
+        val so = runBlocking { "nháp ${app.repo.dao.drafts().first().size}, đã lưu ${app.repo.dao.active().first().size}" }
+        throw AssertionError("Error: chờ '$chu' không thấy; $nut; $so; đang có: $co")
     }
     private fun anh(ten: String, dong: List<String>): android.net.Uri {
         val b = Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888)
