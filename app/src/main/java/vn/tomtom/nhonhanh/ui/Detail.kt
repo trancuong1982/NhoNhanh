@@ -90,7 +90,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Column {
-                Text(f.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                SelectionContainer { Text(f.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
                 Text(listOf(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }).filterNotNull().joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -100,7 +100,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
             if (f.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 f.tags.forEach { Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(10.dp, 6.dp)) } }
             }
-            if (n.body.isNotBlank()) Panel(Modifier.fillMaxWidth()) {
+            if (n.body.isNotBlank() && n.body.trim() != f.name) Panel(Modifier.fillMaxWidth()) {
                 if (Checks.has(n.body)) Column(Modifier.padding(8.dp)) {
                     n.body.split("\n").forEachIndexed { i, l ->
                         val on = l.startsWith(Checks.ON)

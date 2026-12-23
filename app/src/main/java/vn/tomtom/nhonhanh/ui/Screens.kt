@@ -76,7 +76,7 @@ fun Main(app: App) {
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
+            Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
                 when (r) {
                     "lib" -> Library(app, ::go)
                     "find" -> Find(app, ::go)
