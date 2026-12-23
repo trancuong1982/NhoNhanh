@@ -228,7 +228,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                 AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) })
                 AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) })
                 AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) })
-                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Thêm ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) })
+                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) })
             }
             if (!bare && isNew) Hints(app, full, title, body, collections) { g, t ->
                 if (g != null) ui.launch { repo.move(listOf(id), g) }

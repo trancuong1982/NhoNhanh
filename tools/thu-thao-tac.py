@@ -22,4 +22,7 @@ time.sleep(12)   # để máy đọc xong chữ trong ảnh; đây không phải
 home(); cham("Tìm kiếm"); t0 = time.time(); typ(0, "778899"); dem += 1; wait("Chữ trong ảnh", False, 20); cham("Chữ trong ảnh", False); wait("1 trên 1"); shot("tt-2-mo-dung-anh"); het("tìm chữ trong ảnh và mở đúng ảnh", 3)
 sh(f"am force-stop {P}"); home(); wait("Đã xem gần đây"); shot("tt-3-da-xem"); y = wait("Đã xem gần đây")[1]
 c = min((c for t, d, k, c, _ in nodes() if c[1] > y + 60 and ("ảnh" in t.lower())), key=lambda c: c[1]); sh(f"input tap {c[0]} {c[1]}"); dem += 1; wait("Chia sẻ"); het("mở lại ghi nhớ đã xem sau khi tắt app", 2)
+# Bàn phím thật đang mở thì nút Lưu vẫn nằm trên bàn phím và bấm được ngay.
+home(); cham("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(2); assert "mInputShown=true" in sh("dumpsys input_method"), "bấm Ghi chú mà bàn phím chưa mở"
+sh("input text ghi_nhanh_khi_ban_phim_mo"); dem += 1; time.sleep(1); shot("tt-4-ban-phim"); assert "mInputShown=true" in sh("dumpsys input_method"); cham("Lưu"); wait("Đã lưu"); wait("Ghi tiếp"); het("ghi một ghi chú chữ", 3)
 khong_dung(); adb("uninstall", P); print("THAO TAC: TAT CA DAT")

@@ -99,7 +99,7 @@ fun Find(app: App, go: (String) -> Unit) {
 
     Column(Modifier.imePadding()) {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp),
-            placeholder = { Text("Từ khóa, có dấu hay không đều được") }, leadingIcon = { Icon(Ic.find, null) },
+            placeholder = { Text("Gõ từ còn nhớ", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { app.prefs.searched(q); keys?.hide() }),
             trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ khóa") { q = "" } })
         // Một dòng duy nhất cho bộ lọc, để kết quả còn chỗ khi bàn phím đang mở.
@@ -109,15 +109,17 @@ fun Find(app: App, go: (String) -> Unit) {
             if (on.size > 1) TextButton({ clear() }) { Text("Xóa tất cả") }
             if (on.isEmpty()) listOf(Kind.IMAGE, Kind.DOC, Kind.AUDIO).forEach { k -> FilterChip(false, { kind = k }, { Text(k.label) }) }
         }
-        val h = found?.hits
+        // Giữ kết quả của lượt vẽ này: danh sách vẽ trễ hơn, lúc đó từ khóa có thể đã bị xóa.
+        val now = found
+        val h = now?.hits
         when {
-            h == null -> Start(app, collections, { q = it }) { group = it }
+            now == null || h == null -> Start(app, collections, { q = it }) { group = it }
             h.isEmpty() -> Empty(if (unread.isEmpty()) "Không có kết quả" else "Chưa thấy trong phần đã đọc", if (unread.isEmpty()) (if (on.isEmpty()) "Thử từ khác hoặc ít từ hơn." else "Thử từ khác hoặc bỏ bớt bộ lọc.") else unreadText(unread) + " Từ cần tìm có thể nằm trong đó.") {
                 if (unread.isNotEmpty()) Button({ go("unread") }) { Text("Xem tệp chưa đọc xong") }
                 if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
             }
             else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text("${found!!.total} kết quả", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
+                item { Text("${now.total} kết quả", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
                     Panel(Modifier.fillMaxWidth().clickable { open(x) }) {
@@ -131,7 +133,7 @@ fun Find(app: App, go: (String) -> Unit) {
                         }
                     }
                 }
-                if (h.size < found!!.total) item { OutlinedButton({ limit += Repo.PAGE }, Modifier.fillMaxWidth()) { Text("Xem thêm, còn ${found!!.total - h.size}") } }
+                if (h.size < now.total) item { OutlinedButton({ limit += Repo.PAGE }, Modifier.fillMaxWidth()) { Text("Xem thêm, còn ${now.total - h.size}") } }
             }
         }
     }
@@ -162,7 +164,7 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
             Text("Nhóm hay dùng", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEach { c -> AssistChip({ group(c.id) }, { Text(c.name) }) } }
         }
-        Text("Tìm trong ghi chú, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

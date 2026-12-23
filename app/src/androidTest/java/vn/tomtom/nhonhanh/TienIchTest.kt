@@ -3,6 +3,7 @@ package vn.tomtom.nhonhanh
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.*
+import androidx.compose.ui.graphics.toPixelMap
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -153,6 +154,16 @@ class TienIchTest {
     @Test fun chiTietOMoiCo() { val b = duLieu(); moiCo("43-chi-tiet", "Báo giá sửa nhà bếp") { Main(app, remember { mutableStateOf("note:$b") }) } }
     @Test fun nhacLaiOMoiCo() { duLieu(); moiCo("44-nhac-lai", "Đến hạn") { Main(app, remember { mutableStateOf("due") }) } }
     @Test fun caiDatOMoiCo() { moiCo("45-cai-dat", "Nút ghi nhanh") { Main(app, remember { mutableStateOf("settings") }) } }
+
+    /** Nền tối: chữ của mọi màn phải sáng hơn nền rõ rệt, đo trên điểm ảnh thật. */
+    @Test fun chuKhongLanVaoNenToi() {
+        duLieu(); val man = mutableStateOf<String?>(null)
+        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(true)) { NhoTheme { Main(app, man) } } }
+        listOf("settings" to "Cài đặt", "backup" to "Khôi phục từ tệp", "unread" to "Tệp chưa đọc xong", "drafts" to "Bản nháp").forEach { (m, t) ->
+            man.value = m; cho(t); val b = ui.onAllNodesWithText(t)[0].captureToImage().let { i -> IntArray(i.width * i.height).also { a -> i.toPixelMap().buffer.copyInto(a) } }
+            fun sang(c: Int) = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000; val max = b.maxOf(::sang); val min = b.minOf(::sang); assertTrue("$m: chữ và nền quá gần nhau, $min tới $max", max - min > 110)
+        }
+    }
 
     @Test fun muoiNghinGhiNhoVanNhanh() = runBlocking {
         val d = app.repo.dao; val db = Db.open(app, null); val luc = System.currentTimeMillis()

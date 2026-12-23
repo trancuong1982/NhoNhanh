@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -117,7 +118,8 @@ fun rememberThumb(app: App, a: Attachment): State<ImageBitmap?> = produceState<I
 fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modifier) {
     val img = if (a != null && (a.isImage || a.isPdf)) rememberThumb(app, a).value else null
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
-        if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        // Viền mảnh để trang giấy trắng không lẫn vào thẻ trắng.
+        if (img != null) Image(img, null, Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         else Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }

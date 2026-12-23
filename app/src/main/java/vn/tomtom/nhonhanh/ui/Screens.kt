@@ -70,7 +70,8 @@ fun Main(app: App, open: MutableState<String?>) {
     val r = stack.last()
     val arg = r.split(':')
     // key(r): không cho màn mới dùng lại khung của màn cũ. Nếu dùng lại, Scaffold bị tháo trước khi trạng thái kịp lưu, và Quay lại sẽ mất từ khóa, bộ lọc, chỗ cuộn.
-    key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
+    // Nền và màu chữ mặc định đặt một chỗ cho mọi màn, nếu không chữ sẽ đen trên nền tối.
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
         "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> back(); if (stack.last() != "note:$id") say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) }, onClose = { back() }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
@@ -83,15 +84,20 @@ fun Main(app: App, open: MutableState<String?>) {
         "backup" -> BackupScreen(app, ::back)
         else -> Scaffold(
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                // Nhãn thanh dưới phóng tối đa 130% để bốn mục luôn nằm gọn; nội dung vẫn theo đúng cỡ chữ của máy.
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.3f))) { NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại")).forEach { (k, i, l) ->
-                        NavigationBarItem(arg[0] == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l) })
+                        NavigationBarItem(arg[0] == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l, maxLines = 1) })
                     }
-                }
+                } }
             },
             floatingActionButton = {
                 if (r != "find" && r != "due") ExtendedFloatingActionButton({ create("note") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                    Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Ghi nhớ", style = MaterialTheme.typography.titleMedium)
+                    // Chữ lớn thì chỉ còn dấu cộng, để không che nội dung.
+                    val wide = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+                    Icon(Ic.plus, if (wide) null else "Ghi nhớ")
+                    if (wide) { Spacer(Modifier.width(8.dp)); Text("Ghi nhớ", style = MaterialTheme.typography.titleMedium) }
                 }
             },
             snackbarHost = {
@@ -112,7 +118,7 @@ fun Main(app: App, open: MutableState<String?>) {
                 }
             }
         }
-    } } }
+    } } } }
 }
 
 fun unreadText(l: List<Unfinished>): String {
