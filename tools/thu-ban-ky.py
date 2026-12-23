@@ -48,10 +48,10 @@ sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"
 adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
 adb("push", "/tmp/chu.png", "/sdcard/Pictures/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
-i = re.search(r"_id=(\d+)", sh("content query --uri content://media/external/images/media --projection _id"))
-sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/{i[1]} --grant-read-uri-permission -n {P}/vn.tomtom.nhonhanh.ShareActivity")
-tap("Lưu"); time.sleep(3)
-home(); wait("Nhớ Nhanh"); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
+q = sh("content query --uri content://media/external/images/media --projection _id:_display_name"); print(q); i = re.search(r"_id=(\d+), _display_name=chu.png", q)
+print(sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/{i[1]} --grant-read-uri-permission -n {P}/vn.tomtom.nhonhanh.ShareActivity"))
+time.sleep(2); print("CHIA SE", texts()); tap("Lưu"); time.sleep(3)
+home(); wait("Nhớ Nhanh"); print("TRANG CHU", texts()); print(sh("logcat -d -s AndroidRuntime:E mlkit:* native:E tflite:E MlKitContext:* FirebaseInitProvider:* | tail -40")); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
 adb("install", "-r", a2); home(); wait("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
 
 def backup_screen(): home(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")

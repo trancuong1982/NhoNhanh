@@ -34,12 +34,14 @@ class SaoLuuTest {
     @After fun don() { goc.deleteRecursively() }
 
     private inner class May(ten: String) {
-        val d = File(goc, ten).apply { mkdirs() }
-        val cho = Place(File(d, "db/nn.db").also { it.parentFile!!.mkdirs() }, File(d, "blob"), File(d, "restore"))
+        var d = File(goc, ten).apply { mkdirs() }
+        private fun dat() = Place(File(d, "db/nn.db").also { it.parentFile!!.mkdirs() }, File(d, "blob"), File(d, "restore"))
+        var cho = dat()
         var bk = Backup(c, cho)
         var db = Db.open(c, cho.db.path); var r = Repo(db, FileStore(c, d))
-        /** Mở lại như tiến trình mới. Không đóng cơ sở dữ liệu cũ: app thật bị thoát ngang nên giao dịch còn nằm trong -wal. */
-        fun moLai() { bk = Backup(c, cho); assertNull(bk.swap.resume()); bk.swap.tidy(); db = Db.open(c, cho.db.path); r = Repo(db, FileStore(c, d)) }
+        /** App chết ngang: chép nguyên trạng đĩa lúc cơ sở dữ liệu vẫn đang mở (kèm -wal, -shm), rồi chỉ dùng bản chép đó. Không hề đóng sạch. */
+        fun chet() { val moi = File(goc, "chet-${System.nanoTime()}"); d.copyRecursively(moi); d = moi; cho = dat() }
+        fun moLai() { chet(); bk = Backup(c, cho); assertNull(bk.swap.resume()); bk.swap.tidy(); db = Db.open(c, cho.db.path); r = Repo(db, FileStore(c, d)) }
         fun nhan(t: ByteArray, pw: String? = null) = bk.prepare(t.inputStream(), pw?.toCharArray())
     }
     private fun tep(ten: String, b: ByteArray): Uri = FileProvider.getUriForFile(c, "${c.packageName}.files", File(File(c.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(b) })
@@ -65,7 +67,7 @@ class SaoLuuTest {
     @Test fun ngatOMoiThaoTacKhiKhoiPhucVaKhiQuayLai() = runBlocking {
         val b = May("b"); ghi(b, "sổ B"); val t = goi(b)
         for (x in buoc) { val a = May("n-$x"); soA(a)
-            suspend fun ngat(xong: suspend () -> Unit) { val k = Backup(c, a.cho); k.swap.hook = { if (it == x) throw Swap.Halt() }; assertTrue(x, runCatching { k.swap.resume() }.exceptionOrNull() is Swap.Halt); a.moLai(); xong() }
+            suspend fun ngat(xong: suspend () -> Unit) { a.chet(); val k = Backup(c, a.cho); k.swap.hook = { if (it == x) throw Swap.Halt() }; assertTrue(x, runCatching { k.swap.resume() }.exceptionOrNull() is Swap.Halt); a.moLai(); xong() }
             a.bk.commit(a.nhan(t)); ngat { laB(a) }
             a.bk.undo(); ngat { laA(a) }
         }
@@ -73,17 +75,17 @@ class SaoLuuTest {
     @Test fun loiDoiTenOMoiThaoTacThiTraLaiSoCu() = runBlocking {
         val b = May("b"); ghi(b, "sổ B"); val t = goi(b)
         for (x in listOf("ra-data.db", "ra-files", "vao-data.db", "vao-files", "kiem")) for (chet in listOf(null, "tra-data.db", "ve-data.db", "ve-files")) {
-            val a = May("l-$x-$chet"); soA(a); a.bk.commit(a.nhan(t)); val k = Backup(c, a.cho)
+            val a = May("l-$x-$chet"); soA(a); a.bk.commit(a.nhan(t)); a.chet(); val k = Backup(c, a.cho)
             k.swap.hook = { if (it == x) throw IOException("đổi tên thất bại"); if (it == chet) throw Swap.Halt() }
             runCatching { k.swap.resume() }; a.moLai(); laA(a); assertFalse("phải nói là chưa đổi được", a.bk.swap.result()!!.first)
         }
         // Đĩa đầy tới mức nhật ký cũng không ghi được: không văng, không mở sổ trống; có chỗ rồi thì xong.
-        val a = May("day"); soA(a); a.bk.commit(a.nhan(t)); val k = Backup(c, a.cho); k.swap.hook = { throw IOException("hết chỗ") }
-        assertTrue(k.swap.resume()!!.contains("Dữ liệu vẫn còn")); a.moLai(); assertEquals(1, a.r.dao.active().first().size.coerceAtMost(1))
+        val a = May("day"); soA(a); a.bk.commit(a.nhan(t)); a.chet(); val k = Backup(c, a.cho); k.swap.hook = { throw IOException("hết chỗ") }
+        assertTrue(k.swap.resume()!!.contains("Dữ liệu vẫn còn")); a.moLai(); laB(a)
     }
     @Test fun banGhiAmThoDiTheoSoCuaNo() = runBlocking {
-        val b = May("b"); ghi(b, "sổ B"); val t = goi(b); val a = May("a"); soA(a); a.cho.rec.mkdirs(); val tho = File(a.cho.rec, "phien.aac").apply { writeText("âm thanh thô của sổ A") }
-        a.bk.commit(a.nhan(t)); a.moLai(); assertFalse("bản ghi của A không được hiện trong B", tho.exists()); a.bk.undo(); a.moLai(); assertTrue(tho.exists()); laA(a)
+        val b = May("b"); ghi(b, "sổ B"); val t = goi(b); val a = May("a"); soA(a); a.cho.rec.mkdirs(); File(a.cho.rec, "phien.aac").apply { writeText("âm thanh thô của sổ A") }
+        a.bk.commit(a.nhan(t)); a.moLai(); fun tho() = File(a.cho.rec, "phien.aac"); assertFalse("bản ghi của A không được hiện trong B", tho().exists()); a.bk.undo(); a.moLai(); assertTrue(tho().exists()); laA(a)
     }
 
     @Test fun motTramGhiNhoMediaThat() = runBlocking {
