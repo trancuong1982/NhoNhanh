@@ -101,6 +101,16 @@ for _ in range(4):  # Back đầu tiên có thể chỉ đóng bàn phím số
 wait("Nhớ Nhanh đang khóa"); assert not find("chi_co_sau_khi_cai_lai"); say("hủy xác thực vẫn khóa")
 tap("Mở khóa"); time.sleep(1.5); pin(); wait("chi_co_sau_khi_cai_lai"); say("đúng PIN thì mở")
 sh("locksettings clear --old 2580"); home(); wait("Mở cài đặt bảo mật"); assert not find("chi_co_sau_khi_cai_lai"); say("máy mất khóa màn hình: app không tự mở")
+# Tệp sao lưu do chính bản 0.3.0 tạo phải khôi phục được vào bản này
+if len(sys.argv) > 3:
+    sh("rm -f /sdcard/Download/NhoNhanh-*"); adb("uninstall", P); adb("install", sys.argv[3]); note("ghi_nho_tu_ban_030")
+    home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
+    home(); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False)
+    backup_screen(); tap("Sao lưu có mật khẩu"); wait("Mật khẩu"); typ(0, "matkhau2027"); typ(1, "matkhau2027"); tap("Tiếp tục"); time.sleep(3)
+    (tap("SAVE", sec=8) if find("SAVE") else tap("Save")); wait("Đã sao lưu và kiểm lại", sec=90)
+    adb("uninstall", P); adb("install", a2); backup_screen(); pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); tap("Đóng")
+    home(); wait("ghi_nho_tu_ban_030"); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False); say("khôi phục tệp sao lưu của 0.3.0: đủ ghi nhớ, ảnh và chữ đã đọc")
+
 # Hộp báo lỗi của máy ảo đã ẩn, nên kiểm nhật ký hệ thống: Nhớ Nhanh không được dừng hay treo lần nào.
 xau = [l for l in sh("logcat -d -b events,crash -v brief").splitlines() if P in l and ("am_crash" in l or "am_anr" in l or "Process: " in l)]
 if xau: raise SystemExit(f"LOI: app từng dừng hoặc treo: {xau[:5]}")
