@@ -40,7 +40,6 @@ import vn.tomtom.nhonhanh.Reader
 import vn.tomtom.nhonhanh.core.Checks
 import vn.tomtom.nhonhanh.core.Layout
 import vn.tomtom.nhonhanh.core.Suggest
-import vn.tomtom.nhonhanh.core.Suggestion
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 
@@ -238,12 +237,10 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean) 
 @Composable
 private fun Suggestions(app: App, f: Full, pieces: List<Piece>, collections: List<vn.tomtom.nhonhanh.data.Collection>) {
     val scope = rememberCoroutineScope()
-    val s by produceState<Suggestion?>(null, f, pieces, collections) {
-        value = withContext(Dispatchers.Default) {
-            Suggest.of(f.note.title, f.note.body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, app.repo.dao.knownTags(), collections.filter { !it.hidden }.map { it.name })
-        }
+    val known by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val x = remember(f, pieces, collections, known) {
+        Suggest.of(f.note.title, f.note.body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name })
     }
-    val x = s ?: return
     if (x.title == null && x.collection == null && x.tags.isEmpty()) return
     val id = f.note.id
     Column {

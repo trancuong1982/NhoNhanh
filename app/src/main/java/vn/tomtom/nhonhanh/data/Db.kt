@@ -201,7 +201,7 @@ interface NoteDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(t: Tag)
     @Query("DELETE FROM tag WHERE noteId=:id") suspend fun clearTags(id: String)
-    @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC LIMIT 200") suspend fun knownTags(): List<String>
+    @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC LIMIT 200") fun knownTags(): Flow<List<String>>
 
     @Query("SELECT * FROM collection ORDER BY position, name") fun collections(): Flow<List<Collection>>
     @Insert suspend fun insert(c: Collection)
