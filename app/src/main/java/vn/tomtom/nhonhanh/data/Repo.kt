@@ -130,7 +130,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         withContext(Dispatchers.IO) {
             var any = false
             for (id in dao.waitingIntake()) {
-                val e = runCatching { any = put(id, files.read(Uri.parse(dao.intake(id)?.uri ?: continue))) || any }.exceptionOrNull() ?: continue
+                val from = dao.intake(id)?.uri ?: continue
+                val e = runCatching { any = put(id, files.read(Uri.parse(from))) || any }.exceptionOrNull() ?: continue
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 dao.markIntake(id, Intake.FAILED, (e as? java.io.IOException)?.message?.takeIf { it.any { c -> c.code > 127 } } ?: "Chưa chép được, app gửi không cho đọc nữa")
             }
