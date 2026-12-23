@@ -21,7 +21,9 @@ import java.io.File
 /** Bấm giao diện thật như người dùng, chụp màn hình từng bước. Dữ liệu giả. */
 @RunWith(AndroidJUnit4::class)
 class ManHinhTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    // Mặc định khung thử chạy tiếp việc giao diện ngay trên luồng nền; app thật luôn chạy trên luồng chính. Dùng bộ điều phối có hàng đợi để giống app.
+    @OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @get:Rule val ui = createEmptyComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app get() = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { it.readBytes() }

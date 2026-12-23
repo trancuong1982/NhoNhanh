@@ -30,7 +30,9 @@ import vn.tomtom.nhonhanh.ui.*
 
 @RunWith(AndroidJUnit4::class)
 class GiaoDienTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    // Mặc định khung thử chạy tiếp việc giao diện ngay trên luồng nền; app thật luôn chạy trên luồng chính. Dùng bộ điều phối có hàng đợi để giống app.
+    @OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>(kotlinx.coroutines.test.StandardTestDispatcher())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private fun chup(ten: String) { ui.waitForIdle(); Thread.sleep(500); ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("screencap -p /sdcard/nnshot/$ten.png")).use { it.readBytes() } }
