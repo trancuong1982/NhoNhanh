@@ -94,7 +94,11 @@ sh("locksettings set-pin 2580"); home(); tap("Cài đặt"); scroll_to("Khóa ap
 y = scroll_to("Khóa app"); w = int(re.search(r"(\d+)x", sh("wm size"))[1]); sh(f"input tap {w-90} {y[1]+60}"); time.sleep(2)
 def pin(): sh("input text 2580"); sh("input keyevent 66"); time.sleep(2)
 pin(); wait("Khóa ngay"); tap("Khóa ngay"); shot("5-da-bat-khoa") ; say("bật khóa app bằng mã PIN của máy")
-home(); time.sleep(2); assert not find("chi_co_sau_khi_cai_lai"), "lộ nội dung khi khóa"; sh("input keyevent 4"); time.sleep(1.5); wait("Nhớ Nhanh đang khóa"); assert not find("chi_co_sau_khi_cai_lai"); say("hủy xác thực vẫn khóa")
+home(); time.sleep(2); assert not find("chi_co_sau_khi_cai_lai"), "lộ nội dung khi khóa"
+for _ in range(4):  # Back đầu tiên có thể chỉ đóng bàn phím số
+    if find("Nhớ Nhanh đang khóa"): break
+    sh("input keyevent 4"); time.sleep(1.5)
+wait("Nhớ Nhanh đang khóa"); assert not find("chi_co_sau_khi_cai_lai"); say("hủy xác thực vẫn khóa")
 tap("Mở khóa"); time.sleep(1.5); pin(); wait("chi_co_sau_khi_cai_lai"); say("đúng PIN thì mở")
 sh("locksettings clear --old 2580"); home(); wait("Mở cài đặt bảo mật"); assert not find("chi_co_sau_khi_cai_lai"); say("máy mất khóa màn hình: app không tự mở")
 print("BAN KY: TAT CA DAT")
