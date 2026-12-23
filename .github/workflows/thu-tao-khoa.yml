@@ -10,11 +10,32 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Chạy như người dùng bấm Enter
+      - name: Chạy hai lần khi Windows chặn script, lần đầu có thư mục khóa dở dang
         shell: cmd
-        run: (for /L %%i in (1,1,8) do @echo.) | powershell -ExecutionPolicy Bypass -File tools\tao-khoa.ps1
+        env: { NN_GIU_TEP: '1' }
+        run: |
+          powershell -Command "Set-ExecutionPolicy Restricted -Scope CurrentUser -Force" 2>nul
+          powershell -NoProfile -Command "New-Item -ItemType Directory (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NhoNhanh-Khoa') -Force | Out-Null"
+          (for /L %%i in (1,1,8) do @echo.) | powershell -NoProfile -ExecutionPolicy Bypass -File tools\tao-khoa.ps1
+          powershell -NoProfile -Command "Copy-Item (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NhoNhanh-Khoa\DAN-VAO-GITHUB') $env:RUNNER_TEMP\lan1 -Recurse"
+          (for /L %%i in (1,1,8) do @echo.) | powershell -NoProfile -ExecutionPolicy Bypass -File tools\tao-khoa.ps1
+          powershell -Command "Set-ExecutionPolicy Undefined -Scope CurrentUser -Force" 2>nul
+          exit /b 0
+      - name: Bốn tệp dán đúng nội dung, chạy lại không đổi khóa
+        shell: pwsh
+        run: |
+          $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NhoNhanh-Khoa'; $all = @()
+          foreach ($k in 'THU','CHINH') {
+            $b = [IO.File]::ReadAllText("$d\DAN-VAO-GITHUB\NN_${k}_KEYSTORE_B64.txt"); $p = [IO.File]::ReadAllText("$d\DAN-VAO-GITHUB\NN_${k}_PASS.txt"); $all += $b, $p; Write-Host "::add-mask::$p"
+            if ($b -ne [IO.File]::ReadAllText("$env:RUNNER_TEMP\lan1\NN_${k}_KEYSTORE_B64.txt")) { throw 'Chạy lại làm đổi khóa' }
+            [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\$k.p12", [Convert]::FromBase64String($b))
+            & "$env:JAVA_HOME_17_X64\bin\keytool.exe" -list -keystore "$env:RUNNER_TEMP\$k.p12" -storepass $p -storetype PKCS12 | Out-Null
+            if ($LASTEXITCODE) { throw "Khóa $k dán ra không mở được" }
+          }
+          if (($all | Select-Object -Unique).Count -ne 4) { throw 'Bốn giá trị phải khác nhau' }
+          Write-Host 'BON TEP DAN: DAT'
       - name: Java đọc được cả hai khóa, hai khóa khác nhau
-        shell: powershell
+        shell: pwsh
         run: |
           $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NhoNhanh-Khoa'
           $t = Get-Content "$d\MAT-KHAU-GIU-KIN.txt" -Raw; $fps = @()

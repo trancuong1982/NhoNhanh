@@ -48,7 +48,7 @@ jobs:
           echo "$B" | grep '^uses-permission' | sed "s/.*name='//;s/'.*//" | grep -v DYNAMIC_RECEIVER | sort > quyen.txt; diff quyen.txt tools/quyen.txt || { echo "::error::Quyền của app đã đổi"; exit 1; }
           V1=$(echo "$B" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); V2=$(badge ra/app-sau.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); [ "$V2" -gt "$V1" ] || { echo "::error::versionCode không tăng"; exit 1; }
           C=$(cert ra/app.apk); [ -n "$C" ] && [ "$C" = "$(cert ra/app-sau.apk)" ] || { echo "::error::Chữ ký không khớp"; exit 1; }
-          if [ "$KHOA" = codinh ] && [ -f tools/van-tay-thu.txt ]; then [ "$C" = "$(cat tools/van-tay-thu.txt)" ] || { echo "::error::APK ký SAI khóa: $C"; exit 1; }; fi
+          if [ "$KHOA" = codinh ] || [ "$GITHUB_REF" = refs/heads/main ]; then [ "$C" = "$(cat tools/van-tay-thu.txt)" ] || { echo "::error::APK ký SAI khóa: $C"; exit 1; }; fi
           VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p") VC=$V1 CERT=$C python3 - <<'PY'
           import json,os,hashlib
           e=os.environ; d=open('ra/app.apk','rb').read()
@@ -68,6 +68,12 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build bản 0.3.0 để lấy tệp sao lưu cũ
+        run: git fetch -q --unshallow origin && git worktree add cu030 43bbfe9 && cd cu030 && gradle assembleDebug --no-daemon -q && cp app/build/outputs/apk/debug/app-debug.apk ../ra/app-030.apk
       - name: Ảnh mẫu có chữ
         run: python3 -m pip install -q --break-system-packages pillow && python3 -c "from PIL import Image,ImageDraw,ImageFont as F; i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),'Serial ABX 778899',fill='black',font=F.load_default(80)); i.save('/tmp/chu.png')"
       - name: Thao tác thật trên APK đã ký
@@ -77,7 +83,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_4
-          script: python3 tools/thu-ban-ky.py ra/app.apk ra/app-sau.apk; R=$?; adb pull /sdcard/nnky || true; exit $R
+          script: python3 tools/thu-ban-ky.py ra/app.apk ra/app-sau.apk ra/app-030.apk; R=$?; adb pull /sdcard/nnky || true; exit $R
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: anh-ban-ky, path: nnky }

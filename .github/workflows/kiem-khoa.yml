@@ -1,0 +1,30 @@
+name: Kiểm khóa trong Secrets
+# Chỉ in có hay không, mở được hay không, và vân tay công khai. Không in giá trị, độ dài hay mật khẩu.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kiem:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          S_THU_B64: ${{ secrets.NN_THU_KEYSTORE_B64 }}
+          S_THU_PASS: ${{ secrets.NN_THU_PASS }}
+          S_CHINH_B64: ${{ secrets.NN_CHINH_KEYSTORE_B64 }}
+          S_CHINH_PASS: ${{ secrets.NN_CHINH_PASS }}
+          V_THU: ${{ vars.NN_THU_KEYSTORE_B64 != '' || vars.NN_THU_PASS != '' }}
+          V_CHINH: ${{ vars.NN_CHINH_KEYSTORE_B64 != '' || vars.NN_CHINH_PASS != '' }}
+        run: |
+          umask 077
+          for k in THU CHINH; do
+            b=S_${k}_B64; p=S_${k}_PASS; v=V_$k
+            echo "KQ NN_${k}_KEYSTORE_B64: $([ -n "${!b}" ] && echo co || echo KHONG)"
+            echo "KQ NN_${k}_PASS: $([ -n "${!p}" ] && echo co || echo KHONG)"
+            echo "KQ $k dat nham o tab Variables: ${!v}"
+            if [ -n "${!b}" ] && [ -n "${!p}" ]; then
+              f=$RUNNER_TEMP/$k.p12; if ! printf %s "${!b}" | base64 -d > $f 2>/dev/null; then echo "KQ $k: noi dung khoa khong dung dang"; continue; fi
+              if P="${!p}" keytool -list -v -keystore $f -storepass:env P -storetype PKCS12 > $f.txt 2>/dev/null; then echo "KQ $k: mo duoc, van tay $(sed -n 's/.*SHA256: //p' $f.txt | head -1 | tr -d ': ' | tr A-F a-f)"; else echo "KQ $k: KHONG mo duoc bang mat khau da them"; fi
+              rm -f $f $f.txt
+            fi
+          done
