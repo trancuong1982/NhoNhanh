@@ -60,12 +60,17 @@ adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
 adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
 def tai_xuong(ten):
-    """Tìm tệp trong trình chọn tệp của Android."""
+    """Tìm tệp trong trình chọn tệp của Android. Chỉ khớp tên tệp, không khớp nút xem trước ("Preview the file ...")."""
+    tep = lambda: next((c for t, d, k, c, _ in nodes() if ten in t and "Preview" not in t), None)
     time.sleep(3)
-    if not find(ten, False):
-        c = find("Show roots") or find("Hiển thị gốc")
-        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1.5); l = [c for t, d, k, c, _ in nodes() if t == "Downloads"]; sh(f"input tap {l[-1][0]} {l[-1][1]}"); time.sleep(2)
-    tap(ten, False)
+    if not tep():
+        c = find("Show roots")
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1.5); l = [c for t, d, k, c, _ in nodes() if t == "Downloads"]; sh(f"input tap {l[-1][0]} {l[-1][1]}")
+    for _ in range(20):
+        c = tep()
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1); return
+        time.sleep(1)
+    shot("loi"); raise SystemExit(f"LOI: trình chọn tệp không có {ten}: {texts()}")
 home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
 home(); wait("Nhớ Nhanh"); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
 adb("install", "-r", a2); home(); wait("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
