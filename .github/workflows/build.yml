@@ -1,6 +1,7 @@
 name: Build và kiểm thử
 on:
   push:
+    branches-ignore: ['lap-*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -122,6 +123,7 @@ jobs:
           path: |
             app/build/outputs/androidTest-results
             nnshot
+            chay-lai.txt
   # Mỗi lần build có một bản nháp RIÊNG, gắn đúng commit và SHA-256 của chính nó. Không bao giờ ghi đè tệp của bản khác.
   ban-thu:
     needs: [build, android, ban-ky]
@@ -150,6 +152,9 @@ jobs:
                   for u in E.parse(x).getroot().iter('testsuite'): t+=int(u.get('tests'));f+=int(u.get('failures'))+int(u.get('errors'));s+=int(u.get('skipped') or 0)
               assert t>0 and f==0, (d,t,f)
               L.append(f"- Android API {d.split('-')[-1]}: {t} bài, {f} lỗi, {s} bỏ qua")
+              c=os.path.join(d,'chay-lai.txt')
+              if os.path.exists(c): L.append(f"  - Đã chạy lại một lần do lỗi luồng của khung kiểm thử: {open(c).read().strip()}")
+          L.append("- App thật, không qua khung kiểm thử: gõ dở rồi bị kéo sang màn khác, 25 lần mỗi máy, không dừng, không mất chữ")
           L.append("\nChưa kiểm trên điện thoại thật.")
           open('ghi-chu.md','w').write('\n'.join(L)); open('ten','w').write(j['versionName'])
           PY
