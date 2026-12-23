@@ -39,7 +39,7 @@ fun Main(app: App, open: MutableState<String?>) {
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf("home") }
     var savedId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    fun go(r: String) { stack.add(r) }
+    fun go(r: String) { if (stack.last() != r) stack.add(r) }
     // Giữ bộ lọc, chỗ cuộn của từng màn khi mở chi tiết rồi quay lại.
     val holder = rememberSaveableStateHolder()
     fun back() { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex)) }
@@ -70,6 +70,8 @@ fun Main(app: App, open: MutableState<String?>) {
     val arg = r.split(':')
     holder.SaveableStateProvider(r) { when (arg[0]) {
         "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> back(); if (stack.last() != "note:$id") savedId = id }, onClose = { back() }) }
+        // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
+        "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
         "note" -> key(r) { Detail(app, arg[1], ::go, ::back) }
         "view" -> key(r) { Viewer(app, arg[1], arg[2], arg[3].toInt(), arg[4].toInt(), android.net.Uri.decode(arg[5]), ::back) }
         "rec" -> key(r) { RecordScreen(app, arg[1], { back(); go("edit:${arg[1]}:") }, ::back) }
