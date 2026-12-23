@@ -1,7 +1,7 @@
 name: Build và kiểm thử
 on:
   push:
-    branches-ignore: ['lap-*']
+    branches-ignore: ['lap-*', 'tai-hien-*']
   workflow_dispatch:
 permissions:
   contents: read
