@@ -34,7 +34,7 @@ import vn.tomtom.nhonhanh.data.*
 import vn.tomtom.nhonhanh.data.Collection
 
 @Composable
-fun Main(app: App) {
+fun Main(app: App, open: MutableState<String?>) {
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf("home") }
     var savedId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -42,25 +42,29 @@ fun Main(app: App) {
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     fun tab(r: String) { stack.clear(); stack.add("home"); if (r != "home") stack.add(r) }
     fun create(start: String) { scope.launch { go("edit:${app.repo.newDraft()}:$start") } }
+    fun record() { go("rec:${java.util.UUID.randomUUID()}") }
     BackHandler(stack.size > 1) { back() }
+    LaunchedEffect(open.value) { open.value?.let { open.value = null; tab("home"); go("note:$it") } }
 
     val r = stack.last()
     val arg = r.split(':')
     when (arg[0]) {
-        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { back(); if (stack.last() != "note:${arg[1]}") savedId = arg[1] }, onClose = { back() }) }
+        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> back(); if (stack.last() != "note:$id") savedId = id }, onClose = { back() }) }
         "note" -> key(r) { Detail(app, arg[1], ::go, ::back) }
-        "view" -> key(r) { Viewer(app, arg[1], arg[2].toInt(), ::back) }
+        "view" -> key(r) { Viewer(app, arg[1], arg[2].toInt(), arg[3].toInt(), android.net.Uri.decode(arg[4]), ::back) }
+        "rec" -> key(r) { RecordScreen(app, arg[1], { back(); go("edit:${arg[1]}:") }, ::back) }
+        "drafts" -> Drafts(app, ::go, ::back)
         "settings" -> Settings(app, ::back)
         else -> Scaffold(
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm")).forEach { (k, i, l) ->
+                    listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại")).forEach { (k, i, l) ->
                         NavigationBarItem(r == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l) })
                     }
                 }
             },
             floatingActionButton = {
-                if (r != "find") ExtendedFloatingActionButton({ create("") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                if (r != "find" && r != "due") ExtendedFloatingActionButton({ create("") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                     Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Ghi nhớ", style = MaterialTheme.typography.titleMedium)
                 }
             },
@@ -80,7 +84,8 @@ fun Main(app: App) {
                 when (r) {
                     "lib" -> Library(app, ::go)
                     "find" -> Find(app, ::go)
-                    else -> Home(app, ::go, ::tab, ::create)
+                    "due" -> Due(app, ::go)
+                    else -> Home(app, ::go, ::tab, ::create, ::record)
                 }
             }
         }
@@ -88,9 +93,11 @@ fun Main(app: App) {
 }
 
 @Composable
-private fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String) -> Unit) {
+private fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String) -> Unit, record: () -> Unit) {
     val notes by remember { app.repo.dao.active() }.collectAsState(null)
     val drafts by remember { app.repo.dao.drafts() }.collectAsState(emptyList())
+    val unread by remember { app.repo.dao.unread() }.collectAsState(0)
+    var adding by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp), Arrangement.spacedBy(16.dp)) {
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Nhớ Nhanh", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -105,14 +112,20 @@ private fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: 
         Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
             Quick(Ic.cam, "Chụp ảnh") { create("cam") }
             Quick(Ic.note, "Ghi chú") { create("") }
-            Quick(Ic.image, "Chọn ảnh") { create("image") }
-            Quick(Ic.file, "Thêm tệp") { create("file") }
+            Quick(Ic.audio, "Ghi âm") { record() }
+            Box(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxSize()) { Quick(Ic.file, "Thêm tệp") { adding = true } }
+                DropdownMenu(adding, { adding = false }) {
+                    DropdownMenuItem({ Text("Ảnh trong máy") }, { adding = false; create("image") }, leadingIcon = { Icon(Ic.image, null) })
+                    DropdownMenuItem({ Text("PDF, âm thanh, tệp khác") }, { adding = false; create("file") }, leadingIcon = { Icon(Ic.doc, null) })
+                }
+            }
         }
         drafts.firstOrNull()?.let { d ->
-            Surface({ go("edit:${d.note.id}:") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Surface({ if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Column(Modifier.fillMaxWidth().padding(14.dp)) {
                     Text(if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", fontWeight = FontWeight.SemiBold)
-                    Text("Chạm để viết tiếp bản mới nhất")
+                    Text(if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Chạm để viết tiếp: ${d.name}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -125,6 +138,9 @@ private fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: 
             }
             return@Column
         }
+        val due = all.filter { it.reminder?.due == true }
+        if (due.isNotEmpty()) Section(app, "Cần xem lại", due.take(3), go) { tab("due") }
+        if (unread > 0) Text("Đang đọc chữ trong $unread tệp. Tìm kiếm có thể chưa đủ.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         val pinned = all.filter { it.note.pinned }
         if (pinned.isNotEmpty()) Section(app, "Đã ghim", pinned.take(3), go) { tab("lib") }
         Section(app, "Gần đây", all.take(5), go) { tab("lib") }
@@ -212,12 +228,12 @@ private fun Library(app: App, go: (String) -> Unit) {
                 FilterChip(group == k, { group = k }, { Text(l) })
             }
         }
-        if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi anh xóa vĩnh viễn." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.")
+        if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.")
         fun tap(f: Full) { val i = f.note.id; if (sel.isNotEmpty()) sel = if (i in sel) sel - i else sel + i else go("note:$i") }
         val pad = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp)
         if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(list, { it.note.id }) { f ->
-                Panel(Modifier.selectable(f, sel) .combinedClickable(onLongClick = { sel = sel + f.note.id }, onLongClickLabel = "Chọn") { tap(f) }) {
+                Panel(Modifier.selectable(f, sel).combinedClickable(onLongClick = { sel = sel + f.note.id }, onLongClickLabel = "Chọn") { tap(f) }) {
                     Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(110.dp))
                     Column(Modifier.padding(12.dp, 10.dp)) {
                         Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -251,14 +267,21 @@ private fun Find(app: App, go: (String) -> Unit) {
     var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
     var days by rememberSaveable { mutableIntStateOf(0) }
     var newest by rememberSaveable { mutableStateOf(false) }
-    var hits by remember { mutableStateOf<List<Hit>?>(null) }
+    var marked by rememberSaveable { mutableStateOf(false) }
+    var reminded by rememberSaveable { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    var limit by rememberSaveable(q) { mutableIntStateOf(Repo.PAGE) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    var found by remember { mutableStateOf<Found?>(null) }
+    val unread by remember { app.repo.dao.unread() }.collectAsState(0)
+    val collections by remember { app.repo.dao.collections() }.collectAsState(emptyList())
     val focus = remember { FocusRequester() }
     val terms = remember(q) { T.terms(q) }
     LaunchedEffect(Unit) { if (q.isEmpty()) focus.requestFocus() }
-    LaunchedEffect(q, kind, days, newest) {
-        if (terms.isEmpty()) { hits = null; return@LaunchedEffect }
+    LaunchedEffect(q, kind, days, newest, marked, reminded, group, limit, unread) {
+        if (terms.isEmpty()) { found = null; return@LaunchedEffect }
         delay(120)
-        hits = app.repo.search(q, kind, null, if (days == 0) null else System.currentTimeMillis() - days * 86_400_000L, newest)
+        found = app.repo.search(q, Filter(kind, group, if (days == 0) null else System.currentTimeMillis() - days * 86_400_000L, marked, reminded, newest), limit)
     }
     Column(Modifier.imePadding()) {
         Text("Tìm kiếm", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -266,23 +289,29 @@ private fun Find(app: App, go: (String) -> Unit) {
             placeholder = { Text("Từ khóa, có dấu hay không đều được") }, leadingIcon = { Icon(Ic.find, null) },
             trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ khóa") { q = "" } })
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(16.dp, 8.dp), Arrangement.spacedBy(8.dp)) {
+            FilterChip(more, { more = !more }, { Text("Bộ lọc") })
             Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        // Bộ lọc phụ thu gọn để kết quả có đủ chỗ khi bàn phím đang mở.
+        if (more) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
             FilterChip(newest, { newest = !newest }, { Text("Mới nhất trước") })
+            FilterChip(marked, { marked = !marked }, { Text("Ghim, yêu thích") })
+            FilterChip(reminded, { reminded = !reminded }, { Text("Có nhắc") })
+            collections.filter { !it.hidden }.forEach { c -> FilterChip(group == c.id, { group = if (group == c.id) null else c.id }, { Text(c.name) }) }
         }
-        val h = hits
+        val h = found?.hits
+        val filtered = kind != Kind.ALL || days != 0 || marked || reminded || group != null
         when {
-            h == null -> Empty("Gõ từ anh còn nhớ", "Tìm trong tiêu đề, nội dung, tag, link và tên tệp. Đặt trong ngoặc kép để tìm đúng cả cụm.")
-            h.isEmpty() -> Empty("Không thấy kết quả", "Thử từ khác hoặc bỏ bớt bộ lọc. Bản này chưa đọc chữ trong ảnh, nên từ chỉ có trong ảnh sẽ không tìm ra.") {
-                if (kind != Kind.ALL || days != 0) OutlinedButton({ kind = Kind.ALL; days = 0 }) { Text("Bỏ lọc") }
+            h == null -> Empty("Gõ từ còn nhớ", "Tìm trong ghi chú, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Đặt trong ngoặc kép để tìm đúng cả cụm.")
+            h.isEmpty() -> Empty("Không thấy kết quả", "Thử từ khác hoặc bỏ bớt bộ lọc." + if (unread > 0) " Còn $unread tệp chưa đọc chữ xong." else "") {
+                if (filtered) OutlinedButton({ kind = Kind.ALL; days = 0; marked = false; reminded = false; group = null }) { Text("Bỏ lọc") }
             }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text(if (h.size >= Repo.LIMIT) "Hiện ${h.size} kết quả gần nhất, hãy gõ thêm từ" else "${h.size} kết quả", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("${found!!.total} kết quả" + if (unread > 0) ", còn $unread tệp chưa đọc chữ xong" else "", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
-                    Panel(Modifier.fillMaxWidth().clickable { if (x.filePos != null && f.files[x.filePos].isImage) go("view:${f.note.id}:${x.filePos}") else go("note:${f.note.id}") }) {
+                    Panel(Modifier.fillMaxWidth().clickable { if (x.filePos != null && !f.files[x.filePos].isAudio) go("view:${f.note.id}:${x.filePos}:${x.page}:${android.net.Uri.encode(q)}") else go("note:${f.note.id}") }) {
                         Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
                             Thumb(app, f.files.getOrNull(x.filePos ?: 0), iconOf(f), Modifier.size(60.dp))
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
@@ -293,6 +322,22 @@ private fun Find(app: App, go: (String) -> Unit) {
                         }
                     }
                 }
+                if (h.size < found!!.total) item { OutlinedButton({ limit += Repo.PAGE }, Modifier.fillMaxWidth()) { Text("Xem thêm, còn ${found!!.total - h.size}") } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Drafts(app: App, go: (String) -> Unit, back: () -> Unit) {
+    val list by remember { app.repo.dao.drafts() }.collectAsState(emptyList())
+    var drop by remember { mutableStateOf<Full?>(null) }
+    drop?.let { d -> Confirm("Bỏ nháp này?", if (d.note.parentId != null) "Ghi nhớ gốc vẫn giữ nguyên." else "Nội dung và tệp trong nháp sẽ mất.", "Bỏ nháp", { drop = null }) { drop = null; app.scope.launch { app.repo.discard(d.note.id) } } }
+    Column(Modifier.safeDrawingPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge) }
+        LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list, { it.note.id }) { d ->
+                Panel(Modifier.clickable { go("edit:${d.note.id}:") }) { Row2(app, d, (if (d.note.parentId != null) "Đang sửa ghi nhớ cũ, " else "Chưa lưu, ") + day(d.note.updatedAt)) { IconBtn(Ic.close, "Bỏ nháp") { drop = d } } }
             }
         }
     }
@@ -342,12 +387,12 @@ private fun Settings(app: App, back: () -> Unit) {
             } }
             OutlinedButton({ adding = true }) { Text("Thêm nhóm") }
             Text("Dữ liệu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Tệp anh đã lưu chiếm ${bytes(used)}. Mọi thứ nằm trong máy này, app không có quyền dùng Internet.")
+            Text("Tệp đã lưu chiếm ${bytes(used)}. Mọi thứ nằm trong máy này, app không có quyền dùng Internet. Chữ trong ảnh được đọc ngay trong máy.")
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Text("Bản này chưa có sao lưu. Gỡ app là mất dữ liệu, nên chỉ dùng để thử.", Modifier.fillMaxWidth().padding(14.dp))
             }
             Text("Giới thiệu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Nhớ Nhanh ${BuildConfig.VERSION_NAME}\nTác giả: Tom Tom\nLưu trong vài giây, tìm lại bất cứ lúc nào.")
+            Text("Nhớ Nhanh ${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT})\nTác giả: Tom Tom\nLưu trong vài giây, tìm lại bất cứ lúc nào.")
             OutlinedButton({ openLink(ctx, "https://github.com/trancuong1982/NhoNhanh/releases") }) { Text("Mở trang tải bản mới") }
         }
     }

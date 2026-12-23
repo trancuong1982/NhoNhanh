@@ -17,8 +17,10 @@ android {
         applicationId = "vn.tomtom.nhonhanh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 200 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
+        versionName = "0.2.0"
+        buildConfigField("String", "COMMIT", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "local"}\"")
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -33,7 +35,7 @@ android {
         debug {
             // Bản thử có mã app riêng: cài song song, không bao giờ đụng dữ liệu bản chính.
             applicationIdSuffix = ".thu"
-            versionNameSuffix = "-thu"
+            versionNameSuffix = "-thu" + (System.getenv("GITHUB_RUN_NUMBER")?.let { ".$it" } ?: "")
         }
         release {
             isMinifyEnabled = true
@@ -63,6 +65,7 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     ksp("androidx.room:room-compiler:2.6.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

@@ -1,0 +1,92 @@
+package vn.tomtom.nhonhanh
+
+import android.app.*
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import vn.tomtom.nhonhanh.core.Plan
+import vn.tomtom.nhonhanh.data.Full
+import java.time.ZoneId
+
+/**
+ * Nhắc xem lại. Cơ sở dữ liệu là nguồn đúng duy nhất; báo thức hệ thống chỉ là bản chiếu của nó.
+ * Mỗi ghi nhớ có một báo thức và một thông báo, khóa bằng id, nên đặt lại bao nhiêu lần cũng không trùng.
+ */
+class Remind(private val app: App) {
+    private val lock = Mutex()
+    private val alarms get() = app.getSystemService(AlarmManager::class.java)
+    private val notes get() = app.getSystemService(NotificationManager::class.java)
+
+    fun channel() = notes.createNotificationChannel(NotificationChannel(CH, "Nhắc xem lại ghi nhớ", NotificationManager.IMPORTANCE_DEFAULT))
+    fun allowed() = NotificationManagerCompat.from(app).areNotificationsEnabled() && notes.getNotificationChannel(CH)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    private fun link(id: String) = Uri.parse("nhonhanh://nhac/$id")
+    private fun alarm(id: String, flags: Int = 0): PendingIntent? =
+        PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(FIRE).setData(link(id)), flags or PendingIntent.FLAG_IMMUTABLE)
+    fun scheduled(id: String) = alarm(id, PendingIntent.FLAG_NO_CREATE) != null
+
+    /** Đưa báo thức và thông báo về đúng trạng thái trong cơ sở dữ liệu. Gọi lại bao nhiêu lần cũng được. */
+    suspend fun sync(id: String, now: Long = System.currentTimeMillis()) = lock.withLock {
+        val f = app.repo.dao.get(id)
+        val r = f?.reminder
+        // Đã xóa, trong thùng rác hoặc lưu trữ thì không nhắc; lịch vẫn được giữ để khôi phục lại.
+        if (f == null || r == null || f.note.state != "saved" || f.note.deletedAt != null || f.note.archived) { cancel(id); notes.cancel(id, 1); return@withLock }
+        val fired = r.plan.fire(now, ZoneId.systemDefault())
+        val p = fired ?: r.plan
+        if (fired != null) { app.repo.saveFired(id, fired); show(f) } else if (!p.due) notes.cancel(id, 1)
+        val n = p.next
+        if (n == null) cancel(id) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n, alarm(id, PendingIntent.FLAG_UPDATE_CURRENT)!!)
+        Unit
+    }
+
+    private fun cancel(id: String) { alarm(id, PendingIntent.FLAG_NO_CREATE)?.let { alarms.cancel(it); it.cancel() } }
+
+    suspend fun syncAll() = app.repo.dao.reminded().forEach { sync(it) }
+
+    private fun show(f: Full) {
+        if (!allowed()) return
+        val id = f.note.id
+        fun act(a: String) = PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(a).setData(link(id)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(link(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun base() = Notification.Builder(app, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Đến lúc xem lại ghi nhớ").setContentIntent(open).setAutoCancel(true)
+        val n = base().setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base().build())
+            .addAction(Notification.Action.Builder(null, "Đã xem", act(SEEN)).build())
+            .addAction(Notification.Action.Builder(null, "Nhắc sau 1 giờ", act(LATER)).build())
+        if (!f.note.isPrivate) n.setContentText(f.name)
+        runCatching { notes.notify(id, 1, n.build()) }
+    }
+
+    suspend fun seen(id: String) = app.repo.dao.get(id)?.reminder?.let { app.repo.remind(id, it.plan.seen()) }
+    suspend fun later(id: String, until: Long = System.currentTimeMillis() + 3_600_000) = app.repo.dao.get(id)?.reminder?.let { app.repo.remind(id, it.plan.later(until)) }
+
+    companion object {
+        const val CH = "nhac"
+        const val FIRE = "vn.tomtom.nhonhanh.FIRE"
+        const val SEEN = "vn.tomtom.nhonhanh.SEEN"
+        const val LATER = "vn.tomtom.nhonhanh.LATER"
+    }
+}
+
+class RemindReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val app = c.applicationContext as App
+        val id = i.data?.lastPathSegment
+        val done = goAsync()
+        app.scope.launch {
+            try {
+                when (i.action) {
+                    Remind.FIRE -> id?.let { app.remind.sync(it) }
+                    Remind.SEEN -> id?.let { app.remind.seen(it) }
+                    Remind.LATER -> id?.let { app.remind.later(it) }
+                    else -> app.remind.syncAll()   // khởi động lại, cập nhật app, đổi giờ
+                }
+            } finally { done.finish() }
+        }
+    }
+}

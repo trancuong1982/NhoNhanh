@@ -38,13 +38,19 @@ class FileStore(private val c: Context) {
         }
         if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
         if (declaredSize > 0 && declaredSize + RESERVE > blobs.usableSpace) throw IOException("Máy không đủ dung lượng trống")
+        val input = c.contentResolver.openInputStream(uri) ?: throw IOException("Không mở được tệp")
+        return take(input, name.substringAfterLast('/').take(120), c.contentResolver.getType(uri), declaredSize)
+    }
+
+    fun readLocal(f: File, name: String, mime: String): Imported = take(f.inputStream(), name, mime, f.length())
+
+    private fun take(input: java.io.InputStream, name: String, declared: String?, declaredSize: Long): Imported {
         val out = File.createTempFile("nhap", null, tmp)
         try {
             val md = MessageDigest.getInstance("SHA-256")
             var size = 0L
             val head = ByteArray(16)
             var headLen = 0
-            val input = c.contentResolver.openInputStream(uri) ?: throw IOException("Không mở được tệp")
             input.use { i ->
                 FileOutputStream(out).use { o ->
                     val buf = ByteArray(64 * 1024)
@@ -63,13 +69,18 @@ class FileStore(private val c: Context) {
             if (size == 0L) throw IOException("Tệp rỗng")
             if (declaredSize > 0 && size < declaredSize) throw IOException("Tệp chép chưa đủ")
             val sha = md.digest().joinToString("") { "%02x".format(it) }
-            val mime = Magic.mime(head.copyOf(headLen), c.contentResolver.getType(uri))
-            return Imported(sha, name.substringAfterLast('/').take(120), mime, size, out)
+            return Imported(sha, name, Magic.mime(head.copyOf(headLen), declared), size, out)
         } catch (e: Throwable) {
             out.delete()
             throw e
         }
     }
+
+    fun duration(sha: String): Long? = try {
+        android.media.MediaMetadataRetriever().run {
+            try { setDataSource(file(sha).path); extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() } finally { release() }
+        }
+    } catch (e: Exception) { null }
 
     /** Gọi khi đang giữ khóa tệp. */
     fun commit(i: Imported) {
@@ -94,10 +105,10 @@ class FileStore(private val c: Context) {
     fun usedBytes(): Long = blobs.listFiles()?.sumOf { it.length() } ?: 0L
 
     /** null khi ảnh hỏng hoặc máy không đọc được định dạng; tệp gốc vẫn còn. */
-    fun thumb(sha: String): Bitmap? {
+    fun thumb(sha: String, pdf: Boolean = false): Bitmap? {
         val t = File(thumbs, sha)
         if (t.exists()) BitmapFactory.decodeFile(t.path)?.let { return it }
-        val b = decode(sha, 480) ?: return null
+        val b = (if (pdf) Pdf.render(file(sha), 0, 480) else decode(sha, 480)) ?: return null
         runCatching {
             val p = File(thumbs, "$sha.part")
             FileOutputStream(p).use { b.compress(Bitmap.CompressFormat.JPEG, 82, it) }
@@ -106,13 +117,17 @@ class FileStore(private val c: Context) {
         return b
     }
 
-    fun decode(sha: String, edge: Int): Bitmap? = try {
+    /** Ảnh để đọc chữ: giữ nét tối đa trong giới hạn khoảng 16 triệu điểm ảnh, ảnh màn hình dài không bị thu nhỏ quá mức. */
+    fun decodeForText(sha: String): Bitmap? = decode(sha) { w, h, s -> w.toLong() / s * (h / s) > 16_000_000L }
+    fun decode(sha: String, edge: Int): Bitmap? = decode(sha) { w, h, s -> maxOf(w, h) / (s * 2) >= edge }
+
+    private fun decode(sha: String, more: (Int, Int, Int) -> Boolean): Bitmap? = try {
         val path = file(sha).path
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, o)
         if (o.outWidth <= 0) null else {
             var s = 1
-            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= edge) s *= 2
+            while (more(o.outWidth, o.outHeight, s)) s *= 2
             BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })?.let { b ->
                 val deg = runCatching { ExifInterface(path).rotationDegrees }.getOrDefault(0)
                 if (deg == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(deg.toFloat()) }, true)

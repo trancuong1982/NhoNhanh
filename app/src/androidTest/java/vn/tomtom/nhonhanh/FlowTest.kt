@@ -23,8 +23,8 @@ class FlowTest {
         val f = File(File(c.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeText(noiDung) }
         return FileProvider.getUriForFile(c, "${c.packageName}.files", f)
     }
-    private suspend fun luu(body: String, title: String = ""): String = repo.newDraft().also { assertTrue(repo.save(it, title, body)) }
-    private suspend fun tim(q: String) = repo.search(q, Kind.ALL, null, null, false).map { it.full.note.id }
+    private suspend fun luu(body: String, title: String = ""): String = repo.newDraft().also { assertEquals(it, repo.save(it, title, body)) }
+    private suspend fun tim(q: String) = repo.search(q).hits.map { it.full.note.id }
 
     @Test fun luuKhongTieuDeVaTimKhongDau() = runBlocking {
         val a = luu("Bảng giá mâm Pajero 7 triệu, lốp 265/60R18")
@@ -39,11 +39,9 @@ class FlowTest {
         assertEquals(1, repo.dao.active().first().size)
         assertEquals(1, tim("một lần").size)
     }
-    @Test fun nhapDenMuonKhongLamMatBanDaLuu() = runBlocking {
+    @Test fun goDenMuonKhongDoiBanDaLuu() = runBlocking {
         val id = luu("bản đã lưu")
-        repo.typing(id, "", "đang sửa dở")
-        assertEquals("bản đã lưu", repo.dao.get(id)!!.note.body)
-        repo.discard(id)
+        repo.typing(id, "", "chữ đến muộn")
         assertEquals("bản đã lưu", repo.dao.get(id)!!.note.body)
     }
     @Test fun trungTepXoaMotBanKhongMatTepBanKia() = runBlocking {
@@ -60,7 +58,7 @@ class FlowTest {
     @Test fun anhHongVanGiuTep() = runBlocking {
         val id = repo.newDraft()
         repo.attach(id, tep("hong.jpg", "day khong phai anh")).getOrThrow()
-        assertTrue(repo.save(id, "", ""))
+        assertEquals(id, repo.save(id, "", ""))
         val a = repo.dao.get(id)!!.files.single()
         assertTrue(repo.files.file(a.sha256).exists())
         assertFalse(a.isImage)
@@ -73,7 +71,7 @@ class FlowTest {
     @Test fun thungRacKhoiPhucDuTepVaTag() = runBlocking {
         val id = luu("báo giá")
         repo.attach(id, tep("bg.txt", "x${System.nanoTime()}")).getOrThrow()
-        repo.setTags(id, "Xe, Phụ tùng")
+        repo.startEdit(id)!!.let { repo.save(it, "", "báo giá", "Xe, Phụ tùng") }
         repo.trash(listOf(id)); assertTrue(tim("báo giá").isEmpty())
         repo.restore(id); assertEquals(listOf(id), tim("phu tung"))
         assertEquals(1, repo.dao.get(id)!!.files.size)

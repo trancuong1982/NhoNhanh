@@ -66,5 +66,10 @@ object Ic {
     val share = v("M12 15V4M8 7.5L12 4l4 3.5M5 12v8h14v-8")
     val edit = v("M4 20l1-4.5L16.5 4 20 7.5 8.5 19z")
     val more = v(o(12f, 5f, .8f) + o(12f, 12f, .8f) + o(12f, 19f, .8f))
+    val bell = v("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4")
+    val mic = v("M8.5 6a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0zM5 11.5a7 7 0 0 0 14 0M12 18.5v3")
+    val play = v("M8 5l11 7-11 7z")
+    val pause = v("M8.5 5v14M15.5 5v14")
+    val stop = v("M7 7h10v10H7z")
     val turn = v("M19 12a7 7 0 1 1-2-4.9M19 4v4h-4")
 }

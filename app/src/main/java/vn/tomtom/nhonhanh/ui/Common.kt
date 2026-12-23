@@ -51,6 +51,39 @@ fun day(t: Long): String {
     }
 }
 
+fun moment(t: Long): String {
+    val d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val h = SimpleDateFormat("HH:mm", Locale("vi")).format(Date(t))
+    return when (java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.now(), d)) {
+        0L -> "Hôm nay, $h"; 1L -> "Ngày mai, $h"; -1L -> "Hôm qua, $h"
+        else -> SimpleDateFormat("dd/MM/yyyy, HH:mm", Locale("vi")).format(Date(t))
+    }
+}
+
+fun clock(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60) }
+
+/** Đọc lại một giá trị mỗi khi quay về màn hình, ví dụ quyền vừa đổi trong Cài đặt. */
+@Composable
+fun <T> onResume(f: () -> T): T {
+    var n by remember { mutableIntStateOf(0) }
+    val o = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(o) {
+        val l = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) n++ }
+        o.lifecycle.addObserver(l)
+        onDispose { o.lifecycle.removeObserver(l) }
+    }
+    return remember(n) { f() }
+}
+
+@Composable
+fun Notice(text: String, modifier: Modifier = Modifier, action: String? = null, onClick: () -> Unit = {}) =
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(Modifier.padding(start = 14.dp, end = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).padding(vertical = 12.dp))
+            if (action != null) TextButton(onClick) { Text(action, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold) }
+        }
+    }
+
 fun bytes(n: Long): String = when {
     n >= 1L shl 20 -> String.format(Locale("vi"), "%.1f MB", n / 1048576.0)
     n >= 1024 -> "${n / 1024} KB"
@@ -75,12 +108,12 @@ fun kindOf(f: Full): String {
 
 @Composable
 fun rememberThumb(app: App, a: Attachment): State<ImageBitmap?> = produceState<ImageBitmap?>(null, a.sha256) {
-    if (a.isImage) value = withContext(Dispatchers.IO) { app.repo.files.thumb(a.sha256)?.asImageBitmap() }
+    if (a.isImage || a.isPdf) value = withContext(Dispatchers.IO) { app.repo.files.thumb(a.sha256, a.isPdf)?.asImageBitmap() }
 }
 
 @Composable
 fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modifier) {
-    val img = if (a != null && a.isImage) rememberThumb(app, a).value else null
+    val img = if (a != null && (a.isImage || a.isPdf)) rememberThumb(app, a).value else null
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
         if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)

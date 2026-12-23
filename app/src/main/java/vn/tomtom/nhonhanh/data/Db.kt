@@ -2,11 +2,18 @@ package vn.tomtom.nhonhanh.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import vn.tomtom.nhonhanh.core.Plan
+import vn.tomtom.nhonhanh.core.Repeat
 
-/** state: draft (đang soạn) hoặc saved. draftTitle/draftBody giữ phần đang gõ, chỉ nhập vào bản chính khi bấm Lưu. */
-@Entity(tableName = "note", indices = [Index("state", "deletedAt", "archived", "createdAt"), Index("collectionId")])
+/**
+ * state = saved: ghi nhớ thật. state = draft: bản nháp.
+ * Sửa ghi nhớ đã lưu là làm trên một nháp riêng có parentId trỏ về bản gốc; bản gốc chỉ đổi khi bấm Lưu,
+ * nên Bỏ luôn trả về nguyên trạng cả chữ, ảnh, tag và nhóm.
+ */
+@Entity(tableName = "note", indices = [Index("state", "deletedAt", "archived", "createdAt"), Index("collectionId"), Index("parentId", unique = true)])
 data class Note(
     @PrimaryKey val id: String,
     val title: String = "",
@@ -15,40 +22,74 @@ data class Note(
     val source: String = "",
     val collectionId: String? = null,
     val state: String = "draft",
+    val parentId: String? = null,
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val archived: Boolean = false,
     val isPrivate: Boolean = false,
+    val suggestOff: Boolean = false,
     val eventAt: Long? = null,
+    val viewedAt: Long? = null,
     val deletedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    val draftTitle: String? = null,
-    val draftBody: String? = null,
 )
 
-/** machineText: chữ máy đọc. userText: bản người dùng sửa. Hai bản lưu riêng, máy đọc lại không ghi đè bản sửa. */
+/** Trạng thái đọc chữ của một tệp. */
+object TextState {
+    const val NONE = "none"         // không có gì để đọc
+    const val PENDING = "pending"
+    const val RUNNING = "running"
+    const val DONE = "done"
+    const val PARTIAL = "partial"   // PDF còn trang scan chờ người dùng yêu cầu đọc
+    const val FAILED = "failed"
+}
+
+/** originId: chỉ có ở nháp sửa, trỏ về tệp gốc tương ứng. Tệp vật lý đặt tên theo sha256 và có thể dùng chung. */
 @Entity(
     tableName = "attachment",
     foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("noteId"), Index("sha256")],
+    indices = [Index("noteId"), Index("sha256"), Index("textState")],
 )
 data class Attachment(
     @PrimaryKey val id: String,
     val noteId: String,
+    val originId: String? = null,
     val position: Int,
     val name: String,
     val mime: String,
     val size: Long,
     val sha256: String,
-    val machineText: String? = null,
-    val userText: String? = null,
-    val textState: String = "none",
+    val durationMs: Long? = null,
+    val pages: Int? = null,
+    val textState: String = TextState.NONE,
+    val textError: String? = null,
+    val attempts: Int = 0,
     val createdAt: Long,
 ) {
     val isImage get() = mime.startsWith("image/")
     val isAudio get() = mime.startsWith("audio/")
+    val isPdf get() = mime == "application/pdf"
     val isScreenshot get() = isImage && name.contains("screenshot", true)
+}
+
+/**
+ * Chữ của từng trang (ảnh là trang 0). machineText: máy đọc. userText: người dùng sửa hoặc tự tóm tắt.
+ * Hai bản lưu riêng, máy đọc lại không ghi đè bản sửa. source: ocr, pdf, manual (sau này: transcript).
+ */
+@Entity(
+    tableName = "piece", primaryKeys = ["attachmentId", "page"],
+    foreignKeys = [ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["attachmentId"], onDelete = ForeignKey.CASCADE)],
+)
+data class Piece(
+    val attachmentId: String,
+    val page: Int,
+    val source: String,
+    val machineText: String? = null,
+    val userText: String? = null,
+    val boxes: String? = null,
+    val updatedAt: Long,
+) {
     val text get() = userText ?: machineText ?: ""
 }
 
@@ -59,6 +100,22 @@ data class Tag(val noteId: String, val norm: String, val name: String)
 @Entity(tableName = "collection")
 data class Collection(@PrimaryKey val id: String, val name: String, val position: Int, val hidden: Boolean = false)
 
+/** Khóa chính là noteId nên mỗi ghi nhớ có tối đa một lịch nhắc. */
+@Entity(tableName = "reminder",
+    foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)])
+data class Reminder(
+    @PrimaryKey val noteId: String,
+    val base: Long,
+    val repeat: String,
+    val at: Long?,
+    val snooze: Long?,
+    val due: Boolean,
+    val dueAt: Long?,
+) {
+    val plan get() = Plan(base, Repeat.entries.firstOrNull { it.name == repeat } ?: Repeat.NONE, at, snooze, due, dueAt)
+    companion object { fun of(id: String, p: Plan) = Reminder(id, p.base, p.repeat.name, p.at, p.snooze, p.due, p.dueAt) }
+}
+
 @Fts4(notIndexed = ["noteId"])
 @Entity(tableName = "note_fts")
 data class NoteFts(val noteId: String, val title: String, val tags: String, val body: String, val files: String)
@@ -67,6 +124,7 @@ data class Full(
     @Embedded val note: Note,
     @Relation(parentColumn = "id", entityColumn = "noteId") val rawFiles: List<Attachment>,
     @Relation(parentColumn = "id", entityColumn = "noteId") val tags: List<Tag>,
+    @Relation(parentColumn = "id", entityColumn = "noteId") val reminder: Reminder?,
 ) {
     val files get() = rawFiles.sortedBy { it.position }
     val name: String get() = note.title.ifBlank {
@@ -76,42 +134,74 @@ data class Full(
     }
 }
 
+/** Thông tin vừa đủ để lọc và xếp hạng, không kéo nội dung dài vào bộ nhớ. */
+data class Meta(val id: String, val createdAt: Long, val collectionId: String?, val pinned: Boolean, val favorite: Boolean, val hasUrl: Boolean, val hasCheck: Boolean,
+    val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean)
+
 @Dao
 interface NoteDao {
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC")
     fun active(): Flow<List<Full>>
-
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=1 ORDER BY createdAt DESC")
     fun archived(): Flow<List<Full>>
-
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun trash(): Flow<List<Full>>
-
     @Transaction @Query("SELECT * FROM note WHERE state='draft' ORDER BY updatedAt DESC")
     fun drafts(): Flow<List<Full>>
-
     @Transaction @Query("SELECT * FROM note WHERE id=:id") fun watch(id: String): Flow<Full?>
     @Transaction @Query("SELECT * FROM note WHERE id=:id") suspend fun get(id: String): Full?
-
-    @Query("SELECT note_fts.noteId, note_fts.title, note_fts.tags, note_fts.body, note_fts.files FROM note_fts JOIN note ON note.id = note_fts.noteId WHERE note_fts MATCH :q AND note.state='saved' AND note.deletedAt IS NULL ORDER BY note.createdAt DESC LIMIT :limit")
-    suspend fun match(q: String, limit: Int): List<NoteFts>
-
+    @Transaction @Query("SELECT * FROM note WHERE parentId=:id") suspend fun copyOf(id: String): Full?
+    @Transaction @Query("SELECT * FROM note WHERE parentId=:id") fun watchCopy(id: String): Flow<Full?>
     @Transaction @Query("SELECT * FROM note WHERE id IN (:ids)") suspend fun byIds(ids: List<String>): List<Full>
 
-    @Insert suspend fun insert(n: Note)
+    @Query("""SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favorite, n.url IS NOT NULL AS hasUrl,
+        (n.body LIKE '%☐ %' OR n.body LIKE '%☑ %') AS hasCheck,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%') AS images,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%' AND a.name LIKE '%screenshot%') AS shots,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'audio/%') AS audios,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id) AS files,
+        EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded
+        FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL AND n.id IN (SELECT noteId FROM note_fts WHERE note_fts MATCH :q)""")
+    suspend fun matches(q: String): List<Meta>
+    @Query("SELECT noteId FROM note_fts WHERE title MATCH :q") suspend fun inTitle(q: String): List<String>
+    @Query("SELECT noteId FROM note_fts WHERE tags MATCH :q") suspend fun inTags(q: String): List<String>
+    @Query("SELECT noteId FROM note_fts WHERE body MATCH :q") suspend fun inBody(q: String): List<String>
+    @Query("SELECT noteId FROM note_fts WHERE files MATCH :q") suspend fun inFiles(q: String): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(n: Note): Long
     @Update suspend fun update(n: Note)
     @Query("DELETE FROM note WHERE id=:id") suspend fun delete(id: String)
-    @Query("UPDATE note SET draftTitle=:t, draftBody=:b, updatedAt=CASE WHEN state='draft' THEN :now ELSE updatedAt END WHERE id=:id")
-    suspend fun typing(id: String, t: String?, b: String?, now: Long)
+    /** Chỉ ghi được vào nháp: gõ đến muộn không thể làm đổi bản đã lưu. */
+    @Query("UPDATE note SET title=:t, body=:b, updatedAt=:now WHERE id=:id AND state='draft'")
+    suspend fun typing(id: String, t: String, b: String, now: Long): Int
+    @Query("UPDATE note SET viewedAt=:now WHERE id=:id") suspend fun viewed(id: String, now: Long)
 
     @Insert suspend fun insert(a: Attachment)
+    @Update suspend fun update(a: Attachment)
+    @Query("SELECT * FROM attachment WHERE id=:id") suspend fun file(id: String): Attachment?
     @Query("DELETE FROM attachment WHERE id=:id") suspend fun deleteFile(id: String)
     @Query("SELECT COALESCE(MAX(position)+1, 0) FROM attachment WHERE noteId=:id") suspend fun nextPos(id: String): Int
     @Query("SELECT COUNT(*) FROM attachment WHERE sha256=:sha") suspend fun refs(sha: String): Int
     @Query("SELECT DISTINCT sha256 FROM attachment") suspend fun allSha(): List<String>
+    @Transaction @Query("""SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND id<>:id AND id<>COALESCE((SELECT parentId FROM note WHERE id=:id),'')
+        AND id IN (SELECT noteId FROM attachment WHERE sha256 IN (SELECT sha256 FROM attachment WHERE noteId=:id AND originId IS NULL)) LIMIT 3""")
+    fun sameFiles(id: String): Flow<List<Full>>
+
+    // Bản sao trong nháp sửa (originId khác null) không cần đọc chữ lại.
+    @Query("SELECT * FROM attachment WHERE textState='pending' AND originId IS NULL ORDER BY createdAt DESC LIMIT 1") suspend fun nextPending(): Attachment?
+    @Query("UPDATE attachment SET textState='running', attempts=attempts+1 WHERE id=:id") suspend fun running(id: String)
+    @Query("SELECT COUNT(*) FROM attachment a JOIN note n ON n.id=a.noteId WHERE a.textState IN ('pending','running') AND a.originId IS NULL AND n.state='saved' AND n.deletedAt IS NULL")
+    fun unread(): Flow<Int>
+    @Query("UPDATE attachment SET textState=CASE WHEN attempts>=3 THEN 'failed' ELSE 'pending' END, textError=CASE WHEN attempts>=3 THEN 'Đọc chữ bị dừng nhiều lần' ELSE textError END WHERE textState='running'")
+    suspend fun recoverRunning()
+    @Query("SELECT * FROM piece WHERE attachmentId IN (SELECT id FROM attachment WHERE noteId=:noteId) ORDER BY page") suspend fun pieces(noteId: String): List<Piece>
+    @Query("SELECT * FROM piece WHERE attachmentId IN (SELECT id FROM attachment WHERE noteId=:noteId) ORDER BY page") fun watchPieces(noteId: String): Flow<List<Piece>>
+    @Query("SELECT * FROM piece WHERE attachmentId=:id AND page=:page") suspend fun piece(id: String, page: Int): Piece?
+    @Upsert suspend fun put(p: Piece)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(t: Tag)
     @Query("DELETE FROM tag WHERE noteId=:id") suspend fun clearTags(id: String)
+    @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC LIMIT 200") suspend fun knownTags(): List<String>
 
     @Query("SELECT * FROM collection ORDER BY position, name") fun collections(): Flow<List<Collection>>
     @Insert suspend fun insert(c: Collection)
@@ -119,25 +209,64 @@ interface NoteDao {
     @Query("DELETE FROM collection WHERE id=:id") suspend fun deleteCollection(id: String)
     @Query("UPDATE note SET collectionId=:to WHERE collectionId=:from") suspend fun moveCollection(from: String, to: String?)
 
+    @Upsert suspend fun put(r: Reminder)
+    @Query("DELETE FROM reminder WHERE noteId=:id") suspend fun clearReminder(id: String)
+    @Query("SELECT noteId FROM reminder") suspend fun reminded(): List<String>
+
     @Insert suspend fun insert(f: NoteFts)
     @Query("DELETE FROM note_fts WHERE noteId=:id") suspend fun clearIndex(id: String)
 }
 
-@Database(entities = [Note::class, Attachment::class, Tag::class, Collection::class, NoteFts::class], version = 1, exportSchema = true)
+@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, NoteFts::class], version = 2, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
 
     companion object {
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
 
+        /** 0.1.0 sang 0.2.0. Phần đang sửa dở của ghi nhớ đã lưu được chuyển thành nháp sửa riêng, không mất chữ nào. */
+        val M1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE note_new (id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT, source TEXT NOT NULL, collectionId TEXT, state TEXT NOT NULL, parentId TEXT,
+                    pinned INTEGER NOT NULL, favorite INTEGER NOT NULL, archived INTEGER NOT NULL, isPrivate INTEGER NOT NULL, suggestOff INTEGER NOT NULL, eventAt INTEGER, viewedAt INTEGER, deletedAt INTEGER,
+                    createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id))""")
+                db.execSQL("""INSERT INTO note_new SELECT id, CASE WHEN state='draft' THEN COALESCE(draftTitle,title) ELSE title END, CASE WHEN state='draft' THEN COALESCE(draftBody,body) ELSE body END,
+                    url, source, collectionId, state, NULL, pinned, favorite, archived, isPrivate, 0, eventAt, NULL, deletedAt, createdAt, updatedAt FROM note""")
+                db.execSQL("""INSERT INTO note_new SELECT id||'-sua', COALESCE(draftTitle,title), COALESCE(draftBody,body), url, source, collectionId, 'draft', id, 0, 0, 0, isPrivate, 0, eventAt, NULL, NULL, createdAt, updatedAt
+                    FROM note WHERE state='saved' AND (draftTitle IS NOT NULL OR draftBody IS NOT NULL)""")
+                db.execSQL("""CREATE TABLE attachment_new (id TEXT NOT NULL, noteId TEXT NOT NULL, originId TEXT, position INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                    durationMs INTEGER, pages INTEGER, textState TEXT NOT NULL, textError TEXT, attempts INTEGER NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                val st = "CASE WHEN mime LIKE 'image/%' OR mime='application/pdf' THEN 'pending' ELSE 'none' END"
+                db.execSQL("INSERT INTO attachment_new SELECT id, noteId, NULL, position, name, mime, size, sha256, NULL, NULL, $st, NULL, 0, createdAt FROM attachment")
+                db.execSQL("""INSERT INTO attachment_new SELECT a.id||'-sua', a.noteId||'-sua', a.id, a.position, a.name, a.mime, a.size, a.sha256, NULL, NULL, 'none', NULL, 0, a.createdAt
+                    FROM attachment a JOIN note_new n ON n.id = a.noteId||'-sua'""")
+                db.execSQL("""CREATE TABLE tag_new (noteId TEXT NOT NULL, norm TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(noteId, norm),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                db.execSQL("INSERT INTO tag_new SELECT noteId, norm, name FROM tag")
+                db.execSQL("INSERT INTO tag_new SELECT t.noteId||'-sua', t.norm, t.name FROM tag t JOIN note_new n ON n.id = t.noteId||'-sua'")
+                // Bỏ bảng con trước bảng cha để không kích hoạt xóa dây chuyền.
+                db.execSQL("DROP TABLE tag"); db.execSQL("DROP TABLE attachment"); db.execSQL("DROP TABLE note")
+                db.execSQL("ALTER TABLE note_new RENAME TO note"); db.execSQL("ALTER TABLE attachment_new RENAME TO attachment"); db.execSQL("ALTER TABLE tag_new RENAME TO tag")
+                db.execSQL("CREATE INDEX index_note_state_deletedAt_archived_createdAt ON note (state, deletedAt, archived, createdAt)")
+                db.execSQL("CREATE INDEX index_note_collectionId ON note (collectionId)")
+                db.execSQL("CREATE UNIQUE INDEX index_note_parentId ON note (parentId)")
+                db.execSQL("CREATE INDEX index_attachment_noteId ON attachment (noteId)")
+                db.execSQL("CREATE INDEX index_attachment_sha256 ON attachment (sha256)")
+                db.execSQL("CREATE INDEX index_attachment_textState ON attachment (textState)")
+                db.execSQL("""CREATE TABLE piece (attachmentId TEXT NOT NULL, page INTEGER NOT NULL, source TEXT NOT NULL, machineText TEXT, userText TEXT, boxes TEXT, updatedAt INTEGER NOT NULL, PRIMARY KEY(attachmentId, page),
+                    FOREIGN KEY(attachmentId) REFERENCES attachment(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                db.execSQL("""CREATE TABLE reminder (noteId TEXT NOT NULL, base INTEGER NOT NULL, repeat TEXT NOT NULL, at INTEGER, snooze INTEGER, due INTEGER NOT NULL, dueAt INTEGER, PRIMARY KEY(noteId),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db"): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addCallback(object : Callback() {
+            return b.addMigrations(M1_2).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
-                    defaults.forEachIndexed { i, n ->
-                        db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i))
-                    }
+                    defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }
             }).build()
         }

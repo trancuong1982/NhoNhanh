@@ -14,14 +14,33 @@ data class Import(val pending: Int = 0, val errors: List<String> = emptyList())
 class App : Application() {
     /** Việc lưu chạy ở đây để không bị hủy khi màn hình đóng. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val repo by lazy { Repo(Db.open(this), FileStore(this)) }
+    val repo: Repo by lazy { Repo(Db.open(this), FileStore(this), { remind.sync(it) }, { read() }) }
+    val reader by lazy { Reader(repo) }
+    val remind by lazy { Remind(this) }
+    val rec = MutableStateFlow(Rec())
 
     /** Tiến độ chép tệp theo từng ghi nhớ. */
     val imports = MutableStateFlow<Map<String, Import>>(emptyMap())
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { delay(5000); runCatching { repo.sweep() } }
+        remind.channel()
+        scope.launch {
+            runCatching { remind.syncAll() }
+            runCatching { RecordService.recover(this@App) }
+            read()
+            delay(5000)
+            runCatching { repo.sweep() }
+        }
+    }
+
+    /** Đọc chữ ngay nếu app đang mở, đồng thời nhờ hệ thống đọc nốt nếu app bị đóng. */
+    fun read() {
+        scope.launch {
+            if (repo.dao.nextPending() == null) return@launch
+            runCatching { ReadJob.schedule(this@App) }
+            runCatching { reader.drain() }
+        }
     }
 
     fun import(noteId: String, uris: List<Uri>) {
@@ -33,7 +52,7 @@ class App : Application() {
                 val r = repo.attach(noteId, u)
                 set { i ->
                     val e = r.exceptionOrNull()
-                    i.copy(pending = i.pending - 1, errors = if (e == null) i.errors else i.errors + (e.message ?: "Không chép được tệp"))
+                    i.copy(pending = i.pending - 1, errors = if (e == null) i.errors else i.errors + ((e as? java.io.IOException)?.message ?: "App gửi không cho đọc tệp này nữa"))
                 }
             }
         }

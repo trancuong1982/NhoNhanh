@@ -90,6 +90,57 @@ class ManHinhTest {
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("đoạn đang viết dở")
             it.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         }
-        assertEquals("đoạn đang viết dở", runBlocking { app.repo.dao.drafts().first().single().note.draftBody })
+        assertEquals("đoạn đang viết dở", runBlocking { app.repo.dao.drafts().first().single().note.body })
+    }
+
+    @Test fun boSuaTrenGiaoDienGiuAnh() {
+        val id = runBlocking {
+            app.repo.newDraft().also { app.repo.attach(it, anh("goc.png", listOf("Lốp 265/60R18", "3.400.000"))).getOrThrow(); app.repo.attach(it, anh("goc2.png", listOf("Mâm 18"))).getOrThrow(); app.repo.save(it, "Bảng giá lốp", "", "Xe") }
+        }
+        val goc = runBlocking { app.repo.dao.get(id)!! }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            cho("Bảng giá lốp"); ui.onNodeWithText("Bảng giá lốp").performClick(); cho("Sửa")
+            ui.onNodeWithText("Sửa").performClick(); cho("Sửa ghi nhớ")
+            ui.onNodeWithContentDescription("Bỏ tệp goc.png").performClick()
+            ui.waitUntil(5000) { ui.onAllNodesWithContentDescription("Bỏ tệp goc.png").fetchSemanticsNodes().isEmpty() }
+            ui.onNodeWithContentDescription("Đóng").performClick(); cho("Giữ lại phần đang sửa?"); chup("11-hoi-bo-sua")
+            ui.onNodeWithText("Bỏ").performClick(); cho("Ảnh 1 trên 2")
+            ui.waitUntil(5000) { runBlocking { app.repo.dao.drafts().first().isEmpty() } }
+        }
+        val x = runBlocking { app.repo.dao.get(id)!! }
+        assertEquals(goc.files.map { it.id }, x.files.map { it.id }); assertEquals(goc.tags, x.tags)
+    }
+
+    @Test fun timChuTrongAnhMoDungAnh() {
+        runBlocking {
+            val id = app.repo.newDraft(); app.repo.attach(id, anh("a.png", listOf("Bánh căn Phan Rang"))).getOrThrow()
+            app.repo.attach(id, anh("b.png", listOf("Bảng giá", "Lốp 265/60R18", "Giá 3.400.000"))).getOrThrow(); app.repo.save(id, "", ""); app.reader.drain()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            cho("Tìm kiếm"); ui.onNodeWithText("Tìm kiếm").performClick(); ui.onNode(hasSetTextAction()).performTextInput("265/60r18")
+            cho("ảnh số 2"); chup("12-tim-trong-anh")
+            ui.onNodeWithText("ảnh số 2", substring = true).performClick(); cho("2 trên 2"); Thread.sleep(1200); chup("13-mo-dung-anh")
+            ui.onNodeWithContentDescription("Quay lại").performClick()
+            ui.onNodeWithText("Tổng quan").performClick(); cho("Gần đây"); ui.onAllNodesWithText("Ảnh chưa đặt tên", substring = true)[0].performClick()
+            cho("Gợi ý"); chup("14-goi-y"); ui.onAllNodesWithText("Nhóm: Mua sắm")[0].performClick(); cho("Mua sắm, ")
+            ui.onNodeWithText("Nhắc lại").performClick(); cho("Sáng mai"); chup("15-dat-nhac")
+            ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Lưu nhắc").performClick(); cho("Nhắc xem lại: Ngày mai")
+            ui.onNodeWithContentDescription("Quay lại").performClick(); ui.onNodeWithText("Nhắc lại").performClick(); cho("Sắp tới"); chup("16-nhac-lai")
+        }
+    }
+
+    @Test fun ghiAmTrenGiaoDien() {
+        ins.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.RECORD_AUDIO)
+        if (android.os.Build.VERSION.SDK_INT >= 33) ins.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            cho("Ghi âm"); ui.onNodeWithText("Ghi âm").performClick()
+            ui.waitUntil(10_000) { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 1500 }
+            sh("screencap -p /sdcard/nnshot/17-dang-ghi-am.png")
+            ui.onNodeWithText("Dừng").performClick(); cho("Lưu nhanh"); chup("18-ghi-am-xong")
+            ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng họp đầu năm"); ui.onNodeWithText("Lưu").performClick()
+            cho("Đã lưu"); ui.onNodeWithText("Xem").performClick(); cho("chưa tự chép lời"); chup("19-chi-tiet-ghi-am")
+            ui.onNodeWithContentDescription("Phát").performClick()
+        }
+        assertTrue(runBlocking { app.repo.dao.active().first().single() }.files.single().isAudio)
     }
 }

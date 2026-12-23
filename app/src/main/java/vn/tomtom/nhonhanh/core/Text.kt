@@ -90,21 +90,6 @@ object Text {
         return (if (a > 0) "…" else "") + original.substring(a, b).replace(Regex("\\s+"), " ").trim() + (if (b < original.length) "…" else "")
     }
 
-    /** Điểm xếp hạng: tiêu đề và tag trước, rồi nội dung, rồi tên tệp và chữ máy đọc. */
-    fun score(terms: List<Term>, title: String, tags: String, body: String, files: String): Int {
-        fun has(s: String, t: Term) = (" $s ").contains(if (t.exact) " ${t.text} " else " ${t.text}")
-        val whole = terms.joinToString(" ") { it.text }
-        var n = terms.sumOf { t ->
-            (if (has(title, t)) 100 else 0) + (if (has(tags, t)) 80 else 0) + (if (has(body, t)) 30 else 0) + (if (has(files, t)) 10 else 0)
-        }
-        if (terms.size > 1) {
-            if (title.contains(whole)) n += 60
-            if (body.contains(whole)) n += 25
-            if (files.contains(whole)) n += 15
-        }
-        return n
-    }
-
     private val urlRe = Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE)
     fun firstUrl(s: String): String? = urlRe.find(s)?.value?.trimEnd('.', ',', ';', ')', ']', '!', '?')
 }
@@ -141,6 +126,11 @@ object Magic {
             at(0, "%PDF-") -> "application/pdf"
             at(0, "OggS") -> "audio/ogg"
             at(0, "ID3") -> "audio/mpeg"
+            at(0, "#!AMR") -> "audio/amr"
+            b(0) == 0xFF && (b(1) and 0xF6) == 0xF0 -> "audio/aac"
+            b(0) == 0xFF && (b(1) and 0xE6) == 0xE2 -> "audio/mpeg"
+            at(4, "ftypM4A") -> "audio/mp4"
+            at(4, "ftyp") -> if (declared?.startsWith("audio/") == true) "audio/mp4" else if (declared?.startsWith("image/") == true) "application/octet-stream" else "video/mp4"
             at(0, "fLaC") -> "audio/flac"
             else -> null
         }

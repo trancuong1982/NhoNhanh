@@ -25,6 +25,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -35,7 +38,7 @@ import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, onSaved: () -> Unit, onClose: () -> Unit) {
+fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, onSaved: (String) -> Unit, onClose: () -> Unit) {
     val repo = app.repo
     val ctx = LocalContext.current
     val ui = rememberCoroutineScope()
@@ -49,7 +52,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     var title by remember(id) { mutableStateOf("") }
     var body by remember(id) { mutableStateOf("") }
     var tags by remember(id) { mutableStateOf("") }
-    var origin by remember(id) { mutableStateOf("" to "") }
+    var kept by remember(id) { mutableStateOf(Triple("", "", "")) }
+    var talking by remember { mutableStateOf(false) }
+    val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
     var saving by remember(id) { mutableStateOf(false) }
     var details by rememberSaveable(id) { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
@@ -71,30 +76,30 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     fun pickImages() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     LaunchedEffect(id) {
-        val f = repo.dao.get(id)
-        if (f == null) { onClose(); return@LaunchedEffect }
-        isNew = f.note.state == "draft"
-        title = f.note.draftTitle ?: f.note.title
-        body = f.note.draftBody ?: f.note.body
-        origin = if (isNew) "" to "" else f.note.title to f.note.body
+        val f = withTimeoutOrNull(5000) { repo.dao.watch(id).filterNotNull().first() }
+        if (f == null || f.note.state != "draft") { onClose(); return@LaunchedEffect }
+        isNew = f.note.parentId == null
+        title = f.note.title
+        body = f.note.body
         tags = f.tags.joinToString(", ") { it.name }
-        details = details || (!isNew && title.isNotEmpty())
+        kept = Triple(title, body, tags)
+        details = details || title.isNotEmpty() || tags.isNotEmpty()
         loaded = true
         if (!started) {
             started = true
             when (start) { "cam" -> takePhoto(); "image" -> pickImages(); "file" -> docs.launch(arrayOf("*/*")) }
         }
     }
-    val dirty = title != origin.first || body != origin.second
 
     // Lưu nháp liên tục khi gõ, và ghi ngay khi app bị ẩn hoặc máy bị khóa.
-    LaunchedEffect(title, body, loaded, saving) {
-        if (loaded && !saving && dirty) { delay(400); repo.typing(id, title, body) }
+    LaunchedEffect(title, body, tags, loaded, saving) {
+        val v = Triple(title, body, tags)
+        if (loaded && !saving && v != kept) { delay(400); repo.typing(id, title, body, tags); kept = v }
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, id) {
         val o = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_PAUSE && loaded && !saving && dirtyNow(title, body, origin)) runBlocking { repo.typing(id, title, body) }
+            if (e == Lifecycle.Event.ON_PAUSE && loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
         }
         owner.lifecycle.addObserver(o)
         onDispose { owner.lifecycle.removeObserver(o) }
@@ -104,9 +109,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         if (saving) return
         saving = true
         app.scope.launch {
-            val ok = runCatching { repo.setTags(id, tags); repo.save(id, title, body) }
+            val ok = runCatching { repo.save(id, title, body, tags) }
             withContext(Dispatchers.Main) {
-                if (ok.getOrDefault(false)) onSaved() else {
+                ok.getOrNull()?.let(onSaved) ?: run {
                     saving = false
                     toast(ctx, if (ok.isSuccess) "Chưa có gì để lưu" else "Chưa lưu được, nội dung vẫn còn trong nháp")
                 }
@@ -114,12 +119,12 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         }
     }
     fun leave() {
-        val hasFiles = full?.files?.isNotEmpty() == true || imp.pending > 0
-        when {
-            saving -> {}
-            isNew && !dirty && !hasFiles -> { saving = true; app.scope.launch { repo.discard(id) }; onClose() }
-            !isNew && !dirty -> onClose()
-            else -> asking = true
+        if (saving) return
+        if (!loaded) { onClose(); return }
+        ui.launch {
+            repo.typing(id, title, body, tags)
+            if (imp.pending > 0 || repo.changed(id)) asking = true
+            else { saving = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
     }
     BackHandler { leave() }
@@ -127,13 +132,13 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(if (isNew) "Giữ lại nháp này?" else "Giữ lại phần đang sửa?") },
-        text = { Text(if (isNew) "Nháp nằm ở Tổng quan để anh viết tiếp." else "Nếu bỏ, ghi nhớ trở về bản đã lưu trước đó.") },
+        text = { Text(if (isNew) "Nháp nằm ở Tổng quan để viết tiếp khi cần." else "Nếu bỏ, chữ, ảnh, tag và nhóm đều giữ như trước khi sửa.") },
         confirmButton = { TextButton({
-            asking = false; saving = true
-            app.scope.launch { repo.setTags(id, tags); repo.typing(id, title, body) }
-            onClose()
+            asking = false; onClose()
         }) { Text("Lưu nháp") } },
         dismissButton = { TextButton({ asking = false; saving = true; app.scope.launch { repo.discard(id) }; onClose() }) { Text("Bỏ") } })
+
+    if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
     Scaffold(
         topBar = {
@@ -176,8 +181,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                     TextButton({ app.clearErrors(id) }) { Text("Đã hiểu") }
                 }
             }
+            same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
             OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) })
                 AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) })
                 AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) })
                 AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) })
@@ -199,5 +206,3 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         }
     }
 }
-
-private fun dirtyNow(t: String, b: String, o: Pair<String, String>) = t != o.first || b != o.second

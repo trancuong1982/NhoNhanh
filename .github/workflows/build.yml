@@ -15,14 +15,27 @@ jobs:
         with: { gradle-version: '8.9' }
       - name: Kiểm thử logic và build bản thử
         run: gradle testDebugUnitTest assembleDebug --no-daemon
-      - name: Dung lượng và mã băm
-        run: cd app/build/outputs/apk/debug && mv app-debug.apk NhoNhanh-thu.apk && ls -l && sha256sum NhoNhanh-thu.apk | tee -a $GITHUB_STEP_SUMMARY
+      - name: Kiểm APK và ghi nguồn gốc
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          B=$($(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump badging $APK)
+          echo "$B" | head -1
+          if echo "$B" | grep -E "uses-permission: name='android.permission.(INTERNET|ACCESS_NETWORK_STATE)'"; then echo "::error::APK có quyền mạng"; exit 1; fi
+          mkdir ra && cp $APK ra/app.apk
+          VC=$(echo "$B" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          python3 - "$VC" "$VN" <<'PY'
+          import json,sys,os,hashlib
+          d=open('ra/app.apk','rb').read()
+          json.dump(dict(versionName=sys.argv[2],versionCode=int(sys.argv[1]),commit=os.environ['GITHUB_SHA'],run=os.environ['GITHUB_RUN_ID'],sha256=hashlib.sha256(d).hexdigest(),size=len(d)),open('ra/nguon-goc.json','w'),indent=1)
+          PY
+          cat ra/nguon-goc.json
       - uses: actions/upload-artifact@v4
-        with: { name: NhoNhanh-thu, path: app/build/outputs/apk/debug/NhoNhanh-thu.apk }
-      - uses: actions/upload-artifact@v4
-        with: { name: schemas, path: app/schemas }
+        with: { name: ban-build, path: ra }
   android:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { api: [26, 34, 35] }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -33,20 +46,22 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Kiểm thử trên máy ảo Android 14
+      - name: Kiểm thử trên máy ảo
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
+          target: ${{ matrix.api == 26 && 'default' || 'google_apis' }}
+          profile: pixel_4
           script: gradle connectedDebugAndroidTest --no-daemon; R=$?; adb pull /sdcard/nnshot || true; adb logcat -d -s NNDO; exit $R
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ket-qua-may-ao
+          name: may-ao-${{ matrix.api }}
           path: |
-            app/build/reports/androidTests
+            app/build/outputs/androidTest-results
             nnshot
-  # Bản nháp chỉ chủ kho thấy. Chỉ tạo khi build và kiểm thử đều đạt; không bao giờ ghi vào bản đã công khai.
+  # Mỗi lần build có một bản nháp RIÊNG, gắn đúng commit và SHA-256 của chính nó. Không bao giờ ghi đè tệp của bản khác.
   ban-thu:
     needs: [build, android]
     if: github.ref == 'refs/heads/main'
@@ -59,15 +74,26 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
-      - name: Đưa APK thử và ảnh chụp vào bản nháp
+      - name: Tạo bản nháp cho đúng commit này
         run: |
-          VER=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
-          TAG="v$VER-thu"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "true" ] || { echo "$TAG đã công khai, dừng"; exit 1; }
-          else
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Nhớ Nhanh $VER (bản thử, chưa phát hành)" --notes "Chỉ để thử với dữ liệu giả."
-          fi
-          (cd ket-qua-may-ao && zip -qr ../anh-chup-man-hinh.zip nnshot)
-          cp NhoNhanh-thu/NhoNhanh-thu.apk "NhoNhanh-$VER-thu.apk"
-          gh release upload "$TAG" "NhoNhanh-$VER-thu.apk" anh-chup-man-hinh.zip --clobber
+          python3 - <<'PY'
+          import json,glob,hashlib,os,sys,xml.etree.ElementTree as E
+          j=json.load(open('ban-build/nguon-goc.json'))
+          assert j['commit']==os.environ['GITHUB_SHA'], 'APK không thuộc commit này'
+          assert j['sha256']==hashlib.sha256(open('ban-build/app.apk','rb').read()).hexdigest(), 'APK sai mã băm'
+          L=[f"Bản thử, chưa phát hành. Chỉ dùng dữ liệu giả.\n",f"- Phiên bản: {j['versionName']} ({j['versionCode']})",f"- Commit: {j['commit']}",f"- SHA-256: {j['sha256']}",f"- Dung lượng: {j['size']} byte",f"- Lần chạy: {j['run']}\n","Kiểm thử trên máy ảo:"]
+          for d in sorted(glob.glob('may-ao-*')):
+              t=f=s=0
+              for x in glob.glob(d+'/**/*.xml',recursive=True):
+                  for u in E.parse(x).getroot().iter('testsuite'): t+=int(u.get('tests'));f+=int(u.get('failures'))+int(u.get('errors'));s+=int(u.get('skipped') or 0)
+              assert t>0 and f==0, (d,t,f)
+              L.append(f"- Android API {d.split('-')[-1]}: {t} bài, {f} lỗi, {s} bỏ qua")
+          L.append("\nChưa kiểm trên điện thoại thật.")
+          open('ghi-chu.md','w').write('\n'.join(L)); open('ten','w').write(j['versionName'])
+          PY
+          TEN=$(cat ten); TAG="thu/$TEN"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG đã có, không ghi đè"; exit 1; fi
+          cp ban-build/app.apk "NhoNhanh-$TEN.apk"; cp ban-build/nguon-goc.json "NhoNhanh-$TEN.json"
+          for a in 34 35; do [ -d may-ao-$a/nnshot ] && (cd may-ao-$a && zip -qr ../anh-chup-api$a.zip nnshot); done
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Nhớ Nhanh $TEN (bản thử)" --notes-file ghi-chu.md "NhoNhanh-$TEN.apk" "NhoNhanh-$TEN.json" anh-chup-*.zip
+          cat ghi-chu.md >> $GITHUB_STEP_SUMMARY

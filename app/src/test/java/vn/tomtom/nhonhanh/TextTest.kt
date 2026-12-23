@@ -38,10 +38,6 @@ class TextTest {
         assertTrue(x.startsWith("…") && x.endsWith("…") && x.contains("7 triệu"))
         assertNull(Text.snippet("không có", Text.terms("pajero")))
     }
-    @Test fun tieuDeXepTruocNoiDung() {
-        val t = Text.terms("pajero")
-        assertTrue(Text.score(t, "pajero", "", "", "") > Text.score(t, "", "", "pajero", "pajero"))
-    }
     @Test fun layDuongLink() {
         assertEquals("https://a.vn/x?b=1", Text.firstUrl("Xem https://a.vn/x?b=1."))
         assertNull(Text.firstUrl("không có link"))
@@ -53,6 +49,9 @@ class TextTest {
     @Test fun loaiTepGiaMao() {
         assertEquals("application/octet-stream", Magic.mime("MZ khong phai anh".toByteArray(), "image/jpeg"))
         assertEquals("application/pdf", Magic.mime("%PDF-1.7".toByteArray(), "image/png"))
+        assertEquals("audio/aac", Magic.mime(byteArrayOf(-1, 0xF1.toByte(), 0, 0), null))
+        assertEquals("audio/mpeg", Magic.mime(byteArrayOf(-1, 0xFB.toByte(), 0, 0), null))
+        assertEquals("audio/mp4", Magic.mime("    ftypmp42".toByteArray(), "audio/mp4"))
         assertEquals("text/plain", Magic.mime("xin chao".toByteArray(), "text/plain"))
     }
 }

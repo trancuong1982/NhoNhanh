@@ -11,10 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import vn.tomtom.nhonhanh.ui.Editor
 import vn.tomtom.nhonhanh.ui.NhoTheme
+import java.util.UUID
 
 /** Nhận nội dung chia sẻ từ app khác, lưu xong thì đóng để quay lại app đó. */
 class ShareActivity : ComponentActivity() {
@@ -56,11 +56,10 @@ class ShareActivity : ComponentActivity() {
             finish()
             return
         }
-        lifecycleScope.launch {
-            val id = app.repo.newDraft(sourceName(), subject, text)
-            noteId = id
-            app.import(id, uris)
-        }
+        // id có ngay từ đầu và được giữ qua xoay máy, nên một lần chia sẻ chỉ sinh đúng một nháp.
+        val id = UUID.randomUUID().toString()
+        noteId = id
+        app.scope.launch { app.repo.newDraft(sourceName(), subject, text, id); app.import(id, uris) }
     }
 
     /** Tên app gửi, nếu Android cho biết. Không đoán. */
