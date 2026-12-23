@@ -62,6 +62,12 @@ class TienIchTest {
         // Xóa bản gốc: tệp vẫn còn cho bản sao. Xóa nốt bản sao: tệp mới được dọn.
         r.purge(a); assertTrue(r.files.file(t.sha256).exists()); r.purge(b); assertFalse(r.files.file(t.sha256).exists())
     }
+    @Test fun nhapTrongKhongBaoNhapCoNoiDungThiBao() = runBlocking {
+        suspend fun ds() = r.dao.drafts().first().map { it.note.id }.toSet()
+        r.newDraft(); assertEquals("mở ra chưa gõ gì", emptySet<String>(), ds())
+        val chu = r.newDraft(body = "viết dở"); val coTep = r.newDraft(); r.attach(coTep, tep("nhap.png", anh(4))).getOrThrow()
+        val sua = r.startEdit(ghi("Đã lưu"))!!; assertEquals(setOf(chu, coTep, sua), ds())
+    }
     @Test fun donHopDenHangLoatVaHoanTac() = runBlocking {
         val ids = List(5) { ghi("Mục $it", tags = if (it == 0) "Xe" else null) }; val nhom = r.dao.collections().first()[0].id
         val them = r.addTags(ids, "xe, Hóa đơn"); assertEquals("mục đầu đã có tag Xe", 9, them.size); assertEquals(5, r.search("hoa don").total)
