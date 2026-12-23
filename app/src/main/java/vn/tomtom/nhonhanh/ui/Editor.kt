@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
-import vn.tomtom.nhonhanh.Import
+import vn.tomtom.nhonhanh.data.Intake
 import vn.tomtom.nhonhanh.core.Checks
 import java.io.File
 
@@ -43,8 +43,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     val ctx = LocalContext.current
     val ui = rememberCoroutineScope()
     val full by remember(id) { repo.dao.watch(id) }.collectAsState(null)
-    val imports by app.imports.collectAsState()
-    val imp = imports[id] ?: Import()
+    val intake by remember(id) { repo.dao.watchIntake(id) }.collectAsState(emptyList())
+    val pending = intake.count { it.state == Intake.WAITING }
+    val failed = intake.filter { it.state == Intake.FAILED }
+    var waiting by remember(id) { mutableStateOf(false) }
     val collections by remember { repo.dao.collections() }.collectAsState(emptyList())
 
     var loaded by remember(id) { mutableStateOf(false) }
@@ -102,7 +104,11 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             if (e == Lifecycle.Event.ON_PAUSE && loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
         }
         owner.lifecycle.addObserver(o)
-        onDispose { owner.lifecycle.removeObserver(o) }
+        onDispose {
+            owner.lifecycle.removeObserver(o)
+            // Rời màn hình bằng bất cứ đường nào (kể cả bấm thông báo) thì chữ vừa gõ cũng đã nằm trong nháp.
+            if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
+        }
     }
 
     fun save() {
@@ -110,8 +116,17 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         saving = true
         app.scope.launch {
             val ok = runCatching { repo.save(id, title, body, tags) }
+            // Nhận từ app khác: quyền đọc tệp mất khi màn này đóng, nên chờ chép xong rồi mới rời đi.
+            val saved = ok.getOrNull()
+            if (saved != null) withContext(Dispatchers.Main) { waiting = true }
+            val left = if (saved == null) emptyList() else repo.dao.watchIntake(saved).first { l -> !shared || l.none { it.state == Intake.WAITING } }
             withContext(Dispatchers.Main) {
-                ok.getOrNull()?.let(onSaved) ?: run {
+                if (saved != null) {
+                    val bad = left.count { it.state == Intake.FAILED }
+                    if (bad > 0) toast(ctx, "Đã lưu, nhưng $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
+                    else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh")
+                }
+                saved?.let(onSaved) ?: run {
                     saving = false
                     toast(ctx, if (ok.isSuccess) "Chưa có gì để lưu" else "Chưa lưu được, nội dung vẫn còn trong nháp")
                 }
@@ -123,7 +138,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         if (!loaded) { onClose(); return }
         ui.launch {
             repo.typing(id, title, body, tags)
-            if (imp.pending > 0 || repo.changed(id)) asking = true
+            if (repo.changed(id)) asking = true
             else { saving = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
     }
@@ -150,8 +165,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.imePadding().navigationBarsPadding().padding(16.dp, 12.dp)) {
-                    if (imp.pending > 0) Text("Đang chép ${imp.pending} tệp vào máy…", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = loaded && !saving && imp.pending == 0, shape = RoundedCornerShape(14.dp)) {
+                    if (pending > 0) Text(if (waiting) "Đã lưu chữ, đang chép nốt $pending tệp. Đừng đóng app." else "Đang chép ${intake.size - pending}/${intake.size} tệp", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = loaded && !saving, shape = RoundedCornerShape(14.dp)) {
                         Text("Lưu", style = MaterialTheme.typography.titleMedium)
                     }
                 }
@@ -174,14 +189,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                     }
                 }
             }
-            if (imp.errors.isNotEmpty()) Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Text("${imp.errors.size} tệp chưa chép được", fontWeight = FontWeight.SemiBold)
-                    imp.errors.distinct().forEach { Text(it) }
-                    TextButton({ app.clearErrors(id) }) { Text("Đã hiểu") }
-                }
-            }
-            same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
+            Missing(app, id, intake)
+            if (!shared || !app.lock.on) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
             OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) })
@@ -202,6 +211,31 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                         FilterChip(cur == c.id, { ui.launch { repo.move(listOf(id), c.id) } }, { Text(c.name) })
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Tệp đã giao nhưng chưa chép được. Nói rõ thiếu bao nhiêu và cho chọn lại, không bao giờ coi là đã đủ. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Missing(app: App, noteId: String, intake: List<Intake>) {
+    val failed = intake.filter { it.state == Intake.FAILED }
+    if (failed.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    val again = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u ->
+        if (u.isNotEmpty()) app.scope.launch { app.repo.dao.clearIntake(noteId); app.import(noteId, u) }
+    }
+    val done = intake.count { it.state == Intake.DONE }
+    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text("Đã lưu $done/${intake.size} tệp, ${failed.size} tệp chưa hoàn tất", fontWeight = FontWeight.SemiBold)
+            failed.mapNotNull { it.error }.distinct().forEach { Text(it) }
+            FlowRow {
+                val c = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
+                TextButton({ again.launch(arrayOf("*/*")) }, colors = c) { Text("Chọn lại tệp") }
+                TextButton({ app.scope.launch { app.repo.retryIntake(noteId) } }, colors = c) { Text("Thử lại") }
+                TextButton({ scope.launch { app.repo.dao.clearIntake(noteId) } }, colors = c) { Text("Bỏ phần thiếu") }
             }
         }
     }

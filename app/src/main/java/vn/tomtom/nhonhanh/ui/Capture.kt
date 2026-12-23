@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,7 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import vn.tomtom.nhonhanh.*
 
 private const val MIC = Manifest.permission.RECORD_AUDIO
@@ -47,14 +48,15 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
     LaunchedEffect(s.phase, mine) { if (mine && s.phase == RecPhase.DONE) { s.message?.let { toast(ctx, it) }; done() } }
     val live = mine && s.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
     // Rời màn hình lúc đang ghi thì vẫn ghi tiếp và có thông báo; không âm thầm hủy.
-    BackHandler { if (live) toast(ctx, "Vẫn đang ghi âm. Bấm Dừng trước khi thoát.") else back() }
+    BackHandler { if (live) toast(ctx, "Vẫn đang ghi âm. Quay lại từ dải Đang ghi âm ở Tổng quan."); back() }
+    val notify = onResume { androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Ghi âm", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (!live) IconBtn(Ic.close, "Đóng") { back() }
         }
-        Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             when {
                 denied -> {
                     Text("Cần quyền micro để ghi âm. Quyền này chỉ dùng khi bấm Ghi âm hoặc Nói.", textAlign = TextAlign.Center)
@@ -63,7 +65,7 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
                 busy -> Text("Đang có một bản ghi âm khác. Dừng bản đó trong thông báo rồi ghi tiếp.", textAlign = TextAlign.Center)
                 mine && s.phase == RecPhase.FAILED -> {
                     Text(s.message ?: "Không ghi âm được", textAlign = TextAlign.Center)
-                    Button({ RecordService.send(ctx, RecordService.START, id) }) { Text("Thử lại") }
+                    Button({ app.retryRaw { ok -> if (ok) done() else RecordService.send(ctx, RecordService.START, id) } }) { Text("Thử lại") }
                 }
                 else -> {
                     val on = mine && s.phase == RecPhase.RECORDING
@@ -72,11 +74,11 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
                         Text(when { on -> "Đang ghi âm"; mine && s.phase == RecPhase.PAUSED -> "Đã tạm dừng"; mine && s.phase == RecPhase.SAVING -> "Đang lưu bản ghi"; else -> "Đang mở micro" },
                             style = MaterialTheme.typography.titleMedium, color = if (on) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
-                    Text(clock(if (mine) s.ms else 0), fontSize = 64.sp, fontWeight = FontWeight.SemiBold)
+                    Text(clock(if (mine) s.ms else 0), fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 64.dp.toSp() }, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.height(84.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         (if (mine) s.levels.takeLast(28) else emptyList()).forEach { v -> Box(Modifier.width(5.dp).height((6 + 78 * kotlin.math.sqrt(v / 32767f)).dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))) }
                     }
-                    Text(s.message?.takeIf { mine } ?: "Tắt màn hình vẫn ghi tiếp. Thông báo có nút Dừng.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.message?.takeIf { mine } ?: (if (notify) "Tắt màn hình vẫn ghi tiếp. Thông báo có nút Dừng." else "Tắt màn hình vẫn ghi tiếp. Thông báo đang tắt, muốn dừng phải mở lại app.") + " Bấm Dừng rồi Lưu để cất bản ghi.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

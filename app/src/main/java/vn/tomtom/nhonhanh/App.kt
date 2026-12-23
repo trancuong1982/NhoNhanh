@@ -1,32 +1,58 @@
 package vn.tomtom.nhonhanh
 
 import android.app.Application
+import android.media.AudioManager
 import android.net.Uri
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import vn.tomtom.nhonhanh.data.Backup
 import vn.tomtom.nhonhanh.data.Db
+import vn.tomtom.nhonhanh.data.Place
 import vn.tomtom.nhonhanh.data.FileStore
 import vn.tomtom.nhonhanh.data.Repo
-
-data class Import(val pending: Int = 0, val errors: List<String> = emptyList())
 
 class App : Application() {
     /** Việc lưu chạy ở đây để không bị hủy khi màn hình đóng. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val repo: Repo by lazy { Repo(Db.open(this), FileStore(this), { remind.sync(it) }, { read() }) }
+    val repo: Repo by lazy { Repo(Db.open(this).also { it.invalidationTracker.addObserver(watch) }, FileStore(this), { remind.sync(it) }, { read() }) }
+    val lock by lazy { Lock(this) }
+    val backup by lazy { Backup(this, Place(getDatabasePath("nhonhanh.db"), java.io.File(filesDir, "blob"), java.io.File(filesDir, "restore"))) }
+    val backupJob by lazy { vn.tomtom.nhonhanh.ui.BackupJob(this) }
     val reader by lazy { Reader(repo) }
     val remind by lazy { Remind(this) }
+    private val watch = object : androidx.room.InvalidationTracker.Observer(arrayOf("note", "attachment", "reminder")) { override fun onInvalidated(tables: Set<String>) = Widgets.refresh(this@App) }
+
+    /** Mở lại app bằng tiến trình mới để dữ liệu vừa khôi phục được nạp từ đầu. */
+    fun restart() {
+        startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(this, MainActivity::class.java)))
+        Runtime.getRuntime().exit(0)
+    }
     val rec = MutableStateFlow(Rec())
 
-    /** Tiến độ chép tệp theo từng ghi nhớ. */
-    val imports = MutableStateFlow<Map<String, Import>>(emptyMap())
+    /** Số bản ghi âm gốc chưa đưa được vào ghi nhớ. */
+    val rawCount = MutableStateFlow(0)
+    fun countRaw() { rawCount.value = RecordService.dir(this).listFiles()?.count { it.name.endsWith(".aac") && it.name.removeSuffix(".aac") != rec.value.takeIf { r -> r.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING) }?.noteId } ?: 0 }
+
+    /** Đưa lại các bản ghi gốc còn sót. done nhận true nếu bản vừa ghi đã vào ghi nhớ. */
+    fun retryRaw(done: (Boolean) -> Unit = {}) {
+        val id = rec.value.noteId
+        val had = id != null && java.io.File(RecordService.dir(this), "$id.aac").exists()
+        if (rec.value.phase == RecPhase.FAILED) rec.value = Rec()
+        scope.launch { RecordService.recover(this@App); val ok = had && repo.dao.session(id!!) != null; withContext(Dispatchers.Main) { done(ok) } }
+    }
+
+    /** Tách ra để bài thử giả lập được cuộc gọi. */
+    var inCall: (AudioManager) -> Boolean = { it.mode == AudioManager.MODE_IN_CALL || it.mode == AudioManager.MODE_IN_COMMUNICATION }
 
     override fun onCreate() {
         super.onCreate()
+        // Phải xong trước khi bất cứ ai mở cơ sở dữ liệu.
+        backup.swap()
+        registerActivityLifecycleCallbacks(lock)
         remind.channel()
         scope.launch {
             runCatching { remind.syncAll() }
+            runCatching { repo.copyWaiting() }
             runCatching { RecordService.recover(this@App) }
             read()
             delay(5000)
@@ -43,20 +69,8 @@ class App : Application() {
         }
     }
 
-    fun import(noteId: String, uris: List<Uri>) {
-        if (uris.isEmpty()) return
-        fun set(f: (Import) -> Import) = imports.update { m -> m + (noteId to f(m[noteId] ?: Import())) }
-        set { it.copy(pending = it.pending + uris.size) }
-        scope.launch {
-            for (u in uris) {
-                val r = repo.attach(noteId, u)
-                set { i ->
-                    val e = r.exceptionOrNull()
-                    i.copy(pending = i.pending - 1, errors = if (e == null) i.errors else i.errors + ((e as? java.io.IOException)?.message ?: "App gửi không cho đọc tệp này nữa"))
-                }
-            }
-        }
+    /** Ghi sổ xong mới chép; app bị dừng lúc nào thì sổ cũng còn. */
+    fun import(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") {
+        scope.launch { repo.receive(noteId, uris, source, title, body); repo.copyWaiting() }
     }
-
-    fun clearErrors(noteId: String) = imports.update { m -> m[noteId]?.let { m + (noteId to it.copy(errors = emptyList())) } ?: m }
 }

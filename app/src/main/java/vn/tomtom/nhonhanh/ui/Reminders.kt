@@ -45,6 +45,8 @@ fun Due(app: App, go: (String) -> Unit) {
     val all by remember { app.repo.dao.active() }.collectAsState(null)
     var plan by remember { mutableStateOf<Full?>(null) }
     plan?.let { f -> PlanDialog(app, f) { plan = null } }
+    var later by remember { mutableStateOf<Full?>(null) }
+    later?.let { f -> LaterDialog(app, f) { later = null } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
         Text("Nhắc lại", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         NotifyBanner(app)
@@ -55,10 +57,11 @@ fun Due(app: App, go: (String) -> Unit) {
         due.forEach { f ->
             Panel {
                 Row2(app, f, "Đến hạn " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(start = 14.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
                     Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f)) { Text("Đã xem") }
-                    FilledTonalButton({ plan = f }, Modifier.weight(1f)) { Text("Nhắc sau") }
+                    FilledTonalButton({ later = f }, Modifier.weight(1f)) { Text("Nhắc sau") }
                 }
+                TextButton({ plan = f }, Modifier.padding(horizontal = 6.dp)) { Text("Đổi lịch") }
             }
         }
         if (soon.isNotEmpty()) Text("Sắp tới", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -84,10 +87,10 @@ fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if 
 fun PlanDialog(app: App, f: Full, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
-    var at by remember { mutableStateOf(old?.takeIf { !it.due }?.next) }
+    var at by remember { mutableStateOf(old?.at) }
     var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    AlertDialog(onDismissRequest = close, title = { Text("Nhắc xem lại") }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             NotifyBanner(app)
             Text(at?.let { moment(it) } ?: "Chọn lúc cần xem lại", style = MaterialTheme.typography.titleMedium)
@@ -108,7 +111,10 @@ fun PlanDialog(app: App, f: Full, close: () -> Unit) {
         TextButton({
             val t = at!!
             if (t <= System.currentTimeMillis()) toast(ctx, "Thời điểm này đã qua, hãy chọn lúc khác")
-            else { app.scope.launch { app.repo.remind(f.note.id, Plan(t, rep, t)) }; close() }
+            else {
+                // Mở ra rồi lưu mà không đổi gì thì giữ nguyên giờ gốc của chuỗi lặp.
+                app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t)) }; close()
+            }
         }, enabled = at != null) { Text("Lưu nhắc") }
     }, dismissButton = {
         Row {
@@ -116,6 +122,24 @@ fun PlanDialog(app: App, f: Full, close: () -> Unit) {
             TextButton(close) { Text("Đóng") }
         }
     })
+}
+
+/** Nhắc sau: chỉ hoãn lần này, lịch lặp giữ nguyên. */
+@Composable
+fun LaterDialog(app: App, f: Full, close: () -> Unit) {
+    val ctx = LocalContext.current
+    fun put(t: Long) { if (t <= System.currentTimeMillis()) toast(ctx, "Thời điểm này đã qua, hãy chọn lúc khác") else { app.scope.launch { app.remind.later(f.note.id, t) }; close() } }
+    fun at(d: LocalDate, h: Int) = d.atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val p = f.reminder?.plan
+    AlertDialog(onDismissRequest = close, title = { Text("Nhắc sau") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (p != null && p.repeat != Repeat.NONE) Text("Chỉ hoãn lần này. Lịch lặp ${p.repeat.label.lowercase()} không đổi.")
+            TextButton({ put(System.currentTimeMillis() + 3_600_000) }) { Text("Sau 1 giờ") }
+            if (LocalTime.now().hour < 20) TextButton({ put(at(LocalDate.now(), 20)) }) { Text("Tối nay 20:00") }
+            TextButton({ put(at(LocalDate.now().plusDays(1), 9)) }) { Text("Sáng mai 9:00") }
+            TextButton({ pick(ctx) { put(it) } }) { Text("Chọn ngày giờ") }
+        }
+    }, confirmButton = { TextButton(close) { Text("Đóng") } })
 }
 
 private fun pick(c: Context, ok: (Long) -> Unit) {

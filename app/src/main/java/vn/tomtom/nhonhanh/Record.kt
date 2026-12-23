@@ -82,7 +82,7 @@ class RecordService : Service() {
             if (state.value.phase == RecPhase.RECORDING) {
                 val a = runCatching { rec!!.maxAmplitude }.getOrDefault(0)
                 state.value = state.value.copy(ms = elapsed(), levels = (state.value.levels + a).takeLast(40))
-                if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) pause("Tạm dừng vì có cuộc gọi. Bấm Ghi tiếp khi xong.")
+                if (app.inCall(audio)) pause("Tạm dừng vì có cuộc gọi. Bấm Ghi tiếp khi xong.")
                 if (file!!.parentFile!!.usableSpace < MIN_FREE / 2) { finish("Máy gần hết dung lượng, đã dừng và lưu phần ghi được"); return }
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { finish("Quyền micro đã tắt, đã lưu phần ghi được"); return }
             }
@@ -111,7 +111,8 @@ class RecordService : Service() {
         runCatching { r.stop() }; runCatching { r.release() }
         app.scope.launch {
             val ok = keep(app, id, f)
-            state.value = Rec(if (ok) RecPhase.DONE else RecPhase.FAILED, id, ms, message = why ?: if (ok) null else "Chưa ghi được âm thanh nào")
+            state.value = Rec(if (ok) RecPhase.DONE else RecPhase.FAILED, id, ms, message = why ?: if (ok) null else if (f.exists()) "Chưa hoàn tất: máy thiếu dung lượng hoặc lỗi bộ nhớ. Bản ghi gốc vẫn còn, bấm Thử lại sau khi dọn máy." else "Chưa ghi được âm thanh nào")
+            app.countRaw()
             withContext(Dispatchers.Main) { quit() }
         }
     }
@@ -140,24 +141,32 @@ class RecordService : Service() {
         /** Đưa bản ghi vào ghi nhớ. Tệp thô chỉ bị xóa sau khi bản trong ghi nhớ đã nằm an toàn. */
         suspend fun keep(app: App, id: String, raw: File): Boolean = withContext(Dispatchers.IO) {
             if (raw.length() < 200) { raw.delete(); return@withContext false }
-            app.repo.newDraft(id = id)
+            // Phiên này đã nằm trong ghi nhớ: app chết trước khi kịp xóa tệp thô. Chỉ dọn tệp, không thêm lần nữa.
+            app.repo.dao.session(id)?.let { s ->
+                if (app.repo.dao.refs(s.sha256) == 0 || app.repo.files.file(s.sha256).exists()) raw.delete()
+                return@withContext true
+            }
             val stamp = SimpleDateFormat("dd-MM-yyyy HH.mm", Locale.US).format(Date(raw.lastModified()))
             val m4a = File(raw.path + ".m4a")
             val good = runCatching { remux(raw, m4a) }.getOrDefault(false)
-            val r = if (good) app.repo.attachLocal(id, m4a, "Ghi âm $stamp.m4a", "audio/mp4") else app.repo.attachLocal(id, raw, "Ghi âm $stamp.aac", "audio/aac")
+            var r = if (good) app.repo.attachRecording(id, id, m4a, "Ghi âm $stamp.m4a", "audio/mp4") else Result.failure(java.io.IOException())
+            if (r.isFailure) { m4a.delete(); r = app.repo.attachRecording(id, id, raw, "Ghi âm $stamp.aac", "audio/aac") }
             m4a.delete()
             if (r.isSuccess) raw.delete()
             r.isSuccess
         }
 
         /** Nhặt lại bản ghi âm dở khi app từng bị tắt ngang. */
-        suspend fun recover(app: App) = dir(app).listFiles()?.forEach { f ->
+        suspend fun recover(app: App) {
+            dir(app).listFiles()?.forEach { f ->
             if (f.name.endsWith(".m4a")) f.delete()
             else if (f.name.endsWith(".aac") && app.rec.value.noteId != f.name.removeSuffix(".aac")) {
                 val id = f.name.removeSuffix(".aac")
-                app.repo.newDraft(id = id, body = "Bản ghi âm bị ngắt giữa chừng")
+                if (app.repo.dao.session(id) == null && f.length() >= 200) app.repo.newDraft(id = id, body = "Bản ghi âm bị ngắt giữa chừng")
                 keep(app, id, f)
             }
+        }
+            app.countRaw()
         }
 
         /** Chuyển vỏ ADTS sang M4A để tua chính xác. Không nén lại nên âm thanh giữ nguyên từng khung; thiếu khung nào thì bỏ, dùng tệp thô. */

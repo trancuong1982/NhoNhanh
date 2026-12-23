@@ -1,0 +1,130 @@
+package vn.tomtom.nhonhanh
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import vn.tomtom.nhonhanh.data.Full
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Cấu hình riêng của từng widget. Mặc định riêng tư: không hiện nội dung cho tới khi người dùng tự bật. */
+class WidgetConf(c: Context, private val id: Int) {
+    private val p = c.getSharedPreferences("widget", Context.MODE_PRIVATE)
+    var show: Boolean get() = p.getBoolean("$id.show", false); set(v) = p.edit().putBoolean("$id.show", v).apply()
+    var theme: Int get() = p.getInt("$id.theme", 0); set(v) = p.edit().putInt("$id.theme", v).apply()   // 0 theo máy, 1 sáng, 2 tối
+    var big: Boolean get() = p.getBoolean("$id.big", false); set(v) = p.edit().putBoolean("$id.big", v).apply()
+    var act: String get() = p.getString("$id.act", "note")!!; set(v) = p.edit().putString("$id.act", v).apply()
+    var group: String? get() = p.getString("$id.group", null); set(v) = p.edit().putString("$id.group", v).apply()
+    fun clear() = p.edit().apply { listOf("show", "theme", "big", "act", "group").forEach { remove("$id.$it") } }.apply()
+}
+
+open class NhoWidget : AppWidgetProvider() {
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) = run(c, ids)
+    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, o: Bundle) = run(c, intArrayOf(id))
+    override fun onDeleted(c: Context, ids: IntArray) = ids.forEach { WidgetConf(c, it).clear() }
+    private fun run(c: Context, ids: IntArray) {
+        val app = c.applicationContext as App
+        val done = goAsync()
+        app.scope.launch { try { ids.forEach { Widgets.draw(app, it) } } finally { done?.finish() } }
+    }
+}
+class QuickWidget : NhoWidget()
+class BarWidget : NhoWidget()
+class RecentWidget : NhoWidget()
+class PinWidget : NhoWidget()
+class DueWidget : NhoWidget()
+
+object Widgets {
+    private val kinds = listOf(QuickWidget::class.java, BarWidget::class.java, RecentWidget::class.java, PinWidget::class.java, DueWidget::class.java)
+    val actions = listOf(Triple("note", "Ghi chú", R.drawable.w_note), Triple("cam", "Chụp ảnh", R.drawable.w_cam), Triple("rec", "Ghi âm", R.drawable.w_rec))
+    private var job: Job? = null
+
+    fun ids(c: Context) = AppWidgetManager.getInstance(c).let { m -> kinds.flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() } }
+
+    /** Gộp nhiều thay đổi liền nhau thành một lần vẽ. Chỉ chạy khi dữ liệu đổi, không hẹn giờ. */
+    fun refresh(c: Context) {
+        val app = c.applicationContext as App
+        job?.cancel()
+        job = app.scope.launch { delay(500); ids(app).forEach { runCatching { draw(app, it) } } }
+    }
+
+    private fun go(app: App, id: Int, to: String): PendingIntent = PendingIntent.getActivity(app, 0,
+        Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse("nhonhanh://$to?w=$id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    suspend fun draw(app: App, id: Int) {
+        val m = AppWidgetManager.getInstance(app)
+        val kind = m.getAppWidgetInfo(id)?.provider?.className ?: return
+        m.updateAppWidget(id, build(app, id, kind, m.getAppWidgetOptions(id)))
+    }
+
+    suspend fun build(app: App, id: Int, kind: String, size: Bundle): RemoteViews {
+        val f = WidgetConf(app, id)
+        val pk = app.packageName
+        return when (kind) {
+            QuickWidget::class.java.name -> RemoteViews(pk, R.layout.w_quick).apply {
+                val a = actions.first { it.first == f.act }
+                setImageViewResource(R.id.w_icon, a.third); setContentDescription(R.id.w_root, a.second)
+                setOnClickPendingIntent(R.id.w_root, go(app, id, "lam/${a.first}"))
+            }
+            BarWidget::class.java.name -> RemoteViews(pk, R.layout.w_bar).apply {
+                paint(this, f)
+                listOf(R.id.w_cam to "cam", R.id.w_note to "note", R.id.w_rec to "rec", R.id.w_find to "find").forEach { (v, a) -> setOnClickPendingIntent(v, go(app, id, "lam/$a")) }
+            }
+            else -> {
+                val pin = kind == PinWidget::class.java.name
+                val due = kind == DueWidget::class.java.name
+                val h = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160).takeIf { it > 0 } ?: 160
+                val rows = ((h - 56) / (if (f.big) 40 else 34)).coerceIn(1, 4)
+                val list = if (due) app.repo.dao.widgetDue(System.currentTimeMillis() + 7 * 86_400_000L, rows) else if (pin) app.repo.dao.widgetPinned(f.group, rows) else app.repo.dao.widgetRecent(rows)
+                RemoteViews(pk, R.layout.w_list).apply {
+                    paint(this, f)
+                    setTextViewText(R.id.w_title, if (due) "Cần xem lại" else if (pin) "Đã ghim" else "Gần đây")
+                    setOnClickPendingIntent(R.id.w_title, go(app, id, if (due) "lam/due" else if (pin) "lam/pin" else "lam/home"))
+                    setOnClickPendingIntent(R.id.w_add, go(app, id, "lam/note"))
+                    removeAllViews(R.id.w_rows)
+                    val open = f.show && !app.lock.on
+                    list.forEach { addView(R.id.w_rows, row(app, id, f, it, open, due)) }
+                    setViewVisibility(R.id.w_empty, if (list.isEmpty()) View.VISIBLE else View.GONE)
+                    setTextViewText(R.id.w_empty, if (due) "Không có gì cần xem trong 7 ngày tới" else if (pin) "Chưa ghim ghi nhớ nào" else "Chưa có ghi nhớ")
+                }
+            }
+        }
+    }
+
+    private fun row(app: App, id: Int, f: WidgetConf, x: Full, open: Boolean, due: Boolean) = RemoteViews(app.packageName, R.layout.w_row).apply {
+        val a = x.files.firstOrNull()
+        val (icon, kind) = when { a == null -> R.drawable.w_note to "Ghi chú"; a.isImage -> R.drawable.w_cam to "Ảnh"; a.isAudio -> R.drawable.w_rec to "Ghi âm"; else -> R.drawable.w_note to "Tài liệu" }
+        setImageViewResource(R.id.w_icon, icon)
+        // Ghi nhớ riêng tư luôn ẩn, kể cả khi widget cho hiện nội dung.
+        setTextViewText(R.id.w_text, if (open && !x.note.isPrivate) x.name else "$kind, nội dung đang ẩn")
+        val t = if (due) x.reminder?.plan?.let { it.dueAt ?: it.next } ?: x.note.createdAt else x.note.createdAt
+        setTextViewText(R.id.w_date, SimpleDateFormat(if (due) "dd/MM HH:mm" else "dd/MM", Locale.US).format(Date(t)))
+        val sp = if (f.big) 17f else 14f
+        setTextViewTextSize(R.id.w_text, TypedValue.COMPLEX_UNIT_SP, sp); setTextViewTextSize(R.id.w_date, TypedValue.COMPLEX_UNIT_SP, sp - 2)
+        if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) Color.WHITE else INK); setTextColor(R.id.w_date, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()); setInt(R.id.w_icon, "setColorFilter", if (d) 0xFFC9CBFF.toInt() else 0xFF3A3EA8.toInt()) }
+        // Khóa bằng id ghi nhớ, không bằng vị trí trong danh sách.
+        setOnClickPendingIntent(R.id.w_row, go(app, id, "nhac/${x.note.id}"))
+    }
+
+    private fun paint(v: RemoteViews, f: WidgetConf) {
+        if (f.theme == 0) return
+        val d = f.theme == 2
+        v.setInt(R.id.w_root, "setBackgroundResource", if (d) R.drawable.w_bg_dark else R.drawable.w_bg_light)
+        if (v.layoutId == R.layout.w_list) { v.setTextColor(R.id.w_title, if (d) Color.WHITE else INK); v.setTextColor(R.id.w_empty, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }
+    }
+    private const val INK = 0xFF14151C.toInt()
+}

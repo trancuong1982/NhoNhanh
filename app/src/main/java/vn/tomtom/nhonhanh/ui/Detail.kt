@@ -36,7 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
-import vn.tomtom.nhonhanh.Reader
 import vn.tomtom.nhonhanh.core.Checks
 import vn.tomtom.nhonhanh.core.Layout
 import vn.tomtom.nhonhanh.core.Suggest
@@ -59,7 +58,13 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
     var purge by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
-    val f = state ?: return Box(Modifier.fillMaxSize())
+    var gone by remember { mutableStateOf(false) }
+    LaunchedEffect(state == null) { if (state == null) { delay(1500); gone = true } }
+    val f = state ?: return Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        IconBtn(Ic.back, "Quay lại") { back() }
+        if (gone) Empty("Không còn ghi nhớ này", "Ghi nhớ đã bị xóa vĩnh viễn hoặc dữ liệu vừa được khôi phục từ bản khác.")
+    }
+    val intake by remember(id) { repo.dao.watchIntake(id) }.collectAsState(emptyList())
     val n = f.note
     val trashed = n.deletedAt != null
     fun change() { scope.launch { repo.startEdit(id)?.let { go("edit:$it:") } } }
@@ -115,6 +120,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
                 Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Missing(app, id, intake)
+            intake.count { it.state == Intake.WAITING }.let { if (it > 0) Text("Đang chép $it tệp vào máy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (copy != null && !trashed) Notice("Có phần đang sửa chưa lưu.", action = "Sửa tiếp") { change() }
             f.reminder?.plan?.takeIf { !trashed && (it.due || it.next != null) }?.let { p ->
                 if (p.due) Notice("Đến lúc xem lại ghi nhớ này.", action = "Đã xem") { scope.launch { app.remind.seen(id) } }
@@ -126,7 +133,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
                 f.tags.forEach { Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(10.dp, 6.dp)) } }
             }
             if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
-            if (n.body.isNotBlank() && n.body.trim() != f.name) Panel(Modifier.fillMaxWidth()) {
+            if (Checks.has(n.body) || (n.body.isNotBlank() && n.body.trim() != f.name)) Panel(Modifier.fillMaxWidth()) {
                 if (Checks.has(n.body)) Column(Modifier.padding(8.dp)) {
                     n.body.split("\n").forEachIndexed { i, l ->
                         val on = l.startsWith(Checks.ON)
@@ -142,11 +149,11 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
                 val mine = pieces.filter { it.attachmentId == a.id }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        a.isImage || a.isPdf -> BigImage(app, a, i, f.files.size) { go("view:$id:$i:0:") }
+                        a.isImage || a.isPdf -> BigImage(app, a, i, f.files.size) { go("view:$id:${a.id}:0:0:") }
                         a.isAudio -> Player(app, a)
                         else -> FileRow(app, a)
                     }
-                    if (a.isImage || a.isPdf || a.isAudio) Read(app, a, mine, trashed)
+                    if (a.isImage || a.isPdf || a.isAudio) Read(app, a, mine, trashed) { page -> go("view:$id:${a.id}:$page:${if (mine.any { it.page == page && it.userText != null }) 2 else 1}:") }
                 }
             }
         }
@@ -170,21 +177,10 @@ private fun FileRow(app: App, a: Attachment) {
 
 /** Chữ máy đọc, tách khỏi nội dung người dùng viết. */
 @Composable
-private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean) {
-    val scope = rememberCoroutineScope()
+private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean, open: (Int) -> Unit) {
     val ctx = LocalContext.current
     var editing by remember { mutableStateOf<Piece?>(null) }
-    var all by remember { mutableStateOf(false) }
-    editing?.let { p ->
-        var t by remember(p) { mutableStateOf(p.text) }
-        AlertDialog(onDismissRequest = {}, title = { Text(if (a.isAudio) "Tóm tắt bản ghi âm" else "Sửa chữ máy đọc") },
-            text = { OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), minLines = 5) },
-            confirmButton = { TextButton({ editing = null; app.scope.launch { app.repo.userText(a.id, p.page, t.trim().ifEmpty { null }) } }) { Text("Lưu") } },
-            dismissButton = { Row {
-                if (p.userText != null && p.machineText != null) TextButton({ editing = null; app.scope.launch { app.repo.userText(a.id, p.page, null) } }) { Text("Dùng bản máy đọc") }
-                TextButton({ editing = null }) { Text("Đóng") }
-            } })
-    }
+    editing?.let { p -> EditText(app, a, p) { editing = null } }
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     if (a.isAudio) {
         val p = pieces.firstOrNull()
@@ -196,11 +192,14 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean) 
         } }
         return
     }
+    val wait = pieces.count { it.state == PageState.WAITING || it.state == PageState.READING }
+    val bad = pieces.filter { it.state == PageState.FAILED }
     when (a.textState) {
         TextState.PENDING -> Text("Đang chờ đọc chữ", color = soft)
-        TextState.RUNNING -> Text("Đang đọc chữ" + if (a.pages != null) " ${pieces.size}/${a.pages} trang" else "", color = soft)
+        TextState.RUNNING -> Text("Đang đọc chữ" + if (a.pages != null) " ${a.pages - wait}/${a.pages} trang" else "", color = soft)
         TextState.FAILED -> Notice("${a.textError ?: "Không đọc được chữ"}. ${if (a.isPdf) "PDF" else "Ảnh"} gốc vẫn được giữ nguyên.", action = "Đọc lại") { app.scope.launch { app.repo.readAgain(a.id) } }
-        TextState.PARTIAL -> Notice("PDF có ${(a.pages ?: 0) - pieces.size} trang là ảnh scan, chưa đọc chữ.", action = "Đọc") { app.scope.launch { app.repo.readAgain(a.id, Reader.ASKED) } }
+        TextState.PARTIAL -> Notice(listOfNotNull(if (wait > 0) "$wait trang chưa đọc" else null, if (bad.isNotEmpty()) "không đọc được trang ${bad.take(8).joinToString(", ") { "${it.page + 1}" }}${if (bad.size > 8) "…" else ""}" else null)
+            .joinToString(", ").replaceFirstChar { it.uppercase() } + ". Tìm kiếm chưa gồm các trang này.", action = if (wait > 0) "Đọc" else "Đọc lại") { app.scope.launch { app.repo.readAgain(a.id, Repo.ASKED) } }
     }
     val withText = pieces.filter { it.text.isNotBlank() }
     if (withText.isEmpty()) {
@@ -210,27 +209,31 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean) 
         }
         return
     }
-    Panel(Modifier.fillMaxWidth()) {
+    val p = withText.first()
+    Panel(Modifier.fillMaxWidth().clickable { open(p.page) }) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-            Text(if (a.isPdf) "Chữ trong PDF" else "Chữ máy đọc từ ảnh", fontWeight = FontWeight.SemiBold)
-            Text(if (withText.any { it.userText != null }) "Có phần đã sửa tay" else if (withText.all { it.source == "pdf" }) "Lấy từ chữ có sẵn trong tệp" else "Máy có thể đọc nhầm", style = MaterialTheme.typography.bodyMedium, color = soft)
-            (if (all) withText else withText.take(1)).forEach { p ->
-                if (a.isPdf) Text("Trang ${p.page + 1}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
-                SelectionContainer { Text(p.text, Modifier.padding(top = 6.dp), maxLines = if (all) Int.MAX_VALUE else 6) }
-                if (all && a.isPdf && !locked) TextButton({ editing = p }) { Text("Sửa trang ${p.page + 1}") }
-            }
+            Text((if (p.userText != null) "Chữ đã sửa" else if (p.source == "pdf") "Chữ có sẵn trong PDF" else "Chữ máy đọc") + if (a.isPdf) ", trang ${p.page + 1}" else "", fontWeight = FontWeight.SemiBold)
+            Text(p.text.replace("\n", " "), Modifier.padding(top = 4.dp), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton({ all = !all }) { Text(if (all) "Thu gọn" else "Xem hết") }
+                TextButton({ open(p.page) }) { Text(if (locked) "Xem chữ" else "Xem và sửa chữ") }
                 TextButton({
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Nhớ Nhanh", withText.joinToString("\n\n") { it.text })); toast(ctx, "Đã sao chép")
                 }) { Text("Sao chép") }
-                if (!locked && a.isImage) {
-                    TextButton({ editing = withText.first() }) { Text("Sửa chữ") }
-                    TextButton({ scope.launch { app.repo.readAgain(a.id) } }) { Text("Đọc lại") }
-                }
             }
         }
     }
+}
+
+@Composable
+private fun EditText(app: App, a: Attachment, p: Piece, close: () -> Unit) {
+    var t by androidx.compose.runtime.saveable.rememberSaveable(p.attachmentId, p.page) { mutableStateOf(p.text) }
+    AlertDialog(onDismissRequest = {}, title = { Text(if (a.isAudio) "Tóm tắt bản ghi âm" else "Sửa chữ máy đọc") },
+        text = { OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), minLines = 5) },
+        confirmButton = { TextButton({ close(); app.scope.launch { app.repo.userText(a.id, p.page, t.trim().ifEmpty { null }) } }) { Text("Lưu") } },
+        dismissButton = { Row {
+            if (p.userText != null && p.machineText != null) TextButton({ close(); app.scope.launch { app.repo.userText(a.id, p.page, null) } }) { Text("Dùng bản máy đọc") }
+            TextButton(close) { Text("Đóng") }
+        } })
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -329,7 +332,9 @@ private class Sheet(val a: Attachment, val page: Int, val label: String)
 
 /** Xem ảnh và PDF toàn màn hình, từng trang. Chỗ khớp từ khóa được tô nếu máy biết vị trí dòng chữ. */
 @Composable
-fun Viewer(app: App, id: String, start: Int, page: Int, q: String, back: () -> Unit) {
+fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: String, back: () -> Unit) {
+    var tab by remember { mutableIntStateOf(startTab) }
+    var editing by remember { mutableStateOf<Piece?>(null) }
     val f by remember(id) { app.repo.dao.watch(id) }.collectAsState(null)
     val pieces by remember(id) { app.repo.dao.watchPieces(id) }.collectAsState(emptyList())
     val scope = rememberCoroutineScope()
@@ -341,7 +346,7 @@ fun Viewer(app: App, id: String, start: Int, page: Int, q: String, back: () -> U
     }
     val pages = counts ?: return Box(Modifier.fillMaxSize().background(Color.Black))
     // Ảnh vuốt qua nhau; PDF xem riêng theo trang của chính nó.
-    val first = note.files.getOrNull(start)
+    val first = note.files.firstOrNull { it.id == fileId }
     val sheets = if (first?.isPdf == true) List(pages[first.id] ?: 0) { Sheet(first, it, "Trang ${it + 1} trên ${pages[first.id]}") }
         else note.files.filter { it.isImage }.let { l -> l.mapIndexed { i, a -> Sheet(a, 0, "${i + 1} trên ${l.size}") } }
     if (sheets.isEmpty()) {
@@ -391,11 +396,38 @@ fun Viewer(app: App, id: String, start: Int, page: Int, q: String, back: () -> U
                 val b = img
                 if (b != null) Box(Modifier.graphicsLayer(scaleX = scale, scaleY = scale, translationX = off.x, translationY = off.y, rotationZ = 90f * (turns[p] ?: 0)).aspectRatio(b.width / b.height.toFloat())) {
                     Image(b, if (s.a.isPdf) "Trang ${s.page + 1}, ${s.a.name}" else "Ảnh ${p + 1}, ${s.a.name}", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                    if (boxes.isNotEmpty()) Canvas(Modifier.fillMaxSize()) {
+                    if (boxes.isNotEmpty() && tab == 0) Canvas(Modifier.fillMaxSize()) {
                         boxes.forEach { drawRect(mark, Offset(it.l * size.width, it.t * size.height), Size((it.r - it.l) * size.width, (it.b - it.t) * size.height)) }
                     }
                 } else if (loading) CircularProgressIndicator(color = Color.White)
                 else Text("Máy không hiện được ${if (s.a.isPdf) "trang" else "ảnh"} này. Tệp gốc vẫn còn, có thể mở bằng app khác.", Modifier.padding(32.dp), color = Color.White, textAlign = TextAlign.Center)
+            }
+        }
+        // Ba lớp của cùng một trang: bản gốc, chữ máy đọc, chữ người dùng sửa.
+        val cur = sheets[pager.currentPage.coerceIn(sheets.indices)]
+        val piece = pieces.firstOrNull { it.attachmentId == cur.a.id && it.page == cur.page }
+        editing?.let { p -> EditText(app, cur.a, p) { editing = null; tab = 2 } }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).navigationBarsPadding()) {
+            if (tab > 0) Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest).verticalScroll(rememberScrollState()).padding(16.dp, 12.dp)) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    val t = if (tab == 1) piece?.machineText else piece?.userText
+                    if (!t.isNullOrBlank()) SelectionContainer { Text(marked(t, terms)) }
+                    else Text(when {
+                        tab == 2 -> "Chưa sửa. Tìm kiếm đang dùng chữ máy đọc."
+                        piece?.state == PageState.FAILED -> "Máy không đọc được trang này."
+                        piece == null || piece.state == PageState.WAITING || piece.state == PageState.READING -> "Trang này chưa đọc chữ."
+                        else -> "Không thấy chữ trên trang này."
+                    }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (note.note.deletedAt == null) Row {
+                        TextButton({ editing = piece ?: Piece(cur.a.id, cur.page, "manual", updatedAt = 0) }) { Text("Sửa chữ") }
+                        TextButton({ app.scope.launch { if (cur.a.isPdf) app.repo.readPage(cur.a.id, cur.page) else app.repo.readAgain(cur.a.id) }; toast(ctx, "Đang đọc lại, bản đã sửa vẫn giữ nguyên") }) { Text(if (cur.a.isPdf) "Đọc lại trang này" else "Đọc lại") }
+                    }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
+                listOf("Bản gốc", "Chữ máy đọc", "Chữ đã sửa").forEachIndexed { i, l ->
+                    FilterChip(tab == i, { tab = i }, { Text(l) }, colors = FilterChipDefaults.filterChipColors(labelColor = Color.White))
+                }
             }
         }
         Row(Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {

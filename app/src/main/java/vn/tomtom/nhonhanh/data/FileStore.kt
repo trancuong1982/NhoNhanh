@@ -16,9 +16,9 @@ import java.security.MessageDigest
 class Imported(val sha: String, val name: String, val mime: String, val size: Long, val tmp: File)
 
 /** Tệp gốc được chép nguyên vẹn vào vùng riêng của app, đặt tên theo SHA-256 nên tệp giống nhau chỉ lưu một lần. */
-class FileStore(private val c: Context) {
-    private val blobs = File(c.filesDir, "blob").apply { mkdirs() }
-    private val tmp = File(c.filesDir, "tmp").apply { mkdirs() }
+class FileStore(private val c: Context, root: File = c.filesDir, private val free: () -> Long = { root.usableSpace }) {
+    val blobs = File(root, "blob").apply { mkdirs() }
+    private val tmp = File(root, "tmp").apply { mkdirs() }
     private val thumbs = File(c.cacheDir, "thumb").apply { mkdirs() }
 
     fun file(sha: String) = File(blobs, sha)
@@ -37,14 +37,14 @@ class FileStore(private val c: Context) {
             }
         }
         if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
-        if (declaredSize > 0 && declaredSize + RESERVE > blobs.usableSpace) throw IOException("Máy không đủ dung lượng trống")
-        val input = c.contentResolver.openInputStream(uri) ?: throw IOException("Không mở được tệp")
+        val input = (try { c.contentResolver.openInputStream(uri) } catch (e: SecurityException) { throw IOException("App gửi không cho đọc tệp này nữa") }) ?: throw IOException("Không mở được tệp")
         return take(input, name.substringAfterLast('/').take(120), c.contentResolver.getType(uri), declaredSize)
     }
 
     fun readLocal(f: File, name: String, mime: String): Imported = take(f.inputStream(), name, mime, f.length())
 
     private fun take(input: java.io.InputStream, name: String, declared: String?, declaredSize: Long): Imported {
+        if (maxOf(declaredSize, 0) + RESERVE > free()) { input.close(); throw IOException("Máy không đủ dung lượng trống") }
         val out = File.createTempFile("nhap", null, tmp)
         try {
             val md = MessageDigest.getInstance("SHA-256")
@@ -60,6 +60,7 @@ class FileStore(private val c: Context) {
                         for (k in 0 until n) { if (headLen >= head.size) break; head[headLen++] = buf[k] }
                         size += n
                         if (size > MAX) throw IOException("Tệp lớn hơn 500 MB")
+                        if (size and 0xFFFFF < n && free() < RESERVE / 2) throw IOException("Máy không đủ dung lượng trống")
                         md.update(buf, 0, n)
                         o.write(buf, 0, n)
                     }
@@ -95,10 +96,11 @@ class FileStore(private val c: Context) {
     }
 
     /** Dọn tệp mồ côi do app bị tắt giữa chừng. Chỉ đụng tệp cũ hơn một ngày. */
-    fun sweep(used: Set<String>) {
+    fun sweep(used: Set<String>, age: Long = 86_400_000) {
         val old = System.currentTimeMillis() - 86_400_000
+        val gone = System.currentTimeMillis() - age
         tmp.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
-        blobs.listFiles()?.forEach { if (it.name !in used && it.lastModified() < old) it.delete() }
+        blobs.listFiles()?.forEach { if (it.name !in used && it.lastModified() <= gone) it.delete() }
         listOf("cam", "share").forEach { d -> File(c.cacheDir, d).listFiles()?.forEach { if (it.lastModified() < old) it.deleteRecursively() } }
     }
 

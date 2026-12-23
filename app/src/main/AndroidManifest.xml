@@ -57,6 +57,27 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <receiver android:name=".QuickWidget" android:exported="false" android:label="Ghi nhanh 1×1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
+        </receiver>
+        <receiver android:name=".BarWidget" android:exported="false" android:label="Thanh ghi nhớ 4×1">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bar" />
+        </receiver>
+        <receiver android:name=".RecentWidget" android:exported="false" android:label="Gần đây 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_recent" />
+        </receiver>
+        <receiver android:name=".PinWidget" android:exported="false" android:label="Đã ghim 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_pin" />
+        </receiver>
+        <receiver android:name=".DueWidget" android:exported="false" android:label="Cần xem lại 4×2">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_due" />
+        </receiver>
+        <activity android:name=".WidgetSetup" android:exported="true"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter></activity>
         <service android:name=".RecordService" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".ReadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".RemindReceiver" android:exported="false">

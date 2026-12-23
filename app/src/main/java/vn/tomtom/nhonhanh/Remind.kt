@@ -36,9 +36,12 @@ class Remind(private val app: App) {
         val r = f?.reminder
         // Đã xóa, trong thùng rác hoặc lưu trữ thì không nhắc; lịch vẫn được giữ để khôi phục lại.
         if (f == null || r == null || f.note.state != "saved" || f.note.deletedAt != null || f.note.archived) { cancel(id); notes.cancel(id, 1); return@withLock }
-        val fired = r.plan.fire(now, ZoneId.systemDefault())
-        val p = fired ?: r.plan
-        if (fired != null) { app.repo.saveFired(id, fired); show(f) } else if (!p.due) notes.cancel(id, 1)
+        val zone = ZoneId.systemDefault()
+        val plan = r.plan.rezone(zone)
+        val fired = plan.fire(now, zone)
+        val p = fired ?: plan
+        if (p != r.plan) app.repo.saveFired(id, p)
+        if (fired != null) show(f, fired.dueAt!!) else if (!p.due) notes.cancel(id, 1)
         val n = p.next
         if (n == null) cancel(id) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n, alarm(id, PendingIntent.FLAG_UPDATE_CURRENT)!!)
         Unit
@@ -48,22 +51,24 @@ class Remind(private val app: App) {
 
     suspend fun syncAll() = app.repo.dao.reminded().forEach { sync(it) }
 
-    private fun show(f: Full) {
+    private fun show(f: Full, turn: Long) {
         if (!allowed()) return
         val id = f.note.id
-        fun act(a: String) = PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(a).setData(link(id)), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        fun act(a: String) = PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(a).setData(link(id).buildUpon().appendQueryParameter("lan", "$turn").build()), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(link(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         fun base() = Notification.Builder(app, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Đến lúc xem lại ghi nhớ").setContentIntent(open).setAutoCancel(true)
         val n = base().setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base().build())
             .addAction(Notification.Action.Builder(null, "Đã xem", act(SEEN)).build())
             .addAction(Notification.Action.Builder(null, "Nhắc sau 1 giờ", act(LATER)).build())
-        if (!f.note.isPrivate) n.setContentText(f.name)
+        if (!f.note.isPrivate && !app.lock.on) n.setContentText(f.name)
         runCatching { notes.notify(id, 1, n.build()) }
     }
 
-    suspend fun seen(id: String) = app.repo.dao.get(id)?.reminder?.let { app.repo.remind(id, it.plan.seen()) }
-    suspend fun later(id: String, until: Long = System.currentTimeMillis() + 3_600_000) = app.repo.dao.get(id)?.reminder?.let { app.repo.remind(id, it.plan.later(until)) }
+    /** turn: lần nhắc mà nút thuộc về. Nút của lần cũ không được đụng tới kỳ mới. */
+    private suspend fun current(id: String, turn: Long?) = app.repo.dao.get(id)?.reminder?.takeIf { turn == null || (it.due && it.dueAt == turn) }
+    suspend fun seen(id: String, turn: Long? = null) = current(id, turn)?.let { app.repo.remind(id, it.plan.seen()) }
+    suspend fun later(id: String, until: Long = System.currentTimeMillis() + 3_600_000, turn: Long? = null) = current(id, turn)?.let { app.repo.remind(id, it.plan.later(until)) }
 
     companion object {
         const val CH = "nhac"
@@ -77,13 +82,14 @@ class RemindReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val app = c.applicationContext as App
         val id = i.data?.lastPathSegment
+        val turn = i.data?.getQueryParameter("lan")?.toLongOrNull()
         val done = goAsync()
         app.scope.launch {
             try {
                 when (i.action) {
                     Remind.FIRE -> id?.let { app.remind.sync(it) }
-                    Remind.SEEN -> id?.let { app.remind.seen(it) }
-                    Remind.LATER -> id?.let { app.remind.later(it) }
+                    Remind.SEEN -> id?.let { app.remind.seen(it, turn) }
+                    Remind.LATER -> id?.let { app.remind.later(it, turn = turn) }
                     else -> app.remind.syncAll()   // khởi động lại, cập nhật app, đổi giờ
                 }
             } finally { done.finish() }

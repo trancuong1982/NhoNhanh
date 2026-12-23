@@ -15,8 +15,8 @@ enum class Kind(val label: String) { ALL("Tất cả"), IMAGE("Ảnh"), SHOT("�
 
 data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false)
 
-/** filePos và page: chỗ khớp nằm ở tệp nào, trang nào; null nếu khớp ở phần người dùng viết. */
-data class Hit(val full: Full, val snippet: String?, val where: String, val filePos: Int?, val page: Int)
+/** fileId và page: chỗ khớp nằm ở tệp nào, trang nào; null nếu khớp ở phần người dùng viết. */
+data class Hit(val full: Full, val snippet: String?, val where: String, val fileId: String?, val page: Int)
 data class Found(val total: Int, val hits: List<Hit>)
 
 /** onChange được gọi sau khi một ghi nhớ đổi trạng thái, để cập nhật lịch nhắc. onFiles: có tệp mới cần đọc chữ. */
@@ -58,9 +58,9 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     /** Nháp có khác bản gốc không. Nháp mới thì hỏi: có gì để giữ không. */
     suspend fun changed(id: String): Boolean {
         val d = dao.get(id) ?: return false
-        val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty()
+        val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty() || dao.intakeOf(id).isNotEmpty()
         return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId ||
-            d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id }
+            d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id } || dao.intakeOf(id).any { it.state != Intake.DONE }
     }
 
     /**
@@ -74,7 +74,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val d = dao.get(id) ?: return@withTransaction null
                 val t = title.trim()
                 val b = body.trimEnd()
-                if (t.isEmpty() && b.isBlank() && d.files.isEmpty()) return@withTransaction null
+                if (t.isEmpty() && b.isBlank() && d.files.isEmpty() && dao.intakeOf(id).isEmpty()) return@withTransaction null
                 if (tags != null) writeTags(id, tags)
                 val url = Text.firstUrl("$b\n$t")
                 val p = d.note.parentId?.let { dao.get(it) }
@@ -94,6 +94,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val names = dao.get(id)!!.tags
                 dao.clearTags(p.note.id)
                 names.forEach { dao.insert(it.copy(noteId = p.note.id)) }
+                dao.moveIntake(id, p.note.id)   // tệp đang chép dở đi theo sang ghi nhớ thật
                 dao.delete(id)
                 dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, updatedAt = now()))
                 index(p.note.id)
@@ -112,27 +113,77 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     // ---- Tệp ----
 
-    /** Chép tệp vào ghi nhớ. Lỗi một tệp không làm hỏng ghi nhớ hay các tệp khác. */
-    suspend fun attach(noteId: String, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) { runCatching { put(noteId, files.read(uri)) } }
+    /** Bước 1: ghi sổ toàn bộ tệp được giao, cùng giao dịch với nháp, trước khi chép byte nào. */
+    suspend fun receive(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") = db.withTransaction {
+        newDraft(source, title, body, noteId)
+        val from = dao.intakeOf(noteId).size
+        dao.addIntake(uris.mapIndexed { i, u -> Intake(uid(), noteId, u.toString(), null, from + i, createdAt = now()) })
+    }
 
-    /** Nhận bản ghi âm của chính app. */
-    suspend fun attachLocal(noteId: String, f: File, name: String, mime: String): Result<Unit> = withContext(Dispatchers.IO) { runCatching { put(noteId, files.readLocal(f, name, mime)) } }
+    private val intakeLock = Mutex()
 
-    private suspend fun put(noteId: String, i: Imported) {
+    /**
+     * Bước 2: chép từng tệp đang chờ. Cũng được gọi lúc mở app để làm nốt phiên bị ngắt.
+     * Tệp vào ghi nhớ và dòng sổ của nó đổi sang done trong MỘT giao dịch, nên chạy lại không sinh bản trùng.
+     */
+    suspend fun copyWaiting() = intakeLock.withLock {
+        withContext(Dispatchers.IO) {
+            var any = false
+            for (id in dao.waitingIntake()) {
+                val e = runCatching { any = put(id, files.read(Uri.parse(dao.intake(id)?.uri ?: continue))) || any }.exceptionOrNull() ?: continue
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                dao.markIntake(id, Intake.FAILED, (e as? java.io.IOException)?.message?.takeIf { it.any { c -> c.code > 127 } } ?: "Chưa chép được, app gửi không cho đọc nữa")
+            }
+            if (any) onFiles()
+        }
+    }
+
+    suspend fun retryIntake(noteId: String) { dao.intakeOf(noteId).filter { it.state == Intake.FAILED }.forEach { dao.markIntake(it.id, Intake.WAITING, null) }; copyWaiting() }
+
+    private suspend fun put(intake: String, i: Imported): Boolean {
+        try {
+            return blobLock.withLock {
+                val was = files.file(i.sha).exists()
+                files.commit(i)
+                val ok = db.withTransaction {
+                    // Người dùng đã bấm Bỏ trong lúc chép: sổ không còn dòng này thì không gắn vào đâu cả.
+                    val row = dao.intake(intake)?.takeIf { it.state == Intake.WAITING } ?: return@withTransaction false
+                    add(row.noteId, uid(), i)
+                    dao.markIntake(intake, Intake.DONE, null)
+                    dao.tidyIntake(row.noteId)
+                    true
+                }
+                if (!ok && !was) dropUnused(listOf(i.sha))
+                ok
+            }
+        } finally { i.tmp.delete() }
+    }
+
+    private suspend fun add(noteId: String, id: String, i: Imported) {
+        val read = i.mime.startsWith("image/") || i.mime == "application/pdf"
+        val ms = if (i.mime.startsWith("audio/")) files.duration(i.sha) else null
+        dao.insert(Attachment(id, noteId, null, dao.nextPos(noteId), i.name, i.mime, i.size, i.sha, ms, textState = if (read) TextState.PENDING else TextState.NONE, createdAt = now()))
+        index(noteId)
+    }
+
+    /** Chép ngay một tệp và trả lỗi nếu có. */
+    suspend fun attach(noteId: String, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) { runCatching {
+        val i = files.read(uri)
+        try { blobLock.withLock { files.commit(i); db.withTransaction { add(noteId, uid(), i) } } } finally { i.tmp.delete() }
+        onFiles()
+    } }
+
+    /** Nhận bản ghi âm của phiên session. Gọi lại với cùng phiên thì không thêm gì nữa. */
+    suspend fun attachRecording(session: String, noteId: String, f: File, name: String, mime: String): Result<Unit> = withContext(Dispatchers.IO) { runCatching {
+        if (dao.session(session) != null) return@runCatching
+        val i = files.readLocal(f, name, mime)
         try {
             blobLock.withLock {
                 files.commit(i)
-                val read = i.mime.startsWith("image/") || i.mime == "application/pdf"
-                val ms = if (i.mime.startsWith("audio/")) files.duration(i.sha) else null
-                db.withTransaction {
-                    dao.insert(Attachment(uid(), noteId, null, dao.nextPos(noteId), i.name, i.mime, i.size, i.sha, ms,
-                        textState = if (read) TextState.PENDING else TextState.NONE, createdAt = now()))
-                    index(noteId)
-                }
+                db.withTransaction { if (dao.insert(RecSession(session, i.sha, now())) >= 0) { newDraft(id = noteId); add(noteId, "rec-$session", i) } }
             }
         } finally { i.tmp.delete() }
-        onFiles()
-    }
+    } }
 
     /** Chỉ dùng trong nháp. */
     suspend fun detach(a: Attachment) = withContext(Dispatchers.IO) {
@@ -144,20 +195,41 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     }
 
     /** Chỉ xóa tệp vật lý khi không còn ghi nhớ hay nháp nào dùng. Gọi khi đang giữ blobLock. */
-    private suspend fun dropUnused(shas: List<String>) = shas.distinct().forEach { if (dao.refs(it) == 0) files.deleteBlob(it) }
+    private suspend fun dropUnused(shas: List<String>) = shas.distinct().forEach { if (it !in frozen && dao.refs(it) == 0) files.deleteBlob(it) }
+
+    @Volatile private var frozen = emptySet<String>()
+
+    /** Chụp ảnh nhất quán để sao lưu. Trong lúc đóng gói vẫn dùng app được; tệp vừa bị xóa chỉ được dọn sau khi gói xong. */
+    suspend fun freeze(copy: () -> Unit): Set<String> = blobLock.withLock { db.withTransaction { copy(); dao.allSha().toSet() }.also { frozen = it } }
+    suspend fun thaw() { frozen = emptySet(); sweep(0) }
 
     // ---- Chữ máy đọc ----
 
-    /** Lưu kết quả một trang. Bản người dùng sửa được giữ nguyên. Trả về false nếu tệp đã bị bỏ trong lúc đọc. */
+    /** Lưu kết quả một trang và cập nhật chỉ mục ngay, để tìm được phần đã đọc. Trả về false nếu tệp đã bị bỏ trong lúc đọc. */
     suspend fun machineText(id: String, page: Int, source: String, text: String, boxes: String?): Boolean = db.withTransaction {
-        if (dao.file(id) == null) return@withTransaction false
+        val a = dao.file(id) ?: return@withTransaction false
         val old = dao.piece(id, page)
-        dao.put(Piece(id, page, source, text, old?.userText, boxes, now()))
+        dao.put(Piece(id, page, source, text, old?.userText, boxes, now(), if (text.isBlank()) PageState.EMPTY else PageState.DONE))
+        dao.progressed(id)
+        index(a.noteId)
         true
     }
 
+    suspend fun page(id: String, page: Int, state: String) = db.withTransaction {
+        if (dao.file(id) == null) return@withTransaction false
+        val p = dao.piece(id, page) ?: Piece(id, page, "ocr", updatedAt = now())
+        dao.put(p.copy(state = state, tries = if (state == PageState.READING) p.tries + 1 else p.tries))
+        true
+    }
+
+    /** Đọc lại riêng một trang. */
+    suspend fun readPage(id: String, page: Int) {
+        db.withTransaction { dao.piece(id, page)?.let { dao.put(it.copy(state = PageState.WAITING, tries = 0)) } }
+        readAgain(id, ASKED)
+    }
+
     suspend fun textDone(id: String, state: String, error: String? = null, pages: Int? = null) = db.withTransaction {
-        dao.file(id)?.let { dao.update(it.copy(textState = state, textError = error, pages = pages ?: it.pages)); index(it.noteId) }
+        dao.file(id)?.let { dao.update(it.copy(textState = state, textError = error, pages = pages ?: it.pages)) }
         Unit
     }
 
@@ -173,6 +245,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     /** mark: ghi chú cho bộ đọc, ví dụ người dùng đã đồng ý đọc các trang scan. */
     suspend fun readAgain(id: String, mark: String? = null) {
+        dao.retryFailed(id)
         db.withTransaction { dao.file(id)?.let { dao.update(it.copy(textState = TextState.PENDING, textError = mark, attempts = 0)) } }
         onFiles()
     }
@@ -278,7 +351,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 a.isImage -> if (f.files.size > 1) "Chữ trong ảnh số ${best.first + 1}" else "Chữ trong ảnh"
                 else -> "Tóm tắt của ${a.name}"
             }
-            return Hit(f, Text.snippet(best.second.text, terms), where, best.first, best.second.page)
+            return Hit(f, Text.snippet(best.second.text, terms), where, a.id, best.second.page)
         }
         val named = f.files.indexOfFirst { count(it.name) > 0 }
         val where = when {
@@ -291,9 +364,10 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         return Hit(f, body, where, null, 0)
     }
 
-    suspend fun sweep() = blobLock.withLock { withContext(Dispatchers.IO) { files.sweep(dao.allSha().toSet()) } }
+    suspend fun sweep(age: Long = 86_400_000) = blobLock.withLock { withContext(Dispatchers.IO) { files.sweep(dao.allSha().toSet() + frozen, age) } }
 
     companion object {
+        const val ASKED = "Đang đọc các trang scan"
         const val PAGE = 50
         fun pass(m: Meta, f: Filter): Boolean = (f.collection == null || m.collectionId == f.collection) && (f.from == null || m.createdAt >= f.from) &&
             (!f.marked || m.pinned || m.favorite) && (!f.reminded || m.reminded) && when (f.kind) {

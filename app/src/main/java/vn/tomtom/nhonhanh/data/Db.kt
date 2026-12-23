@@ -5,6 +5,7 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import vn.tomtom.nhonhanh.core.Checks
 import vn.tomtom.nhonhanh.core.Plan
 import vn.tomtom.nhonhanh.core.Repeat
 
@@ -73,6 +74,25 @@ data class Attachment(
     val isScreenshot get() = isImage && name.contains("screenshot", true)
 }
 
+/** Trạng thái đọc của từng trang. Một trang lỗi không che được trang khác, và không bao giờ tính là đã đọc. */
+object PageState {
+    const val WAITING = "waiting"
+    const val READING = "reading"
+    const val DONE = "done"
+    const val EMPTY = "empty"     // đọc được trang, không thấy chữ
+    const val FAILED = "failed"
+}
+
+/** Một tệp người dùng đã giao cho app. Ghi ngay khi nhận, xóa trong cùng giao dịch với lúc tệp vào ghi nhớ. */
+@Entity(tableName = "intake", foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)], indices = [Index("noteId")])
+data class Intake(@PrimaryKey val id: String, val noteId: String, val uri: String, val name: String?, val position: Int, val state: String = WAITING, val error: String? = null, val createdAt: Long) {
+    companion object { const val WAITING = "waiting"; const val DONE = "done"; const val FAILED = "failed" }
+}
+
+/** Phiên ghi âm đã nhập xong. Id phiên không đổi, nên phục hồi bao nhiêu lần cũng chỉ có một bản. */
+@Entity(tableName = "rec_session")
+data class RecSession(@PrimaryKey val id: String, val sha256: String, val committedAt: Long)
+
 /**
  * Chữ của từng trang (ảnh là trang 0). machineText: máy đọc. userText: người dùng sửa hoặc tự tóm tắt.
  * Hai bản lưu riêng, máy đọc lại không ghi đè bản sửa. source: ocr, pdf, manual (sau này: transcript).
@@ -89,6 +109,8 @@ data class Piece(
     val userText: String? = null,
     val boxes: String? = null,
     val updatedAt: Long,
+    val state: String = PageState.DONE,
+    val tries: Int = 0,
 ) {
     val text get() = userText ?: machineText ?: ""
 }
@@ -111,9 +133,10 @@ data class Reminder(
     val snooze: Long?,
     val due: Boolean,
     val dueAt: Long?,
+    val zone: String,
 ) {
-    val plan get() = Plan(base, Repeat.entries.firstOrNull { it.name == repeat } ?: Repeat.NONE, at, snooze, due, dueAt)
-    companion object { fun of(id: String, p: Plan) = Reminder(id, p.base, p.repeat.name, p.at, p.snooze, p.due, p.dueAt) }
+    val plan get() = Plan(base, Repeat.entries.firstOrNull { it.name == repeat } ?: Repeat.NONE, at, snooze, due, dueAt, zone)
+    companion object { fun of(id: String, p: Plan) = Reminder(id, p.base, p.repeat.name, p.at, p.snooze, p.due, p.dueAt, p.zone) }
 }
 
 @Fts4(notIndexed = ["noteId"])
@@ -128,7 +151,7 @@ data class Full(
 ) {
     val files get() = rawFiles.sortedBy { it.position }
     val name: String get() = note.title.ifBlank {
-        note.body.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
+        note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
             ?: files.firstOrNull()?.let { if (it.isImage) "Ảnh chưa đặt tên" else it.name }
             ?: note.url ?: "Chưa đặt tên"
     }
@@ -138,10 +161,15 @@ data class Full(
 data class Meta(val id: String, val createdAt: Long, val collectionId: String?, val pinned: Boolean, val favorite: Boolean, val hasUrl: Boolean, val hasCheck: Boolean,
     val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean)
 
+data class Unfinished(val id: String, val noteId: String, val name: String, val mime: String, val textState: String, val textError: String?, val pages: Int?, val waiting: Int, val failed: Int)
+
 @Dao
 interface NoteDao {
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC")
     fun active(): Flow<List<Full>>
+    @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC LIMIT :n") suspend fun widgetRecent(n: Int): List<Full>
+    @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 AND pinned=1 AND (:group IS NULL OR collectionId=:group) ORDER BY createdAt DESC LIMIT :n") suspend fun widgetPinned(group: String?, n: Int): List<Full>
+    @Transaction @Query("SELECT note.* FROM note JOIN reminder r ON r.noteId=note.id WHERE state='saved' AND deletedAt IS NULL AND archived=0 AND (r.due OR r.at<=:until OR r.snooze<=:until) ORDER BY r.due DESC, MIN(COALESCE(r.snooze,r.at),COALESCE(r.at,r.snooze)) LIMIT :n") suspend fun widgetDue(until: Long, n: Int): List<Full>
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=1 ORDER BY createdAt DESC")
     fun archived(): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NOT NULL ORDER BY deletedAt DESC")
@@ -192,8 +220,32 @@ interface NoteDao {
     @Query("UPDATE attachment SET textState='running', attempts=attempts+1 WHERE id=:id") suspend fun running(id: String)
     @Query("SELECT COUNT(*) FROM attachment a JOIN note n ON n.id=a.noteId WHERE a.textState IN ('pending','running') AND a.originId IS NULL AND n.state='saved' AND n.deletedAt IS NULL")
     fun unread(): Flow<Int>
+    @Query("""SELECT a.id, a.noteId, a.name, a.mime, a.textState, a.textError, a.pages,
+        (SELECT COUNT(*) FROM piece p WHERE p.attachmentId=a.id AND p.state IN ('waiting','reading')) AS waiting,
+        (SELECT COUNT(*) FROM piece p WHERE p.attachmentId=a.id AND p.state='failed') AS failed
+        FROM attachment a JOIN note n ON n.id=a.noteId WHERE a.textState IN ('pending','running','partial','failed') AND a.originId IS NULL AND n.state='saved' AND n.deletedAt IS NULL ORDER BY a.createdAt DESC""")
+    fun unfinished(): Flow<List<Unfinished>>
     @Query("UPDATE attachment SET textState=CASE WHEN attempts>=3 THEN 'failed' ELSE 'pending' END, textError=CASE WHEN attempts>=3 THEN 'Đọc chữ bị dừng nhiều lần' ELSE textError END WHERE textState='running'")
     suspend fun recoverRunning()
+    // Trang làm app chết hai lần thì đánh dấu lỗi riêng trang đó, các trang khác vẫn đọc tiếp.
+    @Query("UPDATE piece SET state=CASE WHEN tries>=2 THEN 'failed' ELSE 'waiting' END WHERE state='reading'") suspend fun recoverPages()
+    @Query("UPDATE attachment SET attempts=0 WHERE id=:id") suspend fun progressed(id: String)
+    @Query("SELECT * FROM piece WHERE attachmentId=:id ORDER BY page") suspend fun pagesOf(id: String): List<Piece>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun addPages(p: List<Piece>)
+    @Query("UPDATE piece SET state='waiting', tries=0 WHERE attachmentId=:id AND state='failed'") suspend fun retryFailed(id: String)
+
+    @Insert suspend fun addIntake(i: List<Intake>)
+    @Query("SELECT * FROM intake WHERE id=:id") suspend fun intake(id: String): Intake?
+    @Query("SELECT * FROM intake WHERE noteId=:id ORDER BY position") fun watchIntake(id: String): Flow<List<Intake>>
+    @Query("SELECT * FROM intake WHERE noteId=:id ORDER BY position") suspend fun intakeOf(id: String): List<Intake>
+    @Query("SELECT id FROM intake WHERE state='waiting' ORDER BY createdAt, position") suspend fun waitingIntake(): List<String>
+    @Query("UPDATE intake SET state=:state, error=:error WHERE id=:id") suspend fun markIntake(id: String, state: String, error: String?)
+    @Query("UPDATE intake SET noteId=:to WHERE noteId=:from") suspend fun moveIntake(from: String, to: String)
+    @Query("DELETE FROM intake WHERE noteId=:id AND state<>'waiting'") suspend fun clearIntake(id: String)
+    @Query("DELETE FROM intake WHERE noteId=:id AND NOT EXISTS (SELECT 1 FROM intake WHERE noteId=:id AND state<>'done')") suspend fun tidyIntake(id: String)
+
+    @Query("SELECT * FROM rec_session WHERE id=:id") suspend fun session(id: String): RecSession?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(s: RecSession): Long
     @Query("SELECT * FROM piece WHERE attachmentId IN (SELECT id FROM attachment WHERE noteId=:noteId) ORDER BY page") suspend fun pieces(noteId: String): List<Piece>
     @Query("SELECT * FROM piece WHERE attachmentId IN (SELECT id FROM attachment WHERE noteId=:noteId) ORDER BY page") fun watchPieces(noteId: String): Flow<List<Piece>>
     @Query("SELECT * FROM piece WHERE attachmentId=:id AND page=:page") suspend fun piece(id: String, page: Int): Piece?
@@ -217,11 +269,12 @@ interface NoteDao {
     @Query("DELETE FROM note_fts WHERE noteId=:id") suspend fun clearIndex(id: String)
 }
 
-@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, NoteFts::class], version = 2, exportSchema = true)
+@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
 
     companion object {
+        const val VERSION = 3
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
 
         /** 0.1.0 sang 0.2.0. Phần đang sửa dở của ghi nhớ đã lưu được chuyển thành nháp sửa riêng, không mất chữ nào. */
@@ -261,10 +314,26 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        val M2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE piece ADD COLUMN state TEXT NOT NULL DEFAULT 'done'")
+                db.execSQL("ALTER TABLE piece ADD COLUMN tries INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE piece SET state='empty' WHERE COALESCE(machineText,'')='' AND userText IS NULL")
+                // 0.2.0 có thể đã báo xong khi còn trang chưa đọc: rà lại toàn bộ PDF, trang đã có chữ không phải đọc lại.
+                db.execSQL("UPDATE attachment SET textState='pending', textError=NULL, attempts=0 WHERE mime='application/pdf' AND originId IS NULL")
+                db.execSQL("ALTER TABLE reminder ADD COLUMN zone TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE reminder SET zone=?", arrayOf<Any>(java.time.ZoneId.systemDefault().id))
+                db.execSQL("""CREATE TABLE intake (id TEXT NOT NULL, noteId TEXT NOT NULL, uri TEXT NOT NULL, name TEXT, position INTEGER NOT NULL, state TEXT NOT NULL, error TEXT, createdAt INTEGER NOT NULL, PRIMARY KEY(id),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                db.execSQL("CREATE INDEX index_intake_noteId ON intake (noteId)")
+                db.execSQL("CREATE TABLE rec_session (id TEXT NOT NULL, sha256 TEXT NOT NULL, committedAt INTEGER NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db"): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

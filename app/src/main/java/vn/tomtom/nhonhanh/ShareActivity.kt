@@ -30,7 +30,7 @@ class ShareActivity : ComponentActivity() {
             NhoTheme {
                 noteId?.let { id ->
                     Editor(app, id, shared = true,
-                        onSaved = { Toast.makeText(this, "Đã lưu vào Nhớ Nhanh", Toast.LENGTH_SHORT).show(); finish() },
+                        onSaved = { finish() },
                         onClose = { finish() })
                 }
             }
@@ -59,7 +59,7 @@ class ShareActivity : ComponentActivity() {
         // id có ngay từ đầu và được giữ qua xoay máy, nên một lần chia sẻ chỉ sinh đúng một nháp.
         val id = UUID.randomUUID().toString()
         noteId = id
-        app.scope.launch { app.repo.newDraft(sourceName(), subject, text, id); app.import(id, uris) }
+        app.import(id, uris, sourceName(), subject, text)
     }
 
     /** Tên app gửi, nếu Android cho biết. Không đoán. */

@@ -9,7 +9,7 @@ enum class Repeat(val label: String) { NONE("Một lần"), DAY("Mỗi ngày"), 
  * Lịch nhắc của một ghi nhớ. base là giờ gốc người dùng chọn, at là lần tới của chuỗi, snooze là lần nhắc lại sau.
  * due = đã tới hạn và chưa bấm Đã xem.
  */
-data class Plan(val base: Long, val repeat: Repeat, val at: Long?, val snooze: Long? = null, val due: Boolean = false, val dueAt: Long? = null) {
+data class Plan(val base: Long, val repeat: Repeat, val at: Long?, val snooze: Long? = null, val due: Boolean = false, val dueAt: Long? = null, val zone: String = ZoneId.systemDefault().id) {
     /** Thời điểm phải báo kế tiếp; chỉ có một, nên không bao giờ có hai lịch cho cùng một ghi nhớ. */
     val next: Long? get() = listOfNotNull(at, snooze).minOrNull()
 
@@ -21,7 +21,16 @@ data class Plan(val base: Long, val repeat: Repeat, val at: Long?, val snooze: L
         return copy(at = if (a != null && a <= now) after(now, zone) else a, snooze = snooze?.takeIf { it > now }, due = true, dueAt = n)
     }
 
+    /** Đổi múi giờ: 09:00 vẫn là 09:00 theo đồng hồ mới. Giờ nhắc sau là khoảng chờ thật nên giữ nguyên. */
+    fun rezone(to: ZoneId): Plan {
+        if (zone == to.id) return this
+        val old = runCatching { ZoneId.of(zone) }.getOrDefault(to)
+        fun Long.move() = Instant.ofEpochMilli(this).atZone(old).toLocalDateTime().atZone(to).toInstant().toEpochMilli()
+        return copy(base = base.move(), at = at?.move(), zone = to.id)
+    }
+
     fun seen() = copy(due = false, dueAt = null, snooze = null)
+    /** Nhắc sau chỉ đặt snooze; base và at của chuỗi lặp không đổi. */
     fun later(until: Long) = copy(due = false, dueAt = null, snooze = until)
 
     /** Tính từ giờ gốc nên ngày 31 không bị trôi thành 28 sau tháng Hai. */

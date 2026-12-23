@@ -25,12 +25,13 @@ import vn.tomtom.nhonhanh.data.*
  * Đọc chữ ngay trong máy, mỗi lần một tệp. Tệp gốc đã nằm an toàn trước khi tới đây:
  * đọc lỗi chỉ đổi trạng thái đọc chữ, không bao giờ đụng tới tệp hay ghi nhớ.
  */
-class Reader(private val repo: Repo) {
+class Reader(private val repo: Repo, private val render: (java.io.File, Int, Int) -> Bitmap? = Pdf::render) {
     private val lock = Mutex()
     private val ocr by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     suspend fun drain() = lock.withLock {
         withContext(Dispatchers.IO) {
+            repo.dao.recoverPages()
             repo.dao.recoverRunning()
             while (true) one(repo.dao.nextPending() ?: break)
         }
@@ -43,7 +44,7 @@ class Reader(private val repo: Repo) {
             if (a.isPdf) pdf(a) else {
                 val b = repo.files.decodeForText(a.sha256)
                 if (b == null) repo.textDone(a.id, TextState.FAILED, "Máy không mở được ảnh này")
-                else { page(a, 0, b); repo.textDone(a.id, TextState.DONE) }
+                else { page(a, 0, b); b.recycle(); repo.textDone(a.id, TextState.DONE) }
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Throwable) {
@@ -52,29 +53,36 @@ class Reader(private val repo: Repo) {
     }
 
     private suspend fun page(a: Attachment, n: Int, b: Bitmap): Boolean {
-        val lines = try { recognize(b) } finally { b.recycle() }
+        val lines = recognize(b)
         return repo.machineText(a.id, n, "ocr", Layout.rows(lines), Layout.pack(lines))
     }
 
-    /** Chữ có thật thì lấy ngay. Trang scan: ít thì đọc luôn, nhiều thì chờ người dùng yêu cầu (attempts tính lại từ nút Đọc). */
+    /**
+     * Từng trang có trạng thái riêng. Chữ có thật thì lấy ngay; trang scan ít thì đọc luôn, nhiều thì chờ người dùng yêu cầu.
+     * Chỉ báo DONE khi mọi trang đều đã đọc hoặc chắc chắn không có chữ; còn trang chờ hay lỗi thì là PARTIAL.
+     */
     private suspend fun pdf(a: Attachment) {
         val f = repo.files.file(a.sha256)
         val count = Pdf.pages(f)
-        val scan = ArrayList<Int>()
-        for (n in 0 until count) {
-            val had = repo.dao.piece(a.id, n)
-            if (had?.source == "pdf") continue
-            val t = Pdf.text(f, n)?.trim().orEmpty()
-            if (t.count { it.isLetterOrDigit() } >= 8) { if (!repo.machineText(a.id, n, "pdf", t, null)) return } else if (had?.machineText == null) scan += n
-        }
+        repo.dao.addPages(List(count) { Piece(a.id, it, "ocr", updatedAt = 0, state = PageState.WAITING) })
+        repo.textDone(a.id, TextState.RUNNING, a.textError, count)
         val asked = a.textError == ASKED
-        if (scan.isNotEmpty() && !asked && scan.size > AUTO) { repo.textDone(a.id, TextState.PARTIAL, pages = count); return }
-        for (n in scan) {
-            val b = Pdf.render(f, n, 1700) ?: continue
-            if (!page(a, n, b)) return
-            repo.textDone(a.id, TextState.RUNNING, ASKED, count)
+        val scan = ArrayList<Int>()
+        for (n in repo.dao.pagesOf(a.id).filter { it.state == PageState.WAITING }.map { it.page }) {
+            val t = runCatching { Pdf.text(f, n)?.trim() }.getOrNull().orEmpty()
+            if (t.count { it.isLetterOrDigit() } >= 8) { if (!repo.machineText(a.id, n, "pdf", t, null)) return } else scan += n
         }
-        repo.textDone(a.id, TextState.DONE, pages = count)
+        if (asked || scan.size <= AUTO) for (n in scan) {
+            if (!repo.page(a.id, n, PageState.READING)) return
+            val ok = try {
+                // Thiếu bộ nhớ thì thử lại với ảnh trang nhỏ hơn trước khi coi là lỗi.
+                val b = render(f, n, 1700) ?: render(f, n, 1000)
+                b != null && try { if (!page(a, n, b)) return; true } finally { b.recycle() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { false }
+            if (!ok) repo.page(a.id, n, PageState.FAILED)
+        }
+        val left = repo.dao.pagesOf(a.id).any { it.state != PageState.DONE && it.state != PageState.EMPTY }
+        repo.textDone(a.id, if (left) TextState.PARTIAL else TextState.DONE, pages = count)
     }
 
     /** Ảnh rất dài được cắt khúc có phần chồng nhau để chữ không bị thu nhỏ. */
@@ -102,7 +110,7 @@ class Reader(private val repo: Repo) {
 
     companion object {
         const val AUTO = 5
-        const val ASKED = "Đang đọc các trang scan"
+        const val ASKED = Repo.ASKED
     }
 }
 
