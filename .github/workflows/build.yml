@@ -14,7 +14,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: Kiểm thử logic và build bản thử
-        run: gradle testDebugUnitTest assembleDebug --no-daemon
+        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon && ls -l app/build/outputs/apk/release
       - name: Kiểm APK và ghi nguồn gốc
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
@@ -46,6 +46,9 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Build bản 0.2.0 để thử cài đè
+        if: matrix.api == 34
+        run: git fetch -q --depth 1 origin b24a16afbc3f5bf5c6584226f1077f43a16d8594 && git worktree add cu FETCH_HEAD && cd cu && gradle assembleDebug assembleDebugAndroidTest --no-daemon -q
       - name: Kiểm thử trên máy ảo
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -53,7 +56,7 @@ jobs:
           arch: x86_64
           target: ${{ matrix.api == 26 && 'default' || 'google_apis' }}
           profile: pixel_4
-          script: gradle connectedDebugAndroidTest --no-daemon; R=$?; adb pull /sdcard/nnshot || true; adb logcat -d -s NNDO; exit $R
+          script: ./tools/thu-may-ao.sh ${{ matrix.api == 34 && 'cu' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

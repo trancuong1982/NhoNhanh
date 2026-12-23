@@ -14,7 +14,8 @@ import vn.tomtom.nhonhanh.data.Repo
 class App : Application() {
     /** Việc lưu chạy ở đây để không bị hủy khi màn hình đóng. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val repo: Repo by lazy { Repo(Db.open(this).also { it.invalidationTracker.addObserver(watch) }, FileStore(this), { remind.sync(it) }, { read() }) }
+    private val db by lazy { Db.open(this) }
+    val repo: Repo by lazy { Repo(db, FileStore(this), { remind.sync(it) }, { read() }) }
     val lock by lazy { Lock(this) }
     val backup by lazy { Backup(this, Place(getDatabasePath("nhonhanh.db"), java.io.File(filesDir, "blob"), java.io.File(filesDir, "restore"))) }
     val backupJob by lazy { vn.tomtom.nhonhanh.ui.BackupJob(this) }
@@ -50,6 +51,7 @@ class App : Application() {
         backup.swap()
         registerActivityLifecycleCallbacks(lock)
         remind.channel()
+        scope.launch { runCatching { db.invalidationTracker.addObserver(watch) } }
         scope.launch {
             runCatching { remind.syncAll() }
             runCatching { repo.copyWaiting() }

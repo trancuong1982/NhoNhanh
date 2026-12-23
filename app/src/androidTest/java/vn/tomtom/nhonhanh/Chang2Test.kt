@@ -49,8 +49,8 @@ class Chang2Test {
         val sha = repo.dao.get(id)!!.files.map { it.sha256 }
         doc(id)
         val p = repo.dao.pieces(id); p.forEach { Log.i("NNDO", "OCR: " + it.text.replace("\n", " | ")) }
-        val h = repo.search("265/60R18").hits.single(); assertEquals(1, h.filePos); assertTrue(h.where.contains("ảnh số 2"))
-        assertEquals("tìm không dấu trong ảnh", 0, repo.search("banh can").hits.single().filePos)
+        val h = repo.search("265/60R18").hits.single(); assertEquals(repo.dao.get(id)!!.files[1].id, h.fileId); assertTrue(h.where.contains("ảnh số 2"))
+        assertEquals("tìm không dấu trong ảnh", repo.dao.get(id)!!.files[0].id, repo.search("banh can").hits.single().fileId)
         assertTrue("bảng giá phải giữ cùng hàng", repo.dao.pieces(id).any { x -> x.text.lines().any { it.contains("265/60R18") && it.contains("3.400.000") } })
         assertTrue(Layout.unpack(p.last().boxes).isNotEmpty())
         assertEquals("ảnh gốc không đổi", sha, repo.dao.get(id)!!.files.map { it.sha256 }); sha.forEach { assertTrue(repo.files.file(it).exists()) }
@@ -84,7 +84,7 @@ class Chang2Test {
     @Test fun pdfScanNhieuTrangChoYeuCau() = runBlocking {
         val b = pdf(7) { n, c -> c.drawBitmap(ve(1190, 600, listOf(Triple("Hợp đồng số ${700 + n}", 80f, 300f)), 60f), null, RectF(0f, 0f, 595f, 300f), Paint(Paint.FILTER_BITMAP_FLAG)) }
         val id = luu(uri("scan.pdf") { it.write(b) }); doc(id)
-        val a = repo.dao.get(id)!!.files.single(); assertEquals("partial", a.textState); assertTrue(repo.dao.pieces(id).isEmpty())
+        val a = repo.dao.get(id)!!.files.single(); assertEquals("partial", a.textState); assertTrue(repo.dao.pieces(id).all { it.state == PageState.WAITING && it.text.isEmpty() }); assertEquals(7, repo.dao.unfinished().first().single().waiting)
         repo.readAgain(a.id, Reader.ASKED); doc(id)
         assertEquals("done", repo.dao.get(id)!!.files.single().textState); assertEquals(6, repo.search("hop dong 706").hits.single().page)
     }

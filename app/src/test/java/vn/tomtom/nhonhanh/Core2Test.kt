@@ -46,3 +46,29 @@ class Core2Test {
         assertNull(k.title); assertNull(k.collection); assertTrue(k.tags.isEmpty())
     }
 }
+
+class NhacTest {
+    private val z = ZoneId.of("Asia/Ho_Chi_Minh")
+    private fun t(y: Int, m: Int, d: Int, h: Int, zone: ZoneId = z) = ZonedDateTime.of(y, m, d, h, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+    @Test fun nhacSauKhongDoiGioGocNgay31() {
+        val goc = t(2027, 1, 31, 9)
+        val p = Plan(goc, Repeat.MONTH, goc, zone = z.id).fire(goc, z)!!.later(t(2027, 1, 31, 10))
+        assertEquals(goc, p.base); assertEquals(t(2027, 2, 28, 9), p.at)
+        val q = p.fire(t(2027, 1, 31, 10), z)!!
+        assertEquals(t(2027, 2, 28, 9), q.at)
+        assertEquals(t(2027, 3, 31, 9), q.seen().fire(t(2027, 2, 28, 9), z)!!.at)
+    }
+    @Test fun nhacSauVuotQuaKyKeKhongMatKy() {
+        val goc = t(2027, 1, 1, 9)
+        val p = Plan(goc, Repeat.DAY, goc, zone = z.id).fire(goc, z)!!.later(t(2027, 1, 2, 20))
+        val q = p.fire(t(2027, 1, 2, 9), z)!!
+        assertEquals(t(2027, 1, 3, 9), q.at); assertEquals(t(2027, 1, 2, 20), q.snooze)
+    }
+    @Test fun doiMuiGioGiuGioTreoTuong() {
+        val tokyo = ZoneId.of("Asia/Tokyo"); val goc = t(2027, 1, 31, 9)
+        val p = Plan(goc, Repeat.MONTH, goc, zone = z.id).rezone(tokyo)
+        assertEquals(t(2027, 1, 31, 9, tokyo), p.at); assertEquals(t(2027, 2, 28, 9, tokyo), p.fire(p.at!!, tokyo)!!.at)
+        assertEquals(goc, p.rezone(z).at)
+    }
+}

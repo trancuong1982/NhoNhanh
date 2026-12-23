@@ -16,7 +16,7 @@ import java.security.MessageDigest
 class Imported(val sha: String, val name: String, val mime: String, val size: Long, val tmp: File)
 
 /** Tệp gốc được chép nguyên vẹn vào vùng riêng của app, đặt tên theo SHA-256 nên tệp giống nhau chỉ lưu một lần. */
-class FileStore(private val c: Context, root: File = c.filesDir, private val free: () -> Long = { root.usableSpace }) {
+class FileStore(private val c: Context, root: File = c.filesDir, var free: () -> Long = { root.usableSpace }) {
     val blobs = File(root, "blob").apply { mkdirs() }
     private val tmp = File(root, "tmp").apply { mkdirs() }
     private val thumbs = File(c.cacheDir, "thumb").apply { mkdirs() }
