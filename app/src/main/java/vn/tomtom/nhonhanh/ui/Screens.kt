@@ -84,11 +84,11 @@ fun Main(app: App, open: MutableState<String?>) {
         "backup" -> BackupScreen(app, ::back)
         else -> Scaffold(
             bottomBar = {
-                // Nhãn thanh dưới phóng tối đa 130% để bốn mục luôn nằm gọn; nội dung vẫn theo đúng cỡ chữ của máy.
+                // Nhãn thanh dưới phóng tối đa 115% để bốn mục luôn nằm gọn; nội dung vẫn theo đúng cỡ chữ của máy.
                 val d = androidx.compose.ui.platform.LocalDensity.current
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.3f))) { NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.15f))) { NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại")).forEach { (k, i, l) ->
-                        NavigationBarItem(arg[0] == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l, maxLines = 1) })
+                        NavigationBarItem(arg[0] == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l, maxLines = 1, softWrap = false) })
                     }
                 } }
             },

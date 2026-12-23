@@ -135,6 +135,12 @@ class TienIchTest {
             assertTrue("$co: $nhan chỉ cao ${n.touchBoundsInRoot.height}px, cần $nho", n.touchBoundsInRoot.height >= nho || n.boundsInRoot.bottom >= 640 * matDo - 1 || n.boundsInRoot.height < n.size.height - 1)
             assertTrue("$co: $nhan tràn ngang", n.boundsInRoot.left >= -1)
         }
+        // Bốn nhãn thanh dưới phải hiện trọn chữ, không đè lên nhau hay ra ngoài màn hình.
+        val nhan = listOf("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại").mapNotNull { t -> ui.onAllNodes(hasText(t) and hasClickAction()).fetchSemanticsNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Selected) != null } }
+        nhan.forEach { n ->
+            val kq = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); ui.runOnUiThread { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(kq) }
+            kq.forEach { l -> assertEquals("$co: nhãn xuống dòng", 1, l.lineCount); assertTrue("$co: '${l.layoutInput.text}' rộng ${l.getLineRight(0)}px, ô ${n.size.width}px", l.getLineRight(0) - l.getLineLeft(0) <= n.size.width + 1) }
+        }
         assertTrue(rong > 0)
     }
     private fun moiCo(ten: String, thay: String, noi: @Composable () -> Unit) {
