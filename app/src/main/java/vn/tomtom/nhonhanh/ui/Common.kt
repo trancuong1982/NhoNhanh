@@ -98,10 +98,12 @@ fun kindOf(f: Full): String {
     val n = f.files.size
     return when {
         n > 0 && f.files.all { it.isImage } -> "$n ảnh"
-        n > 0 && f.files.all { it.isAudio } -> "$n âm thanh"
+        n == 1 && f.files[0].isPdf -> "PDF" + (f.files[0].pages?.let { " $it trang" } ?: "")
+        n == 1 && f.files[0].isAudio -> "Ghi âm" + (f.files[0].durationMs?.let { " " + clock(it) } ?: "")
+        n > 0 && f.files.all { it.isAudio } -> "$n ghi âm"
         n > 0 -> "$n tệp"
         f.note.url != null -> "Link"
-        Checks.has(f.note.body) -> "Checklist"
+        Checks.has(f.note.body) -> f.note.body.lines().let { l -> val on = l.count { it.startsWith(Checks.ON) }; "$on/${on + l.count { it.startsWith(Checks.OFF) }} việc xong" }
         else -> "Ghi chú"
     }
 }
@@ -132,13 +134,14 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) { Column(content = content) }
 
 @Composable
-fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
+fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: String? = null, end: @Composable () -> Unit = {}) =
     Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val a = f.files.firstOrNull()
         Thumb(app, a, iconOf(f), Modifier.size(52.dp))
         Column(Modifier.weight(1f)) {
             Text(f.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (more != null) Text(more, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (f.note.pinned) Icon(Ic.pin, "Đã ghim", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         end()

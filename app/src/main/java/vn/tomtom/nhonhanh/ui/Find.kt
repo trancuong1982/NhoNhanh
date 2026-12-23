@@ -1,0 +1,173 @@
+package vn.tomtom.nhonhanh.ui
+
+import android.app.DatePickerDialog
+import android.content.Context
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import vn.tomtom.nhonhanh.App
+import vn.tomtom.nhonhanh.core.Text as T
+import vn.tomtom.nhonhanh.data.*
+import java.time.*
+
+private const val DAY = 86_400_000L
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Find(app: App, go: (String) -> Unit) {
+    var q by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
+    var days by rememberSaveable { mutableIntStateOf(0) }                 // 0: mọi lúc, -1: khoảng tự chọn
+    var from by rememberSaveable { mutableStateOf<Long?>(null) }
+    var to by rememberSaveable { mutableStateOf<Long?>(null) }            // đầu ngày kế tiếp, không gồm
+    var newest by rememberSaveable { mutableStateOf(false) }
+    var marked by rememberSaveable { mutableStateOf(false) }
+    var reminded by rememberSaveable { mutableStateOf(false) }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    var tag by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
+    var limit by rememberSaveable(q) { mutableIntStateOf(Repo.PAGE) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    var found by remember { mutableStateOf<Found?>(null) }
+    val scroll = rememberLazyListState()
+    val ctx = LocalContext.current
+    val keys = LocalSoftwareKeyboardController.current
+    val unread by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
+    val collections by remember { app.repo.dao.collections() }.collectAsState(emptyList())
+    val tags by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val sources by remember { app.repo.dao.sources() }.collectAsState(emptyList())
+    val focus = remember { FocusRequester() }
+    val terms = remember(q) { T.terms(q) }
+    fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null }
+    LaunchedEffect(Unit) { if (q.isEmpty() && found == null) focus.requestFocus() }
+    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from; else -> System.currentTimeMillis() / DAY * DAY - days * DAY }, marked, reminded, newest, if (days == -1) to else null, tag?.let { T.index(it) }, source)
+    LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }) {
+        if (terms.isEmpty() && !filter.narrows) { found = null; return@LaunchedEffect }
+        if (found != null) delay(120)
+        found = app.repo.search(q, filter, limit)
+    }
+    fun open(x: Hit) {
+        app.prefs.searched(q)
+        val at = x.full.files.firstOrNull { it.id == x.fileId }
+        if (at != null && !at.isAudio) go("view:${x.full.note.id}:${at.id}:${x.page}:0:${android.net.Uri.encode(q)}") else go("note:${x.full.note.id}")
+    }
+    // Mỗi điều kiện đang bật là một chip, chạm để bỏ riêng điều kiện đó.
+    val on = listOfNotNull<Pair<String, () -> Unit>>(
+        if (kind != Kind.ALL) kind.label to { kind = Kind.ALL } else null,
+        group?.let { g -> (collections.firstOrNull { it.id == g }?.name ?: "Nhóm") to { group = null } },
+        tag?.let { "#$it" to { tag = null } },
+        if (days > 0) (if (days == 365) "1 năm" else "$days ngày") to { days = 0 } else if (days == -1) span(from, to) to { days = 0; from = null; to = null } else null,
+        source?.let { "Từ $it" to { source = null } },
+        if (marked) "Ghim, yêu thích" to { marked = false } else null,
+        if (reminded) "Có nhắc" to { reminded = false } else null)
+
+    if (more) AlertDialog(onDismissRequest = { more = false }, title = { Text("Bộ lọc") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
+            @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
+            part("Loại nội dung") { Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
+            part("Nhóm") { collections.filter { !it.hidden }.forEach { c -> FilterChip(group == c.id, { group = if (group == c.id) null else c.id }, { Text(c.name) }) } }
+            if (tags.isNotEmpty()) part("Tag") { tags.take(20).forEach { t -> FilterChip(tag == t, { tag = if (tag == t) null else t }, { Text("#$t") }) } }
+            part("Ngày lưu") {
+                listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
+                FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = ms(x); to = ms(y.plusDays(1)); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
+            }
+            if (sources.isNotEmpty()) part("Nguồn lưu") { sources.take(15).forEach { s -> FilterChip(source == s, { source = if (source == s) null else s }, { Text(s) }) } }
+            part("Khác") {
+                FilterChip(marked, { marked = !marked }, { Text("Ghim, yêu thích") }); FilterChip(reminded, { reminded = !reminded }, { Text("Có nhắc") }); FilterChip(newest, { newest = !newest }, { Text("Mới nhất trước") })
+            }
+        }
+    }, confirmButton = { TextButton({ more = false }) { Text("Xem kết quả") } }, dismissButton = { if (on.isNotEmpty()) TextButton({ clear() }) { Text("Xóa tất cả") } })
+
+    Column(Modifier.imePadding()) {
+        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp),
+            placeholder = { Text("Từ khóa, có dấu hay không đều được") }, leadingIcon = { Icon(Ic.find, null) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { app.prefs.searched(q); keys?.hide() }),
+            trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ khóa") { q = "" } })
+        // Một dòng duy nhất cho bộ lọc, để kết quả còn chỗ khi bàn phím đang mở.
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            FilterChip(on.isNotEmpty(), { keys?.hide(); more = true }, { Text(if (on.isEmpty()) "Bộ lọc" else "Bộ lọc (${on.size})") })
+            on.forEach { (l, off) -> InputChip(true, off, { Text(l) }, trailingIcon = { Icon(Ic.close, "Bỏ lọc $l", Modifier.size(18.dp)) }) }
+            if (on.size > 1) TextButton({ clear() }) { Text("Xóa tất cả") }
+            if (on.isEmpty()) listOf(Kind.IMAGE, Kind.DOC, Kind.AUDIO).forEach { k -> FilterChip(false, { kind = k }, { Text(k.label) }) }
+        }
+        val h = found?.hits
+        when {
+            h == null -> Start(app, collections, { q = it }) { group = it }
+            h.isEmpty() -> Empty(if (unread.isEmpty()) "Không có kết quả" else "Chưa thấy trong phần đã đọc", if (unread.isEmpty()) (if (on.isEmpty()) "Thử từ khác hoặc ít từ hơn." else "Thử từ khác hoặc bỏ bớt bộ lọc.") else unreadText(unread) + " Từ cần tìm có thể nằm trong đó.") {
+                if (unread.isNotEmpty()) Button({ go("unread") }) { Text("Xem tệp chưa đọc xong") }
+                if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
+            }
+            else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text("${found!!.total} kết quả", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
+                items(h, { it.full.note.id }) { x ->
+                    val f = x.full
+                    Panel(Modifier.fillMaxWidth().clickable { open(x) }) {
+                        Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
+                            Thumb(app, f.files.firstOrNull { it.id == x.fileId } ?: f.files.firstOrNull(), iconOf(f), Modifier.size(60.dp))
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                                Text(marked(f.name, terms), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                x.snippet?.let { if (it != f.name) Text(marked(it, terms), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                                Text(listOfNotNull(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                if (h.size < found!!.total) item { OutlinedButton({ limit += Repo.PAGE }, Modifier.fillMaxWidth()) { Text("Xem thêm, còn ${found!!.total - h.size}") } }
+            }
+        }
+    }
+}
+
+/** Khi chưa gõ gì: từ khóa đã dùng và nhóm hay mở. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection>, word: (String) -> Unit, group: (String) -> Unit) {
+    val recent by app.prefs.searches.collectAsState()
+    val counts by remember { app.repo.dao.groupCounts() }.collectAsState(emptyList())
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        if (recent.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Tìm gần đây", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton({ app.prefs.setSearches(emptyList()) }) { Text("Xóa hết") }
+            }
+            recent.forEach { t ->
+                Row(Modifier.fillMaxWidth().clickable { word(t) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.find, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(t, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    IconBtn(Ic.close, "Xóa từ khóa $t", MaterialTheme.colorScheme.onSurfaceVariant) { app.prefs.setSearches(recent - t) }
+                }
+            }
+        }
+        val top = counts.mapNotNull { c -> collections.firstOrNull { it.id == c.id && !it.hidden } }.take(6)
+        if (top.isNotEmpty()) {
+            Text("Nhóm hay dùng", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEach { c -> AssistChip({ group(c.id) }, { Text(c.name) }) } }
+        }
+        Text("Tìm trong ghi chú, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun ms(d: LocalDate) = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+private fun dm(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate().let { "%d/%d/%02d".format(it.dayOfMonth, it.monthValue, it.year % 100) }
+private fun span(a: Long?, b: Long?) = if (a == null || b == null) "Chọn khoảng" else "${dm(a)} – ${dm(b - 1)}"
+private fun pickDay(c: Context, title: String, start: LocalDate = LocalDate.now(), ok: (LocalDate) -> Unit) =
+    DatePickerDialog(c, { _, y, m, d -> ok(LocalDate.of(y, m + 1, d)) }, start.year, start.monthValue - 1, start.dayOfMonth).apply { setMessage(title); datePicker.maxDate = System.currentTimeMillis() }.show()

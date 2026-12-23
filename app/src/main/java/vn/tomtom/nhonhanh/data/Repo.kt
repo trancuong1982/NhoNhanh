@@ -13,7 +13,10 @@ import java.util.UUID
 
 enum class Kind(val label: String) { ALL("Tất cả"), IMAGE("Ảnh"), SHOT("Ảnh màn hình"), TEXT("Văn bản"), CHECK("Checklist"), LINK("Link"), DOC("Tài liệu"), AUDIO("Âm thanh") }
 
-data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false)
+data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false, val to: Long? = null, val tag: String? = null, val source: String? = null) {
+    /** Có điều kiện nào ngoài cách sắp xếp không. */
+    val narrows get() = copy(newest = false) != Filter()
+}
 
 /** fileId và page: chỗ khớp nằm ở tệp nào, trang nào; null nếu khớp ở phần người dùng viết. */
 data class Hit(val full: Full, val snippet: String?, val where: String, val fileId: String?, val page: Int)
@@ -336,6 +339,43 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     suspend fun archive(ids: List<String>, on: Boolean) = ids.forEach { i -> edit(i) { it.copy(archived = on) } }
     suspend fun move(ids: List<String>, collection: String?) = db.withTransaction { ids.forEach { i -> dao.get(i)?.let { dao.update(it.note.copy(collectionId = collection)) } } }
 
+    suspend fun pin(ids: List<String>, on: Boolean) = ids.forEach { i -> edit(i) { it.copy(pinned = on) } }
+
+    /** Thêm tag cho nhiều ghi nhớ. Trả về đúng những cặp vừa thêm, để Hoàn tác không đụng tới tag đã có từ trước. */
+    suspend fun addTags(ids: List<String>, text: String): List<Tag> = db.withTransaction {
+        val names = text.split(',', '\n', '#').map { it.trim() }.filter { Text.index(it).isNotEmpty() }
+        val added = ids.flatMap { i -> names.map { Tag(i, Text.index(it), it.take(40)) }.distinctBy { it.norm } }.filter { dao.hasTag(it.noteId, it.norm) == 0 }
+        added.forEach { dao.insert(it) }
+        added.map { it.noteId }.distinct().forEach { index(it) }
+        added
+    }
+    suspend fun removeTags(l: List<Tag>) = db.withTransaction { l.forEach { dao.untag(it.noteId, it.norm) }; l.map { it.noteId }.distinct().forEach { index(it) } }
+
+    /** Trả từng ghi nhớ về nhóm cũ của nó. */
+    suspend fun moveBack(old: Map<String, String?>) = db.withTransaction { old.forEach { (i, c) -> dao.get(i)?.let { dao.update(it.note.copy(collectionId = c)) } } }
+
+    /**
+     * Tạo bản sao độc lập: chữ, tag, nhóm và chữ đã đọc được chép riêng; tệp vật lý dùng chung theo mã băm.
+     * Giữ blobLock để không ai dọn mất tệp giữa chừng. Lời nhắc, ghim, yêu thích không chép theo.
+     */
+    suspend fun duplicate(id: String): String? {
+        val out = editing { blobLock.withLock { db.withTransaction {
+            val f = dao.get(id)?.takeIf { it.note.state == "saved" } ?: return@withTransaction null
+            val c = uid(); val t = now()
+            dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, createdAt = t, updatedAt = t))
+            f.tags.forEach { dao.insert(it.copy(noteId = c)) }
+            f.files.forEach { a ->
+                val n = uid()
+                dao.insert(a.copy(id = n, noteId = c, originId = null, attempts = 0, textState = if (a.textState == TextState.RUNNING) TextState.PENDING else a.textState))
+                dao.pagesOf(a.id).forEach { p -> dao.put(p.copy(attachmentId = n, tries = 0, state = if (p.state == PageState.READING) PageState.WAITING else p.state)) }
+            }
+            index(c)
+            c
+        } } }
+        if (out != null) { onChange(out); onFiles() }
+        return out
+    }
+
     /** Xóa vĩnh viễn, kể cả nháp sửa của ghi nhớ đó. */
     suspend fun purge(id: String) {
         editing { dao.copyOf(id)?.let { erase(it.note.id) }; erase(id) }
@@ -366,17 +406,19 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     /** Lọc và xếp hạng trên TOÀN BỘ kết quả rồi mới lấy trang đầu, nên ghi nhớ cũ không bị bỏ sót. */
     suspend fun search(q: String, f: Filter = Filter(), limit: Int = PAGE): Found = withContext(Dispatchers.Default) {
         val terms = Text.terms(q)
-        if (terms.isEmpty()) return@withContext Found(0, emptyList())
+        // Chưa gõ gì nhưng đã chọn bộ lọc: liệt kê mọi ghi nhớ đúng bộ lọc.
+        if (terms.isEmpty() && !f.narrows) return@withContext Found(0, emptyList())
         val m = Text.match(q)
-        val all = dao.matches(m).filter { pass(it, f) }
-        val order = if (f.newest) all.sortedByDescending { it.createdAt } else {
+        val tagged = f.tag?.let { dao.tagged(it).toHashSet() }
+        val all = (if (terms.isEmpty()) dao.metas() else dao.matches(m)).filter { pass(it, f) && (tagged == null || it.id in tagged) }
+        val order = if (f.newest || terms.isEmpty()) all.sortedByDescending { it.createdAt } else {
             val t = dao.inTitle(m).toHashSet(); val g = dao.inTags(m).toHashSet(); val b = dao.inBody(m).toHashSet(); val x = dao.inFiles(m).toHashSet()
             fun s(i: String) = (if (i in t) 100 else 0) + (if (i in g) 80 else 0) + (if (i in b) 30 else 0) + (if (i in x) 10 else 0)
             all.map { it to s(it.id) }.sortedWith(compareByDescending<Pair<Meta, Int>> { it.second }.thenByDescending { it.first.createdAt }).map { it.first }
         }
         val ids = order.take(limit).map { it.id }
         val full = ids.chunked(500).flatMap { dao.byIds(it) }.associateBy { it.note.id }
-        Found(all.size, ids.mapNotNull { full[it] }.map { locate(it, terms) })
+        Found(all.size, ids.mapNotNull { full[it] }.map { if (terms.isEmpty()) Hit(it, null, "", null, 0) else locate(it, terms) })
     }
 
     private suspend fun locate(f: Full, terms: List<Term>): Hit {
@@ -391,9 +433,9 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         if (best != null && (inPiece > own || own < terms.size)) {
             val a = f.files[best.first]
             val where = when {
-                a.isPdf -> "Trang ${best.second.page + 1} của ${a.name}"
+                a.isPdf -> "PDF trang ${best.second.page + 1}, ${a.name}"
                 a.isImage -> if (f.files.size > 1) "Chữ trong ảnh số ${best.first + 1}" else "Chữ trong ảnh"
-                else -> "Tóm tắt của ${a.name}"
+                else -> "Tóm tắt âm thanh, ${a.name}"
             }
             return Hit(f, Text.snippet(best.second.text, terms), where, a.id, best.second.page)
         }
@@ -413,7 +455,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     companion object {
         const val ASKED = "Đang đọc các trang scan"
         const val PAGE = 50
-        fun pass(m: Meta, f: Filter): Boolean = (f.collection == null || m.collectionId == f.collection) && (f.from == null || m.createdAt >= f.from) &&
+        fun pass(m: Meta, f: Filter): Boolean = (f.collection == null || m.collectionId == f.collection) && (f.from == null || m.createdAt >= f.from) && (f.to == null || m.createdAt < f.to) && (f.source == null || m.source == f.source) &&
             (!f.marked || m.pinned || m.favorite) && (!f.reminded || m.reminded) && when (f.kind) {
                 Kind.ALL -> true
                 Kind.IMAGE -> m.images > 0
