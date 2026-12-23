@@ -46,7 +46,7 @@ class DoiSoTest {
     @Test fun chenNgangKhiXacNhanKhongLanHaiSo() {
         val nhac = runBlocking { app.repo.save(app.repo.newDraft(), "", "ghi nhớ sổ A có nhắc")!!.also { val t = System.currentTimeMillis() + 400; app.repo.remind(it, Plan(t, Repeat.DAY, t)) } }
         ActivityScenario.launch<ShareActivity>(chia("mở đầu")).use { s ->
-            lateinit var n: AccessibilityNodeInfo; doi("ô nhập", 30_000) { o(ins.uiAutomation.rootInActiveWindow)?.also { n = it } != null }; Thread.sleep(600)
+            lateinit var n: AccessibilityNodeInfo; doi("ô nhập", 30_000) { o(ins.uiAutomation.tren())?.also { n = it } != null }; Thread.sleep(600)
             val m = app.backup.prepare(soB().inputStream(), null)
             n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "chữ gõ sát lúc thay sổ") }); Thread.sleep(60)
             bam(m); assertTrue(app.changing.value)

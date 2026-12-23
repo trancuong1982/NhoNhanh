@@ -19,7 +19,7 @@ class LapTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app get() = ins.targetContext.applicationContext as App
     private fun tim(n: AccessibilityNodeInfo?, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? { if (n == null) return null; if (f(n)) return n; for (i in 0 until n.childCount) tim(n.getChild(i), f)?.let { return it }; return null }
-    private fun cho(ten: String, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 20_000) { tim(ins.uiAutomation.rootInActiveWindow, f)?.let { return it }; Thread.sleep(30) }; throw AssertionError("chờ $ten không thấy") }
+    private fun cho(ten: String, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 20_000) { tim(ins.uiAutomation.tren(), f)?.let { return it }; Thread.sleep(30) }; throw AssertionError("chờ $ten không thấy") }
     private fun y(u: String) = Intent(Intent.ACTION_VIEW, Uri.parse(u), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     @Test fun goDoRoiBiKeoSangManKhac() {
