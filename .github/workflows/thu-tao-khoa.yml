@@ -10,9 +10,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Chạy như người dùng bấm Enter
+      - name: Chạy đúng lệnh gửi cho người dùng, khi Windows đang chặn script
         shell: cmd
-        run: (for /L %%i in (1,1,8) do @echo.) | powershell -ExecutionPolicy Bypass -File tools\tao-khoa.ps1
+        run: |
+          powershell -Command "Set-ExecutionPolicy Restricted -Scope CurrentUser -Force" 2>nul
+          (for /L %%i in (1,1,8) do @echo.) | powershell -NoProfile -Command "$f=\"$env:TEMP\tao-khoa.ps1\"; Invoke-WebRequest -UseBasicParsing https://raw.githubusercontent.com/trancuong1982/NhoNhanh/main/tools/tao-khoa.ps1 -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f"
       - name: Java đọc được cả hai khóa, hai khóa khác nhau
         shell: powershell
         run: |
