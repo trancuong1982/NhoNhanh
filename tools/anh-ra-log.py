@@ -1,6 +1,5 @@
 """In vài tấm ghép ảnh chụp ra nhật ký để soát giao diện trên nhánh thử. Dữ liệu trong ảnh là dữ liệu giả."""
-import base64, glob, io, os, subprocess, sys
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"])
+import base64, glob, io, os, sys
 from PIL import Image
 f = sorted(glob.glob(sys.argv[1] + "/[34][0-9]-*.png"))
 for i in range(0, len(f), 5):

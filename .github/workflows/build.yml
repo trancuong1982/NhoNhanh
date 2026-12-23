@@ -163,7 +163,7 @@ jobs:
           script: ./tools/thu-may-ao.sh ${{ matrix.api == 34 && 'cu' || '' }}
       - name: Ảnh chụp ra nhật ký (chỉ nhánh thử giao diện)
         if: ${{ always() && matrix.api == 34 && startsWith(github.ref_name, 'v1-') }}
-        run: python3 tools/anh-ra-log.py nnshot || true
+        run: sudo apt-get install -y -qq python3-pil >/dev/null && /usr/bin/python3 tools/anh-ra-log.py nnshot || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

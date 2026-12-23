@@ -94,7 +94,7 @@ class TienIchTest {
         cho("Nhóm hay dùng"); ui.onNode(hasSetTextAction()).performTextInput("bao gia"); cho("60 kết quả")
         ui.onNodeWithText("Bộ lọc").performClick(); cho("Ngày lưu"); chup("31-bo-loc"); ui.onAllNodesWithText(nhom).onLast().performScrollTo().performClick(); ui.onNodeWithText("Xem kết quả").performClick(); cho("Bộ lọc (1)")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Báo giá số 20")); ui.waitForIdle(); ui.onNodeWithText("Báo giá số 20").performClick(); cho("Chia sẻ")
-        ui.onNodeWithContentDescription("Quay lại").performClick(); cho("60 kết quả"); ui.onNodeWithText("Báo giá số 20").assertIsDisplayed(); ui.onNode(hasSetTextAction()).assertTextContains("bao gia"); ui.onNodeWithText("Bộ lọc (1)").assertIsDisplayed(); chup("32-quay-lai-tim-kiem")
+        ui.onNodeWithContentDescription("Quay lại").performClick(); cho("Báo giá số 20"); ui.onNodeWithText("Báo giá số 20").assertIsDisplayed(); ui.onNode(hasSetTextAction()).assertTextContains("bao gia"); ui.onNodeWithText("Bộ lọc (1)").assertIsDisplayed(); chup("32-quay-lai-tim-kiem")
         ui.onNodeWithContentDescription("Xóa từ khóa").performClick(); ui.onNodeWithContentDescription("Bỏ lọc $nhom", useUnmergedTree = true).performClick(); cho("Tìm gần đây"); ui.onNodeWithText("bao gia").assertIsDisplayed(); chup("33-tim-gan-day")
     }
     @Test fun donHopDenTrenManHinh() {

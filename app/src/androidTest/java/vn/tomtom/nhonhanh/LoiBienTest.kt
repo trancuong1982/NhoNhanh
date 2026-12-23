@@ -94,7 +94,7 @@ class LoiBienTest {
     private fun pdf(n: Int) = PdfDocument().run {
         repeat(n) { i -> val p = startPage(PdfDocument.PageInfo.Builder(595, 842, i + 1).create())
             if (i % 2 == 0) p.canvas.drawText("Điều khoản số ${500 + i} của hợp đồng", 40f, 120f, Paint().apply { textSize = 24f }) else p.canvas.drawBitmap(ve("Phụ lục ${500 + i}"), null, RectF(0f, 0f, 595f, 350f), Paint(Paint.FILTER_BITMAP_FLAG)); finishPage(p) }
-        nguon("p$n-${System.nanoTime()}.pdf").also { f -> f.outputStream().use { writeTo(it) }; close() }
+        nguon("p$n-x${System.nanoTime()}.pdf").also { f -> f.outputStream().use { writeTo(it) }; close() }
     }
     @Test fun pdf40TrangLoiMotTrangKhongBaoDu() = runBlocking {
         val r = mo(); val id = r.newDraft(); r.attach(id, uri(pdf(40))).getOrThrow(); r.save(id, "", "hồ sơ"); var hong = true
