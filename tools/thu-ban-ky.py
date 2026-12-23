@@ -55,7 +55,7 @@ def home(): sh(f"am force-stop {P}"); sh(f"monkey -p {P} -c android.intent.categ
 def say(s): print("DAT:", s, flush=True)
 def note(s): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{s}' -n {P}/vn.tomtom.nhonhanh.ShareActivity"); tap("Lưu"); time.sleep(2)
 
-sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"); time.sleep(20); nodes()
+sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"); sh("settings put global hide_error_dialogs 1"); sh("logcat -b all -c"); sh("logcat -G 8M"); time.sleep(20); nodes()
 adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
 adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
@@ -101,4 +101,8 @@ for _ in range(4):  # Back đầu tiên có thể chỉ đóng bàn phím số
 wait("Nhớ Nhanh đang khóa"); assert not find("chi_co_sau_khi_cai_lai"); say("hủy xác thực vẫn khóa")
 tap("Mở khóa"); time.sleep(1.5); pin(); wait("chi_co_sau_khi_cai_lai"); say("đúng PIN thì mở")
 sh("locksettings clear --old 2580"); home(); wait("Mở cài đặt bảo mật"); assert not find("chi_co_sau_khi_cai_lai"); say("máy mất khóa màn hình: app không tự mở")
+# Hộp báo lỗi của máy ảo đã ẩn, nên kiểm nhật ký hệ thống: Nhớ Nhanh không được dừng hay treo lần nào.
+xau = [l for l in sh("logcat -d -b events,crash -v brief").splitlines() if P in l and ("am_crash" in l or "am_anr" in l or "Process: " in l)]
+if xau: raise SystemExit(f"LOI: app từng dừng hoặc treo: {xau[:5]}")
+say("app không dừng hay treo lần nào trong cả chuỗi")
 print("BAN KY: TAT CA DAT")
