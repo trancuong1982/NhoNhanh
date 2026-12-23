@@ -1,5 +1,7 @@
 #!/bin/bash
 # Kiểm thử đầy đủ trên máy ảo CI. $1: thư mục bản 0.2.0 để thử cài đè và tắt tiến trình thật (có thể trống)
+# Ẩn hộp báo treo của trình khởi chạy máy ảo vì nó che màn hình cần thử. Đổi lại, cuối bài kiểm nhật ký: Nhớ Nhanh không được treo.
+adb shell settings put global hide_error_dialogs 1; adb shell logcat -G 8M
 adb shell settings put global window_animation_scale 0; adb shell mkdir -p /sdcard/nnshot
 gradle connectedDebugAndroidTest --no-daemon 2>&1 | tee lan1.txt; R=${PIPESTATUS[0]}
 # Khung kiểm thử Compose đôi khi vẽ giao diện trên luồng nền (app thật luôn vẽ trên luồng chính), làm chính nó hỏng.
@@ -35,4 +37,6 @@ if [ -n "$1" ] && [ $R = 0 ]; then
   done
 fi
 adb logcat -d -s NNDO
+if adb logcat -d -b events | grep "am_anr" | grep -q "vn.tomtom.nhonhanh.thu,"; then echo "LOI: Nho Nhanh bi treo"; adb logcat -d -b events | grep am_anr | cut -c1-300; R=1; fi
+echo "TRINH KHOI CHAY MAY AO TREO: $(adb logcat -d -b events | grep am_anr | grep -c -i launcher) lan"
 exit $R

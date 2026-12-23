@@ -33,19 +33,20 @@ class DoiSoTest {
     @Before fun sach() { runBlocking { don() }; app.restart = { khoiDong.countDown() } }
     @After fun tra() { app.restart = cu; File(that.work, "nhat-ky.json").delete(); app.resume(); app.backup.cancel(); app.backupJob.state.value = ""; runBlocking { don() }; goc.deleteRecursively() }
     private suspend fun don() { app.repo.dao.drafts().first().forEach { app.repo.discard(it.note.id) }; app.repo.dao.active().first().forEach { app.repo.purge(it.note.id) } }
-    private fun doi(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi, trạng thái ${app.backupJob.state.value}"); Thread.sleep(20) } }
+    private fun doi(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi, trạng thái ${app.backupJob.state.value}, cửa sổ trên cùng: ${ins.uiAutomation.rootInActiveWindow?.let { r -> "${r.packageName} " + chuTren(r).take(8) }}"); Thread.sleep(20) } }
     private fun tep(ten: String, b: ByteArray): Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", File(File(app.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(b) })
     private fun soB(): ByteArray = runBlocking { val d = File(goc, "b${System.nanoTime()}").apply { mkdirs() }; val p = Place(File(d, "b.db"), File(d, "blob"), File(d, "restore")); val db = Db.open(app, p.db.path); val r = Repo(db, FileStore(app, d)); r.save(r.newDraft(), "", "chỉ có trong sổ B"); ByteArrayOutputStream().also { Backup(app, p).export(r, it, null) }.toByteArray().also { db.close() } }
     private fun bam(m: Manifest?) = ins.runOnMainSync { app.backupJob.state.value = ""; app.backupJob.change(m) }
     private fun chia(t: String) = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t).setClass(app, ShareActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     private fun o(n: AccessibilityNodeInfo?): AccessibilityNodeInfo? { if (n == null) return null; if (n.isEditable) return n; for (i in 0 until n.childCount) o(n.getChild(i))?.let { return it }; return null }
+    private fun chuTren(n: AccessibilityNodeInfo?): List<String> = if (n == null) emptyList() else listOfNotNull(n.text?.toString()) + (0 until n.childCount).flatMap { chuTren(n.getChild(it)) }
     private fun chep(): Place { val d = File(goc, "chep${System.nanoTime()}").apply { mkdirs() }; for (s in listOf("", "-wal")) File(that.db.path + s).let { if (it.exists()) it.copyTo(File(d, "nhonhanh.db$s")) }; that.blobs.takeIf { it.exists() }?.copyRecursively(File(d, "blob")); that.work.copyRecursively(File(d, "restore")); return Place(File(d, "nhonhanh.db"), File(d, "blob"), File(d, "restore"), File(d, "rec")) }
     private fun chu(p: Place) = Db.open(app, p.db.path).let { db -> try { runBlocking { (db.dao().active().first() + db.dao().drafts().first()).map { it.note.body } } } finally { db.close() } }
 
     @Test fun chenNgangKhiXacNhanKhongLanHaiSo() {
         val nhac = runBlocking { app.repo.save(app.repo.newDraft(), "", "ghi nhớ sổ A có nhắc")!!.also { val t = System.currentTimeMillis() + 400; app.repo.remind(it, Plan(t, Repeat.DAY, t)) } }
         ActivityScenario.launch<ShareActivity>(chia("mở đầu")).use { s ->
-            lateinit var n: AccessibilityNodeInfo; doi("ô nhập") { o(ins.uiAutomation.rootInActiveWindow)?.also { n = it } != null }; Thread.sleep(600)
+            lateinit var n: AccessibilityNodeInfo; doi("ô nhập", 30_000) { o(ins.uiAutomation.rootInActiveWindow)?.also { n = it } != null }; Thread.sleep(600)
             val m = app.backup.prepare(soB().inputStream(), null)
             n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "chữ gõ sát lúc thay sổ") }); Thread.sleep(60)
             bam(m); assertTrue(app.changing.value)
