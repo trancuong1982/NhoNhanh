@@ -14,7 +14,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
       - name: Kiểm thử logic và build bản thử
-        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon && ls -l app/build/outputs/apk/release
+        run: gradle testDebugUnitTest assembleDebug --no-daemon && gradle assembleRelease --no-daemon && ls -l app/build/outputs/apk/release
       - name: Kiểm APK và ghi nguồn gốc
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk

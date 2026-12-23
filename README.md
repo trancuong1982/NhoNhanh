@@ -4,18 +4,16 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập, không có quyền Internet.
 
-## Bản 0.2 (Chặng 2, đang thử)
+## Bản 0.3 (Chặng 3, đang thử)
 
-- Lưu ghi chú, checklist, ảnh, link, PDF, âm thanh và tệp bất kỳ; nhận chia sẻ từ app khác
-- Sửa trên bản nháp riêng: bấm Bỏ thì chữ, ảnh, tag, nhóm giữ nguyên như trước
-- Đọc chữ tiếng Việt trong ảnh ngay trên máy, sửa được, tìm ra đúng ảnh
-- Xem PDF theo trang, tìm chữ trong PDF; trang scan đọc bằng nhận dạng ảnh
-- Ghi âm, nghe lại; bản ghi dở được nhặt lại nếu app bị tắt ngang
-- Nói để ghi chú, chỉ trên máy có bộ nhận dạng tiếng Việt chạy trong máy
-- Nhắc xem lại, gợi ý tiêu đề, nhóm, tag (người dùng duyệt)
+- Lưu ghi chú, checklist, ảnh, link, PDF, âm thanh và tệp bất kỳ; nhận chia sẻ từ app khác. Tệp chép dở được ghi sổ, thiếu tệp nào báo rõ tệp đó
+- Đọc chữ tiếng Việt trong ảnh và từng trang PDF ngay trên máy; tách bản gốc, chữ máy đọc, chữ đã sửa
+- Ghi âm, nghe lại, nói để ghi chú (nếu máy có bộ nhận dạng tiếng Việt chạy trong máy)
+- Nhắc xem lại, nhắc sau và đổi lịch là hai việc riêng
+- Sao lưu một tệp có mật khẩu (Tink, AES-256-GCM), kiểm lại sau khi ghi; khôi phục có xem trước và quay lại được
+- Khóa app bằng khóa của máy; 5 widget, mặc định ẩn nội dung
 
-Chưa có: tự chép lời từ file ghi âm; widget, khóa app, sao lưu và khôi phục (Chặng 3).
-**Chưa có sao lưu, đừng dùng bản này để giữ dữ liệu thật.**
+Chưa có: tự chép lời từ file ghi âm. Chưa kiểm đủ trên điện thoại thật nên chưa phải bản Stable.
 
 ## Bản build
 
