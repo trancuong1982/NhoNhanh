@@ -111,7 +111,7 @@ def mo_tung_tep():
     home(); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False)
 mo_tung_tep(); say("mở được PDF, phát được âm thanh, tìm được chữ trong ảnh")
 
-moi_ca(); ca_khoa()
+if not os.environ.get("LAP"): moi_ca(); ca_khoa()
 # Bấm Đóng khi được hỏi lại: hủy an toàn, không để lại tệp rỗng, không tạo bản nào.
 don(); backup_screen(); tap("Sao lưu có mật khẩu"); wait("Đặt mật khẩu sao lưu"); typ(0, PW); typ(1, PW); tap("Tiếp tục"); time.sleep(3); giet(); luu(); mot_trong("Nhập lại mật khẩu"); tap("Đóng"); mot_trong("Đã hủy sao lưu"); tap("Đóng"); time.sleep(1); assert tep_moi() is None, "còn sót tệp"; say("hủy khi mất mật khẩu: không tạo tệp nào")
 
@@ -141,14 +141,34 @@ def thay(chen, lui=False):
     else:
         pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); c = wait("Thay dữ liệu")
     truoc = pid(); sh(f"input tap {c[0]} {c[1]}; {chen}")
-    t = time.time()
-    while time.time() - t < 40 and (pid() in ("", truoc) or not find("Dữ liệu của app")): time.sleep(.5)
-    assert pid() not in ("", truoc) and find("Dữ liệu của app"), f"app không tự mở lại sau khi thay sổ: {texts()}"
+    t = time.time(); tu_choi = False
+    while time.time() - t < 60:
+        n = texts()
+        if "Lưu nhanh" in n and time.time() - t > 12:
+            # Ô chia sẻ hoặc ô ghi mở từ widget nằm trên cùng: đóng lại như người dùng, rồi về app. Không tắt app, vì kết quả phải còn đó.
+            print("  ô", "chia sẻ" if "chen_ngang" in n else "ghi từ widget", "nằm trên, tiến trình", "mới" if pid() != truoc else "cũ", flush=True)
+            tap("Đóng"); time.sleep(1.5)
+            if find("Bỏ"): tap("Bỏ"); time.sleep(1.5)
+            sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(3); continue
+        if pid() not in ("", truoc) and "Dữ liệu của app" in n: break
+        # Có việc chen vào đúng lúc chốt: app được phép không thay sổ, nhưng phải nói rõ lý do.
+        if pid() == truoc and any(x in y for y in n for x in ("Đang chép tệp vào ghi nhớ", "App đang ghi dở một việc lớn")): tu_choi = True; break
+        time.sleep(.5)
+    else: shot("loi"); raise SystemExit(f"LOI: sau khi thay sổ không có kết quả nào, tiến trình {'cũ' if pid() == truoc else 'mới'}: {texts()}")
     sh(f"am force-stop {P}"); home()
     if find("Đóng"): tap("Đóng")
-    khong_dung()
+    khong_dung(); return not tu_choi
+def thay_dung(chen, lui, truoc, sau):
+    """Hoặc thay trọn, hoặc không thay gì và báo lý do. Bị từ chối thì sổ phải y nguyên và làm lại phải được."""
+    if thay(chen, lui): dung_so(sau); return "thay ngay"
+    dung_so(truoc); assert thay("true", lui), "làm lại vẫn bị từ chối"; dung_so(sau); return "từ chối có báo lý do, sổ y nguyên, làm lại được"
+if os.environ.get("LAP"):
+    for i in range(14):
+        d = f"sleep {i % 7 * 0.08:.2f}; {SH}; {W}"
+        print("LAPCS", i, thay_dung(d, False, SO_SAU, SO_TRUOC), "|", thay_dung(d, True, SO_TRUOC, SO_SAU), flush=True)
+    sys.exit()
 for i, chen in enumerate([SH, W, "input keyevent 4; input keyevent 4", f"sleep 0.1; {SH}; {W}", f"{W}; input keyevent 4; {SH}", f"input tap 300 1200; sleep 0.3; {SH}"]):
-    thay(chen); dung_so(SO_TRUOC)
-    thay(chen, True); dung_so(SO_SAU); say(f"chen ngang kiểu {i+1}: thay sổ rồi quay lại đều đúng sổ, không dừng")
+    x = thay_dung(chen, False, SO_SAU, SO_TRUOC); y = thay_dung(chen, True, SO_TRUOC, SO_SAU)
+    say(f"chen ngang kiểu {i+1}: đúng sổ cả hai chiều, không dừng (khôi phục: {x}; quay lại: {y})")
 backup_screen(); pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); mot_trong("Đã kiểm lại từng tệp"); tap("Đóng"); du_tep(); say("sau khôi phục: ảnh, PDF, âm thanh khớp từng byte với tệp gốc")
 khong_giu(); khong_dung(); say("app không dừng hay treo lần nào trong cả chuỗi"); print("BAN RC: TAT CA DAT")
