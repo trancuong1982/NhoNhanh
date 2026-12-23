@@ -15,23 +15,31 @@ object Pdf {
     val realText get() = Build.VERSION.SDK_INT >= 35
 
     /**
-     * Android 8 đếm sai số lần dùng thư viện PDF khi gặp tệp hỏng, làm mọi PDF sau đó không mở được cho tới khi khởi động lại app.
-     * Giữ sẵn một PDF trống luôn mở, và mở thêm một sau mỗi lần hỏng, để thư viện không bị hệ thống đóng nhầm.
+     * Android 8, 9: đưa một PDF hỏng hoặc có khóa vào thư viện hệ thống sẽ làm mọi PDF sau đó không mở được cho tới khi khởi động lại app.
+     * Vì vậy tự soát trước hai trường hợp này, không để tệp như thế chạm tới thư viện.
      */
-    private val keep = ArrayList<PdfRenderer>()
-    private fun hold() {
+    private fun precheck(f: File) {
         if (Build.VERSION.SDK_INT > 28) return
-        runCatching {
-            val f = File.createTempFile("trong", ".pdf")
-            android.graphics.pdf.PdfDocument().run { finishPage(startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(10, 10, 1).create())); f.outputStream().use { writeTo(it) }; close() }
-            keep += PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)); f.delete()
+        var tail = ""
+        var locked = false
+        f.inputStream().buffered(1 shl 16).use { i ->
+            val b = ByteArray(1 shl 16)
+            while (true) {
+                val n = i.read(b)
+                if (n < 0) break
+                val s = tail + String(b, 0, n, Charsets.ISO_8859_1)
+                if (s.contains("/Encrypt")) locked = true
+                tail = s.takeLast(2048)
+            }
         }
+        if (!tail.contains("startxref") || !tail.contains("%%EOF")) throw java.io.IOException("PDF thiếu phần cuối")
+        if (locked) throw Locked()
     }
 
     private fun <T> open(f: File, use: (PdfRenderer) -> T): T = synchronized(this) {
-        if (keep.isEmpty()) hold()
+        precheck(f)
         ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            val r = try { PdfRenderer(fd) } catch (e: SecurityException) { hold(); throw Locked() } catch (e: Exception) { hold(); throw e }
+            val r = try { PdfRenderer(fd) } catch (e: SecurityException) { throw Locked() }
             try { use(r) } finally { r.close() }
         }
     }
