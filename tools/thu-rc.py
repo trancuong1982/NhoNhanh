@@ -53,9 +53,23 @@ def giet_xoay(): giet(); xoay(); thang()
 def moi_ca():
     ca("bình thường", lambda: None)
     ca("xoay màn hình", lambda: (xoay(), thang()))
-    sh("settings put global always_finish_activities 1"); ca("Don't keep activities", lambda: None); ca("Don't keep activities và xoay", lambda: (xoay(), thang())); sh("settings put global always_finish_activities 0")
     ca("đổi cỡ chữ của máy", lambda: sh("settings put system font_scale 1.15")); sh("settings put system font_scale 1.0"); time.sleep(2)
     ca("giết tiến trình", giet); ca("giết tiến trình rồi xoay", giet_xoay)
+def bat_lai(v):
+    """Công tắc Don't keep activities chỉ được hệ thống đọc lúc khởi động nên phải khởi động lại máy ảo thật."""
+    khong_dung(); sh(f"settings put global always_finish_activities {v}"); adb("reboot"); time.sleep(5); adb("wait-for-device")
+    for _ in range(90):
+        if adb("shell", "getprop sys.boot_completed", ok=False).strip() == "1": break
+        time.sleep(2)
+    time.sleep(15); sh("input keyevent 82"); chuan_bi()
+def da_huy():
+    x = sh("dumpsys activity activities"); i = x.find(f"{P}/vn.tomtom.nhonhanh.MainActivity"); return bool(re.search(r"MainActivity.*?state=DESTROYED", x, re.S)) and i >= 0
+def khong_giu():
+    bat_lai(1)
+    def kt(f=lambda: None):
+        def g(): time.sleep(1); assert da_huy(), "màn hình chưa bị hủy, ca thử không có giá trị"; f()
+        return g
+    ca("Don't keep activities", kt()); ca("Don't keep activities và xoay", kt(lambda: (xoay(), thang()))); bat_lai(0)
 def ca_khoa():
     sh("locksettings set-pin 2580"); home(); tap("Cài đặt"); y = scroll_to("Khóa app"); w = int(re.search(r"(\d+)x", sh("wm size"))[1]); sh(f"input tap {w-90} {y[1]+60}"); time.sleep(2)
     sh("input text 2580"); sh("input keyevent 66"); time.sleep(2); wait("Khóa ngay"); tap("Khóa ngay")
@@ -69,7 +83,7 @@ def ca_khoa():
 chuan_bi(); sh("mkdir -p /sdcard/nnky")
 adb("install", "-r", cu); v1, k1 = vc(), ky(); note("so_cua_ban_truoc")
 if not moi:
-    moi_ca(); print("TAI HIEN: xong"); sys.exit()
+    moi_ca(); khong_giu(); print("TAI HIEN: xong"); sys.exit()
 
 # ---- Cài đè từ APK đã phát hành của lần build khác ----
 for f in ("chu.png", "ho_so.pdf", "ghi_am.wav"): adb("push", f"/tmp/{f}", f"{TAI}/{f}")
@@ -115,4 +129,4 @@ for i, chen in enumerate([SH, W, "input keyevent 4; input keyevent 4", f"sleep 0
     thay(chen); wait("so_cua_ban_truoc"); assert not find("chi_co_o_so_sau"), "lẫn dữ liệu của sổ trước"
     thay(chen, True); wait("chi_co_o_so_sau"); say(f"chen ngang kiểu {i+1}: thay sổ rồi quay lại đều đúng sổ, không dừng")
 backup_screen(); pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); mot_trong("Đã kiểm lại từng tệp"); tap("Đóng"); du_tep(); say("sau khôi phục: ảnh, PDF, âm thanh khớp từng byte với tệp gốc")
-khong_dung(); say("app không dừng hay treo lần nào trong cả chuỗi"); print("BAN RC: TAT CA DAT")
+khong_giu(); khong_dung(); say("app không dừng hay treo lần nào trong cả chuỗi"); print("BAN RC: TAT CA DAT")
