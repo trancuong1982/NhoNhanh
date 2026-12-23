@@ -161,6 +161,9 @@ jobs:
           target: ${{ matrix.api == 26 && 'default' || 'google_apis' }}
           profile: pixel_4
           script: ./tools/thu-may-ao.sh ${{ matrix.api == 34 && 'cu' || '' }}
+      - name: Ảnh chụp ra nhật ký (chỉ nhánh thử giao diện)
+        if: ${{ always() && matrix.api == 34 && startsWith(github.ref_name, 'v1-') }}
+        run: python3 tools/anh-ra-log.py nnshot || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

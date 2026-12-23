@@ -94,7 +94,7 @@ class TienIchTest {
         cho("Nhóm hay dùng"); ui.onNode(hasSetTextAction()).performTextInput("bao gia"); cho("60 kết quả")
         ui.onNodeWithText("Bộ lọc").performClick(); cho("Ngày lưu"); chup("31-bo-loc"); ui.onAllNodesWithText(nhom).onLast().performScrollTo().performClick(); ui.onNodeWithText("Xem kết quả").performClick(); cho("Bộ lọc (1)")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Báo giá số 20")); ui.waitForIdle(); ui.onNodeWithText("Báo giá số 20").performClick(); cho("Chia sẻ")
-        ui.onNodeWithContentDescription("Quay lại").performClick(); cho("60 kết quả").let { }; ui.onNodeWithText("Báo giá số 20").assertIsDisplayed(); ui.onNode(hasSetTextAction()).assertTextContains("bao gia"); ui.onNodeWithText("Bộ lọc (1)").assertIsDisplayed(); chup("32-quay-lai-tim-kiem")
+        ui.onNodeWithContentDescription("Quay lại").performClick(); cho("60 kết quả"); ui.onNodeWithText("Báo giá số 20").assertIsDisplayed(); ui.onNode(hasSetTextAction()).assertTextContains("bao gia"); ui.onNodeWithText("Bộ lọc (1)").assertIsDisplayed(); chup("32-quay-lai-tim-kiem")
         ui.onNodeWithContentDescription("Xóa từ khóa").performClick(); ui.onNodeWithContentDescription("Bỏ lọc $nhom", useUnmergedTree = true).performClick(); cho("Tìm gần đây"); ui.onNodeWithText("bao gia").assertIsDisplayed(); chup("33-tim-gan-day")
     }
     @Test fun donHopDenTrenManHinh() {
@@ -124,20 +124,21 @@ class TienIchTest {
 
     private data class Co(val w: Int, val chu: Float, val toi: Boolean)
     private val moi = listOf(360, 384, 412).flatMap { w -> listOf(1f, 1.3f, 2f).flatMap { f -> listOf(false, true).map { Co(w, f, it) } } }
+    private var matDo = 1f   // khung giả lập đổi cả mật độ điểm ảnh khi rộng hơn máy thật
     /** Mọi chỗ bấm được: có nhãn cho TalkBack, vùng chạm đủ 48dp, không tràn ngang khỏi màn hình (trừ hàng cuộn ngang). */
     private fun kiem(co: Co) {
-        val rong = with(ui.density) { co.w.dp.toPx() }; val nho = with(ui.density) { 47.5.dp.toPx() }
+        val rong = co.w * matDo; val nho = 47.5f * matDo
         ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNodes().filter { it.boundsInRoot.height > 0 && it.boundsInRoot.width > 0 }.forEach { n ->
             val nhan = "${n.config.getOrNull(SemanticsProperties.Text)} ${n.config.getOrNull(SemanticsProperties.ContentDescription)}"
             assertFalse("$co: nút không nhãn", n.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() && n.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() && n.config.getOrNull(SemanticsProperties.EditableText) == null)
-            assertTrue("$co: $nhan chỉ cao ${n.touchBoundsInRoot.height}px, cần $nho", n.touchBoundsInRoot.height >= nho || n.boundsInRoot.bottom >= with(ui.density) { 640.dp.toPx() } - 1 || n.boundsInRoot.height < n.size.height - 1)
+            assertTrue("$co: $nhan chỉ cao ${n.touchBoundsInRoot.height}px, cần $nho", n.touchBoundsInRoot.height >= nho || n.boundsInRoot.bottom >= 640 * matDo - 1 || n.boundsInRoot.height < n.size.height - 1)
             assertTrue("$co: $nhan tràn ngang", n.boundsInRoot.left >= -1)
         }
         assertTrue(rong > 0)
     }
     private fun moiCo(ten: String, thay: String, noi: @Composable () -> Unit) {
         var co by mutableStateOf(moi[0])
-        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { NhoTheme(noi) } }
+        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { matDo = androidx.compose.ui.platform.LocalDensity.current.density; NhoTheme(noi) } }
         moi.forEach { co = it; ui.waitForIdle(); cho(thay); kiem(it); if (it in listOf(Co(384, 1f, false), Co(360, 2f, true))) chup("$ten-${it.w}-${(it.chu * 100).toInt()}") }
     }
     private fun duLieu() = runBlocking {

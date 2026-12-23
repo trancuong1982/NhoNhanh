@@ -43,7 +43,8 @@ fun Main(app: App, open: MutableState<String?>) {
     // Giữ bộ lọc, chỗ cuộn của từng màn khi mở chi tiết rồi quay lại.
     val holder = rememberSaveableStateHolder()
     fun back() { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex)) }
-    fun tab(r: String) { stack.clear(); stack.add("home"); if (r != "home") stack.add(r) }
+    // Mở Tìm kiếm luôn bắt đầu trống, từ khóa cũ nằm sẵn trong Tìm gần đây. Quay lại từ một kết quả thì giữ nguyên.
+    fun tab(r: String) { if (r == "find") holder.removeState(r); stack.clear(); stack.add("home"); if (r != "home") stack.add(r) }
     // Chạm nhanh nhiều lần (nút hoặc widget) chỉ mở một ghi nhớ mới.
     var madeAt by remember { mutableLongStateOf(0L) }
     fun once(): Boolean { val t = android.os.SystemClock.elapsedRealtime(); if (t - madeAt < 1500) return false; madeAt = t; return true }
@@ -68,7 +69,8 @@ fun Main(app: App, open: MutableState<String?>) {
 
     val r = stack.last()
     val arg = r.split(':')
-    holder.SaveableStateProvider(r) { when (arg[0]) {
+    // key(r): không cho màn mới dùng lại khung của màn cũ. Nếu dùng lại, Scaffold bị tháo trước khi trạng thái kịp lưu, và Quay lại sẽ mất từ khóa, bộ lọc, chỗ cuộn.
+    key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
         "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> back(); if (stack.last() != "note:$id") say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) }, onClose = { back() }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
@@ -110,7 +112,7 @@ fun Main(app: App, open: MutableState<String?>) {
                 }
             }
         }
-    } }
+    } } }
 }
 
 fun unreadText(l: List<Unfinished>): String {
