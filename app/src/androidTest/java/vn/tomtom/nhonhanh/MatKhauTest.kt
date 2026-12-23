@@ -63,10 +63,13 @@ class MatKhauTest {
         val t = mo(); ui.onNodeWithText("Sao lưu không mật khẩu").performClick(); ui.onNodeWithText("Vẫn sao lưu").performClick(); ui.waitForIdle(); tra(null); ui.waitForIdle()
         ui.onNodeWithText("Sao lưu có mật khẩu").performClick(); go("matkhau2027"); ui.onNodeWithText("Tiếp tục").performClick(); ui.waitForIdle(); t.emulateSavedInstanceStateRestore(); tra(u); cho("Nhập lại mật khẩu"); assertEquals(0L, f.length())
     }
-    @Test fun matKhauKhongNamTrongTrangThaiLuu() {
+    @Test fun matKhauKhongNamTrongTrangThaiLuuKhiDangNhap() = khongLuu(false)
+    @Test fun matKhauKhongNamTrongTrangThaiLuuKhiDangChonNoiLuu() = khongLuu(true)
+    /** Lưu trạng thái làm màn hình thử dừng hẳn, nên mỗi bài chỉ lưu một lần ở cuối. */
+    private fun khongLuu(chon: Boolean) {
         ui.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides chu) { NhoTheme { BackupScreen(app) {} } } }
         fun trong(x: Any?): String = when (x) { is Bundle -> x.keySet().joinToString { @Suppress("DEPRECATION") trong(it) + "=" + trong(x.get(it)) }; is SparseArray<*> -> (0 until x.size()).joinToString { trong(x.valueAt(it)) }; is Array<*> -> x.joinToString { trong(it) }; is Iterable<*> -> x.joinToString { trong(it) }; is Map<*, *> -> x.entries.joinToString { trong(it.key) + trong(it.value) }; is CharArray -> String(x); else -> x.toString() }
         fun luu(): String { var s = ""; ui.runOnUiThread { val b = Bundle(); ins.callActivityOnSaveInstanceState(ui.activity, b); s = trong(b) }; return s }
-        ui.onNodeWithText("Sao lưu có mật khẩu").performClick(); go("bimat-khong-luu"); assertFalse("đang nhập", "bimat" in luu()); ui.onNodeWithText("Tiếp tục").performClick(); ui.waitForIdle(); val s = luu(); assertTrue(s.isNotEmpty()); assertFalse("đang chọn nơi lưu", "bimat" in s)
+        ui.onNodeWithText("Sao lưu có mật khẩu").performClick(); go("bimat-khong-luu"); if (chon) ui.onNodeWithText("Tiếp tục").performClick(); ui.waitForIdle(); if (chon) assertTrue(ma >= 0); val s = luu(); assertTrue(s.isNotEmpty()); assertFalse("mật khẩu nằm trong trạng thái lưu", "bimat" in s)
     }
 }

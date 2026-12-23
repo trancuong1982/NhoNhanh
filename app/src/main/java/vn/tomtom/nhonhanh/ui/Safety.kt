@@ -110,6 +110,8 @@ private sealed interface Bk {
     data object Idle : Bk
     data class Busy(val text: String, val p: Float) : Bk
     data class Preview(val m: Manifest, val lost: List<Lost>) : Bk
+    /** Tệp có mật khẩu, đang chờ nhập. Nằm ngoài màn hình nên khóa app hay dựng lại màn hình không làm mất câu hỏi. */
+    data class Need(val from: Uri) : Bk
     data class Said(val title: String, val text: String) : Bk
 }
 
@@ -197,14 +199,14 @@ class BackupJob(private val app: App) {
         }
     }
 
-    fun load(from: Uri, pw: CharArray?, needPassword: () -> Unit) {
+    fun load(from: Uri, pw: CharArray?) {
         if (state.value is Bk.Busy || app.changing.value) return
         state.value = Bk.Busy("Đang kiểm tệp sao lưu", 0f)
         app.scope.launch(Dispatchers.IO) {
             try {
                 val m = (app.contentResolver.openInputStream(from) ?: throw BackupError("Không mở được tệp")).use { app.backup.prepare(it, pw, step("Đang dựng lại chỉ mục tìm kiếm"), step("Đang kiểm tệp sao lưu")) }
                 state.value = Bk.Preview(m, app.backup.warn)
-            } catch (e: Backup.NeedPassword) { state.value = Bk.Idle; withContext(Dispatchers.Main) { needPassword() }
+            } catch (e: Backup.NeedPassword) { state.value = Bk.Need(from)
             } catch (e: Throwable) { trace(e); state.value = Bk.Said("Chưa khôi phục được", ((e as? BackupError)?.message ?: "Không mở được tệp") + ". Dữ liệu hiện tại vẫn nguyên.")
             } finally { pw?.fill(' ') }
         }
@@ -219,9 +221,8 @@ class BackupJob(private val app: App) {
 @Composable
 fun BackupScreen(app: App, back: () -> Unit) {
     val st by app.backupJob.state.collectAsState()
-    var ask by remember { mutableStateOf<String?>(null) }           // save | open
+    var ask by remember { mutableStateOf(false) }
     var plain by remember { mutableStateOf(false) }
-    var from by rememberSaveable { mutableStateOf<String?>(null) }
     var pw by remember { mutableStateOf<CharArray?>(null) }
     var undo by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf(false) }
@@ -237,13 +238,13 @@ fun BackupScreen(app: App, back: () -> Unit) {
     target?.let { t ->
         PasswordDialog("Nhập lại mật khẩu", true, { target = null; app.backupJob.abandon(Uri.parse(t)) }, "App đã bị đóng và mở lại trong lúc bạn chọn nơi lưu, nên mật khẩu không còn. Chưa có gì được ghi ra tệp.") { target = null; app.backupJob.save(Uri.parse(t), it) }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) { from = u.toString(); app.backupJob.load(u, null) { ask = "open" } } }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) app.backupJob.load(u, null) }
     val name = "NhoNhanh-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".nnbk"
     val busy = st as? Bk.Busy
     BackHandler { back() }
 
-    if (ask == "save") PasswordDialog("Đặt mật khẩu sao lưu", true, { ask = null }) { ask = null; pw = it; plainOk = false; create.launch(name) }
-    if (ask == "open") PasswordDialog("Nhập mật khẩu của tệp", false, { ask = null }) { p -> ask = null; app.backupJob.load(Uri.parse(from), p) { ask = "open" } }
+    if (ask) PasswordDialog("Đặt mật khẩu sao lưu", true, { ask = false }) { ask = false; pw = it; plainOk = false; create.launch(name) }
+    (st as? Bk.Need)?.let { n -> PasswordDialog("Nhập mật khẩu của tệp", false, { app.backupJob.state.value = Bk.Idle }) { app.backupJob.load(n.from, it) } }
     if (plain) Confirm("Sao lưu không mật khẩu?", "Ai có tệp này cũng đọc được mọi ghi nhớ, ảnh và bản ghi âm của bạn.", "Vẫn sao lưu", { plain = false }) { plain = false; pw = null; plainOk = true; create.launch(name) }
     if (undo) Confirm("Quay lại dữ liệu trước khi khôi phục?", "App sẽ mở lại. Dữ liệu hiện tại được giữ để đổi ngược nếu cần.", "Quay lại", { undo = false }) { undo = false; app.backupJob.change(null) }
     (st as? Bk.Said)?.let { s -> AlertDialog({ app.backupJob.state.value = Bk.Idle }, { TextButton({ app.backupJob.state.value = Bk.Idle }) { Text("Đóng") } }, title = { Text(s.title) }, text = { Text(s.text) }) }
@@ -259,7 +260,7 @@ fun BackupScreen(app: App, back: () -> Unit) {
             Text("Một tệp chứa toàn bộ ghi nhớ, ảnh, PDF, âm thanh, chữ đã đọc, nhóm, tag và lời nhắc. Hãy cất ở Drive hoặc máy tính, đừng chỉ để trong điện thoại này.")
             Text(if (app.backupJob.last > 0) "Lần sao lưu gần nhất: " + moment(app.backupJob.last) else "Chưa sao lưu lần nào", fontWeight = FontWeight.SemiBold)
             if (busy != null) { Text("${busy.text} ${(busy.p * 100).toInt()}%. Đừng đóng app."); LinearProgressIndicator({ busy.p }, Modifier.fillMaxWidth()) }
-            Button({ ask = "save" }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Sao lưu có mật khẩu") }
+            Button({ ask = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Sao lưu có mật khẩu") }
             TextButton({ plain = true }, enabled = busy == null) { Text("Sao lưu không mật khẩu") }
             HorizontalDivider()
             OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Khôi phục từ tệp") }

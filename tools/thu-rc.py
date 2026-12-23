@@ -44,7 +44,11 @@ def ca(ten, pha):
     print(f"KQ {ten}: tiến trình {'bị giết' if mat else 'còn'}, {'có hỏi lại mật khẩu' if hoi else 'không hỏi lại'}, tệp {'CÓ mã hóa' if khoa else 'KHÔNG MÃ HÓA'}", flush=True)
     if moi:
         assert khoa, "tệp không mã hóa"
-        tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); wait("Nhập mật khẩu của tệp"); say(f"{ten}: mở tệp bắt buộc nhập mật khẩu"); tap("Đóng")
+        tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); r = mot_trong("Nhập mật khẩu của tệp", "Xác nhận bằng khóa của máy", "Nhớ Nhanh đang khóa")
+        if r != "Nhập mật khẩu của tệp":
+            if r == "Nhớ Nhanh đang khóa": tap("Mở khóa"); time.sleep(1.5)
+            sh("input text 2580"); sh("input keyevent 66"); time.sleep(2)
+        wait("Nhập mật khẩu của tệp"); say(f"{ten}: mở tệp bắt buộc nhập mật khẩu"); tap("Đóng")
 def giet():
     sh(f"su 0 kill -9 {pid()}"); time.sleep(1); assert not pid(), "chưa giết được tiến trình"
 def xoay(): sh("settings put system accelerometer_rotation 0; settings put system user_rotation 1"); time.sleep(3); 

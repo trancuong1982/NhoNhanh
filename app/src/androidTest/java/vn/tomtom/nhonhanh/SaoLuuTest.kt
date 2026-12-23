@@ -68,7 +68,7 @@ class SaoLuuTest {
             // Chọn lại đúng tệp đã có: từ chối và giữ nguyên từng byte.
             j.state.value = ""; j.save(u, "khac12345".toCharArray()); doi("Said"); assertTrue("${j.state.value}", "có sẵn nội dung" in j.state.value.toString())
             assertArrayEquals(ra, c.contentResolver.openInputStream(u)!!.use { it.readBytes() })
-            j.state.value = ""; j.load(u, pw?.toCharArray()) { }; doi("Preview"); app.backup.cancel()
+            j.state.value = ""; j.load(u, pw?.toCharArray()); doi("Preview"); app.backup.cancel()
         }
         j.state.value = ""; app.repo.trash(listOf(id))
     }
