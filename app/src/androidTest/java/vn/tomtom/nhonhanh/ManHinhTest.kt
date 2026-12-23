@@ -114,6 +114,22 @@ class ManHinhTest {
         assertEquals(goc.files.map { it.id }, x.files.map { it.id }); assertEquals(goc.tags, x.tags)
     }
 
+    /** Màn hình bị dựng lại (xoay máy, đổi cấu hình) đúng lúc vừa bấm Sửa thì màn sửa vẫn phải mở. */
+    @Test fun bamSuaRoiManHinhDungLaiVanMoManSua() {
+        val id = runBlocking { app.repo.newDraft().also { app.repo.save(it, "Ghi nhớ cần sửa", "nội dung cũ") } }
+        ActivityScenario.launch(MainActivity::class.java).use { s ->
+            cho("Ghi nhớ cần sửa"); ui.onNodeWithText("Ghi nhớ cần sửa").performClick(); cho("Sửa"); ui.waitForIdle()
+            val giu = java.util.concurrent.CountDownLatch(1); val vao = java.util.concurrent.CountDownLatch(1)
+            val t = kotlin.concurrent.thread { runBlocking { app.repo.freeze { vao.countDown(); giu.await(30, java.util.concurrent.TimeUnit.SECONDS) }; app.repo.thaw() } }
+            vao.await()
+            try { ui.onNodeWithText("Sửa").performClick(); s.recreate() } finally { giu.countDown() }
+            t.join(); cho("Nội dung, mô tả")
+            assertEquals("chỉ một bản đang sửa", 1, runBlocking { app.repo.dao.drafts().first() }.size)
+            ui.onNodeWithContentDescription("Đóng").performClick(); cho("Sửa")
+        }
+        assertEquals("nội dung cũ", runBlocking { app.repo.dao.get(id)!!.note.body })
+    }
+
     @Test fun timChuTrongAnhMoDungAnh() {
         runBlocking {
             val id = app.repo.newDraft(); app.repo.attach(id, anh("a.png", listOf("Bánh căn Phan Rang"))).getOrThrow()
