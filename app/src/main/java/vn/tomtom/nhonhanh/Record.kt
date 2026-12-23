@@ -52,6 +52,7 @@ class RecordService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("ghiam", "Đang ghi âm", NotificationManager.IMPORTANCE_LOW))
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(2, notice(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(2, notice())
+            if (app.changing.value) throw IllegalStateException("Máy đang thay dữ liệu của Nhớ Nhanh. Đợi xong rồi ghi lại")
             val f = File(dir(this), "$id.aac")
             if (f.parentFile!!.usableSpace < MIN_FREE) throw IllegalStateException("Máy không đủ dung lượng trống để ghi âm")
             @Suppress("DEPRECATION") val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()

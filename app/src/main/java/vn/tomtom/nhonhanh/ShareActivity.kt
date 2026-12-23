@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
 import kotlinx.coroutines.launch
+import vn.tomtom.nhonhanh.ui.Changing
 import vn.tomtom.nhonhanh.ui.Editor
 import vn.tomtom.nhonhanh.ui.NhoTheme
 import java.util.UUID
@@ -25,6 +26,7 @@ class ShareActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as App
         if (app.broken != null) { Toast.makeText(this, "Nhớ Nhanh chưa mở được dữ liệu. Hãy mở app trước.", Toast.LENGTH_LONG).show(); finish(); return }
+        if (app.changing.value) { Toast.makeText(this, "Nhớ Nhanh đang thay dữ liệu nên chưa nhận được. Hãy chia sẻ lại sau ít giây.", Toast.LENGTH_LONG).show(); finish(); return }
         noteId = state?.getString("id")
         if (noteId == null) receive(app)
         setContent {
@@ -34,6 +36,7 @@ class ShareActivity : ComponentActivity() {
                         onSaved = { finish() },
                         onClose = { finish() })
                 }
+                Changing(app)
             }
         }
     }

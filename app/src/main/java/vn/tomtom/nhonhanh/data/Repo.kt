@@ -227,11 +227,19 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     /** Chỉ xóa tệp vật lý khi không còn ghi nhớ hay nháp nào dùng. Gọi khi đang giữ blobLock. */
     private suspend fun dropUnused(shas: List<String>) = shas.distinct().forEach { if (it !in frozen && dao.refs(it) == 0) files.deleteBlob(it) }
 
-    /** Dựng lại chỉ mục tìm kiếm từ dữ liệu gốc. */
-    suspend fun reindexAll() = dao.savedIds().chunked(200).forEach { l -> db.withTransaction { l.forEach { index(it) } } }
+    /** Bỏ hết chỉ mục cũ rồi dựng lại từ tiêu đề, nội dung, tag, tên tệp, chữ đã đọc và tóm tắt gốc. */
+    suspend fun reindexAll(progress: (Float) -> Unit = {}) {
+        val ids = dao.savedIds(); var n = 0
+        dao.clearIndexes()
+        ids.chunked(200).forEach { l -> db.withTransaction { l.forEach { index(it, true) } }; n += l.size; progress(n.toFloat() / ids.size) }
+    }
 
-    /** Chặn mọi thao tác ghi rồi đóng cơ sở dữ liệu. Không mở lại: ngay sau đó app phải khởi động lại. */
-    suspend fun shut() { editLock.lock(); intakeLock.lock(); blobLock.lock(); withContext(Dispatchers.IO) { db.close() } }
+    /** Dừng mọi đọc ghi cơ sở dữ liệu, từ màn hình, widget, nhắc việc, đọc chữ hay nhận tệp. Việc đang dở được làm cho xong trước. */
+    fun seal(ms: Long) = db.valve!!.close(ms)
+    /** Mở lại sau khi không đổi sổ được: mọi việc đang xếp hàng chạy tiếp, không mất gì. */
+    fun unseal() = db.valve!!.open()
+    /** Hỏi thẳng, không qua van, để dùng được lúc van đang đóng. Không gọi trên luồng chính. */
+    fun waitingNow(): Int = db.query("SELECT COUNT(*) FROM intake WHERE state='waiting'", null).use { it.moveToFirst(); it.getInt(0) }
 
     @Volatile private var frozen = emptySet<String>()
 
@@ -294,8 +302,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     }
 
     /** Cập nhật chỉ mục. Gọi trong giao dịch. */
-    private suspend fun index(id: String) {
-        dao.clearIndex(id)
+    private suspend fun index(id: String, fresh: Boolean = false) {
+        if (!fresh) dao.clearIndex(id)
         val f = dao.get(id) ?: return
         if (f.note.state != "saved") return
         val text = dao.pieces(id).groupBy { it.attachmentId }

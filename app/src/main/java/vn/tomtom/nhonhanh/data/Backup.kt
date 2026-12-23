@@ -149,11 +149,14 @@ class Backup(private val c: Context, private val place: Place, private val free:
 
     // ---- Khôi phục ----
 
-    /** Giải nén vào chỗ riêng, kiểm hết, nâng cấp lược đồ nếu cần. Dữ liệu hiện tại chưa bị đụng tới. */
     /** Tệp thiếu của bản vừa kiểm, để hiện trước khi xác nhận. */
     var warn: List<Lost> = emptyList(); private set
 
-    fun prepare(input: InputStream, password: CharArray?, progress: (Float) -> Unit = {}): Manifest {
+    /**
+     * Giải nén vào chỗ riêng, kiểm hết, nâng cấp lược đồ nếu cần. Dữ liệu hiện tại chưa bị đụng tới.
+     * Chỉ mục tìm kiếm luôn được dựng lại từ nội dung gốc: chỉ mục đủ số dòng vẫn có thể chứa chữ cũ hoặc sai.
+     */
+    fun prepare(input: InputStream, password: CharArray?, index: (Float) -> Unit = {}, progress: (Float) -> Unit = {}): Manifest {
         cancel(); new.mkdirs()
         try {
             val m = scan(input, password, new, progress)
@@ -163,14 +166,9 @@ class Backup(private val c: Context, private val place: Place, private val free:
                 if (Book.one(d, "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')") != "0") throw BackupError("Tệp sao lưu có mục lạ, đã dừng để an toàn")
             }
             // Mở bằng chính app để nâng cấp và đối chiếu lược đồ, rồi gộp lại thành một tệp.
-            Db.open(c, f.path).let { db -> try { db.openHelper.writableDatabase } finally { db.close() } }
+            Db.open(c, f.path).let { db -> try { kotlinx.coroutines.runBlocking { Repo(db, FileStore(c, File(place.work, "tam"))).reindexAll(index) } } finally { db.close() } }
             Book.fold(f)
-            var r = Book.check(f, File(new, "files"))
-            if (!r.indexOk) {
-                val db = Db.open(c, f.path)
-                try { kotlinx.coroutines.runBlocking { Repo(db, FileStore(c, File(place.work, "tam"))).reindexAll() } } finally { db.close() }
-                Book.fold(f); r = Book.check(f, File(new, "files"))
-            }
+            val r = Book.check(f, File(new, "files"))
             if (r.problems.isNotEmpty() || !r.indexOk) throw BackupError("Tệp sao lưu không nhất quán: ${r.problems.firstOrNull() ?: "chỉ mục tìm kiếm"}")
             for ((k, n) in r.counts) if (m.count(k) != n) throw BackupError("Số liệu trong tệp sao lưu không khớp")
             // Chỉ chấp nhận đúng những tệp mà bản sao lưu đã nói rõ là thiếu, không phải một con số.
@@ -206,6 +204,8 @@ class Backup(private val c: Context, private val place: Place, private val free:
             val k = try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(s).encoded } finally { s.clearPassword() }
             return AesGcmHkdfStreaming(k, "HmacSha256", 32, 1 shl 20, 0)
         }
+        /** Tệp có được mã hóa bằng mật khẩu không, đọc từ chính phần đầu của tệp. */
+        fun encrypted(f: File): Boolean = DataInputStream(f.inputStream()).use { d -> d.skipBytes(MAGIC.size); JSONObject(String(ByteArray(d.readInt().coerceIn(2, 4096)).also { d.readFully(it) })).has("kdf") }
         private inline fun pump(i: InputStream, f: (ByteArray, Int) -> Unit) { val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) return; f(b, n) } }
         private fun hex(m: MessageDigest) = m.digest().joinToString("") { "%02x".format(it) }
         /** Gọi khi đang giữ quyền ghi của cơ sở dữ liệu: tệp chính cộng -wal là một ảnh chụp nhất quán. */

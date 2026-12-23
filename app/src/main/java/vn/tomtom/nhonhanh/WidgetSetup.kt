@@ -29,7 +29,7 @@ class WidgetSetup : ComponentActivity() {
         setResult(Activity.RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val kind = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className
         val app = application as App
-        if (kind == null || app.broken != null) { finish(); return }
+        if (kind == null || app.broken != null || app.changing.value) { finish(); return }
         val f = WidgetConf(this, id)
         val list = kind != QuickWidget::class.java.name && kind != BarWidget::class.java.name
         setContent { NhoTheme { Gate(app) { Surface(Modifier.fillMaxSize()) {
@@ -71,6 +71,6 @@ class WidgetSetup : ComponentActivity() {
                     setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); finish()
                 }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Xong") }
             }
-        } } } }
+        } }; vn.tomtom.nhonhanh.ui.Changing(app) } }
     }
 }

@@ -1,0 +1,82 @@
+"""Bấm màn hình thật qua adb, dùng chung cho các bài thử APK đã ký."""
+import subprocess, sys, time, re, html
+P = "vn.tomtom.nhonhanh.thu"
+def adb(*x, ok=True):
+    r = subprocess.run(["adb", *x], capture_output=True, text=True, timeout=180)
+    if ok and r.returncode: raise SystemExit(f"LOI adb {x}: {r.stdout}{r.stderr}")
+    return r.stdout + r.stderr
+def sh(c, ok=False): return adb("shell", c, ok=ok)
+def nodes():
+    for _ in range(5):
+        sh("uiautomator dump /sdcard/ui.xml"); x = adb("exec-out", "cat", "/sdcard/ui.xml", ok=False)
+        if "<hierarchy" in x: break
+        time.sleep(1)
+    out = []
+    for m in re.finditer(r'<node [^>]*>', x):
+        g = lambda k: html.unescape((re.search(rf'\b{k}="([^"]*)"', m[0]) or [0, ""])[1])
+        b = list(map(int, re.findall(r"\d+", g("bounds"))))
+        if len(b) == 4: out.append((g("text"), g("content-desc"), g("class"), ((b[0]+b[2])//2, (b[1]+b[3])//2), g("checked")))
+    return out
+_nodes = nodes
+def nodes():
+    """Máy ảo CI hay treo trình khởi chạy: bấm Chờ rồi đọc lại. Nếu chính Nhớ Nhanh bị treo hoặc dừng thì là lỗi, không bỏ qua."""
+    for _ in range(8):
+        l = _nodes(); b = [t for t, *_ in l if "isn't responding" in t or "keeps stopping" in t or "has stopped" in t]
+        if not b: return l
+        if any("Nhớ Nhanh" in t for t in b): shot("loi"); raise SystemExit(f"LOI: app bị treo hoặc dừng: {b}")
+        print("MAY AO:", b[0], flush=True); c = [c for t, d, k, c, _ in l if t in ("Wait", "Close app")]
+        if c: sh(f"input tap {c[-1][0]} {c[-1][1]}")
+        time.sleep(3)
+    return l
+def texts(): return [t or d for t, d, *_ in nodes() if t or d]
+def find(s, exact=True, n=0):
+    l = [c for t, d, k, c, _ in nodes() if (s in (t, d) if exact else s in t or s in d)]
+    return l[n] if len(l) > n else None
+def shot(n): sh(f"mkdir -p /sdcard/nnky; screencap -p /sdcard/nnky/{n}.png")
+def wait(s, exact=True, sec=40):
+    t = time.time()
+    while time.time() - t < sec:
+        c = find(s, exact)
+        if c: return c
+        time.sleep(.7)
+    shot("loi"); print(sh("logcat -d -v brief -s NhoNhanh:* AndroidRuntime:E | tail -60")); raise SystemExit(f"LOI: chờ '{s}' không thấy. Đang có: {texts()}")
+def tap(s, exact=True, sec=40): c = wait(s, exact, sec); sh(f"input tap {c[0]} {c[1]}"); time.sleep(.8)
+def scroll_to(s, exact=True):
+    for _ in range(10):
+        c = find(s, exact)
+        if c: return c
+        sh("input swipe 500 1500 500 700 300"); time.sleep(.6)
+    raise SystemExit(f"LOI: cuộn không thấy '{s}': {texts()}")
+def field(i): return [c for t, d, k, c, _ in nodes() if k.endswith("EditText")][i]
+def typ(i, s): c = field(i); sh(f"input tap {c[0]} {c[1]}"); time.sleep(.5); sh(f"input text {s}"); time.sleep(.5)
+def home(): sh(f"am force-stop {P}"); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+def say(s): print("DAT:", s, flush=True)
+def note(s): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{s}' -n {P}/vn.tomtom.nhonhanh.ShareActivity"); tap("Lưu"); time.sleep(2)
+
+def tai_xuong(ten):
+    """Tìm tệp trong trình chọn tệp của Android. Chỉ khớp tên tệp, không khớp nút xem trước ("Preview the file ...")."""
+    tep = lambda: next((c for t, d, k, c, _ in nodes() if ten in t and "Preview" not in t), None)
+    time.sleep(3)
+    if not tep():
+        c = find("Show roots")
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1.5); l = [c for t, d, k, c, _ in nodes() if t == "Downloads"]; sh(f"input tap {l[-1][0]} {l[-1][1]}")
+    for _ in range(20):
+        c = tep()
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1); return
+        time.sleep(1)
+    shot("loi"); raise SystemExit(f"LOI: trình chọn tệp không có {ten}: {texts()}")
+def them_tep():
+    """Mở thực đơn Thêm tệp. Máy ảo vừa mở app có lúc nuốt cú chạm đầu: chạm lại và in ra để biết."""
+    for i in range(3):
+        tap("Thêm tệp"); time.sleep(1.5)
+        if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return
+        print("CHAM LAI: Thêm tệp", flush=True)
+    wait("PDF, âm thanh, tệp khác", sec=1)
+def backup_screen(): home(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")
+def pick(): tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); wait("Nhập mật khẩu của tệp")
+def khong_dung():
+    """Hộp báo lỗi của máy ảo đã ẩn, nên kiểm nhật ký hệ thống: Nhớ Nhanh không được dừng hay treo lần nào."""
+    xau = [l for l in sh("logcat -d -b events,crash -v brief").splitlines() if P in l and ("am_crash" in l or "am_anr" in l or "Process: " in l)]
+    if xau: raise SystemExit(f"LOI: app từng dừng hoặc treo: {xau[:5]}")
+def chuan_bi():
+    sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"); sh("settings put global hide_error_dialogs 1"); sh("logcat -b all -c"); sh("logcat -G 8M"); time.sleep(20); nodes()

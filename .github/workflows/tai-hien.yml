@@ -1,0 +1,31 @@
+name: Tái hiện trên APK đã phát hành
+on:
+  push:
+    branches: ['tai-hien-*']
+permissions:
+  contents: read
+jobs:
+  lay-ban-cu:
+    # Bản nháp chỉ đọc được bằng quyền ghi. Quyền này chỉ có ở bước tải, không có ở bước chạy thử.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - run: |
+          gh release download thu/0.3.1-thu.46 -p '*.apk' -O cu.apk
+          echo "db5fae537852642814a86bcbdc7bdadaac6286ff545f4ea5f1213a0103764b60  cu.apk" | sha256sum -c
+      - uses: actions/upload-artifact@v4
+        with: { name: ban-cu, path: cu.apk }
+  chay:
+    needs: lay-ban-cu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: ban-cu, path: ra }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-rc.py ra/cu.apk }

@@ -32,6 +32,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".Reopen"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":molai"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
             android:name=".ShareActivity"
             android:excludeFromRecents="true"
             android:exported="true"

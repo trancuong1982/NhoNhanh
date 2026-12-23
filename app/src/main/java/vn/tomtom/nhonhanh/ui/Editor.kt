@@ -106,7 +106,11 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             if (e == Lifecycle.Event.ON_PAUSE && loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
         }
         owner.lifecycle.addObserver(o)
+        // Trước khi thay sổ, app gọi hàm này để chữ đang gõ nằm trọn trong sổ cũ.
+        val flush = { if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) } }
+        app.flushers += flush
         onDispose {
+            app.flushers -= flush
             owner.lifecycle.removeObserver(o)
             // Rời màn hình bằng bất cứ đường nào (kể cả bấm thông báo) thì chữ vừa gõ cũng đã nằm trong nháp.
             if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }

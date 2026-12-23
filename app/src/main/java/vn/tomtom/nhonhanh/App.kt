@@ -36,7 +36,28 @@ class App : Application() {
         else -> null
     }
 
-    private val db by lazy { Db.open(this) }
+    // ---- Đổi sổ ----
+
+    /** true từ lúc người dùng xác nhận thay sổ cho tới khi app mở lại (hoặc đổi không được). Mọi màn hình phủ hộp chờ, mọi lối vào từ chối việc mới. */
+    val changing = MutableStateFlow(false)
+    /** Màn hình đang có chữ chưa lưu đăng ký ở đây. Chỉ dùng trên luồng chính. */
+    val flushers = LinkedHashSet<() -> Unit>()
+    private val importing = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Đưa cả app về trạng thái đứng yên. Xong bước này không còn thao tác nào ghi được vào sổ cho tới khi gọi resume. */
+    suspend fun quiet() {
+        delay(150)   // cho hộp chờ kịp phủ lên màn hình
+        withContext(Dispatchers.Main) { flushers.toList().forEach { it() } }
+        fun recording() = rec.value.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
+        busy(false)?.let { throw vn.tomtom.nhonhanh.data.BackupError(it) }
+        if (!repo.seal(20_000)) throw vn.tomtom.nhonhanh.data.BackupError("App đang ghi dở một việc lớn. Đợi một lát rồi thử lại")
+        // Có việc chen vào giữa hai lần kiểm thì thôi, không đổi: tệp vừa nhận mà chưa chép xong sẽ mất quyền đọc khi app mở lại.
+        if (importing.get() > 0 || repo.waitingNow() > 0) throw vn.tomtom.nhonhanh.data.BackupError("Đang chép tệp vào ghi nhớ. Đợi chép xong rồi thử lại")
+        if (recording()) throw vn.tomtom.nhonhanh.data.BackupError("Đang ghi âm. Hãy bấm Dừng rồi thử lại")
+    }
+    fun resume() { repo.unseal(); changing.value = false }
+
+    private val db by lazy { Db.open(this, valve = vn.tomtom.nhonhanh.data.Valve()) }
     val repo: Repo by lazy { Repo(db, FileStore(this), { remind.sync(it) }, { read() }) }
     val lock by lazy { Lock(this) }
     val backup by lazy { Backup(this, Place(getDatabasePath("nhonhanh.db"), java.io.File(filesDir, "blob"), java.io.File(filesDir, "restore"), java.io.File(filesDir, "rec"))) }
@@ -45,11 +66,8 @@ class App : Application() {
     val remind by lazy { Remind(this) }
     private val watch = object : androidx.room.InvalidationTracker.Observer(arrayOf("note", "attachment", "reminder")) { override fun onInvalidated(tables: Set<String>) = Widgets.refresh(this@App) }
 
-    /** Mở lại app bằng tiến trình mới để dữ liệu vừa khôi phục được nạp từ đầu. */
-    fun restart() {
-        startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(this, MainActivity::class.java)))
-        Runtime.getRuntime().exit(0)
-    }
+    /** Mở lại app bằng tiến trình mới để dữ liệu vừa khôi phục được nạp từ đầu. Là biến để bài thử dừng lại được ở đây. */
+    var restart: () -> Unit = { Reopen.go(this) }
     val rec = MutableStateFlow(Rec())
 
     /** Số bản ghi âm gốc chưa đưa được vào ghi nhớ. */
@@ -69,6 +87,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Reopen.here()) return
         // Phải xong trước khi bất cứ ai mở cơ sở dữ liệu.
         if (BuildConfig.DEBUG) backup.swap.hook = { at -> java.io.File(filesDir, "ngat-o").let { if (it.exists() && it.readText() == at) { it.delete(); android.os.Process.killProcess(android.os.Process.myPid()); Thread.sleep(5000) } } }
         broken = runCatching { backup.swap.resume() }.getOrElse { "Chưa mở được dữ liệu (${it.message})." }
@@ -88,7 +107,6 @@ class App : Application() {
     }
 
     private var reading: Job? = null
-    fun stopReading() { reading?.cancel() }
 
     /** Đọc chữ ngay nếu app đang mở, đồng thời nhờ hệ thống đọc nốt nếu app bị đóng. */
     fun read() {
@@ -103,6 +121,7 @@ class App : Application() {
 
     /** Ghi sổ xong mới chép; app bị dừng lúc nào thì sổ cũng còn. */
     fun import(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") {
-        scope.launch { repo.receive(noteId, uris, source, title, body); repo.copyWaiting() }
+        importing.incrementAndGet()
+        scope.launch { try { repo.receive(noteId, uris, source, title, body); repo.copyWaiting() } finally { importing.decrementAndGet() } }
     }
 }
