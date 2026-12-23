@@ -80,7 +80,7 @@ class GiaoDienTest {
         ui.waitUntil(10_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         ui.mainClock.autoAdvance = false
         ui.onNode(hasSetTextAction()).performTextInput("chữ vừa gõ xong"); ui.runOnUiThread { mo.value = "note:$a" }; repeat(6) { ui.mainClock.advanceTimeByFrame() }
-        assertEquals("chữ vừa gõ xong", runBlocking { app.repo.dao.get(id)!!.note.body })
+        val t = System.currentTimeMillis(); while (runBlocking { app.repo.dao.get(id)!!.note.body } != "chữ vừa gõ xong") { if (System.currentTimeMillis() - t > 3000) fail("mất chữ vừa gõ"); Thread.sleep(10) }
         ui.mainClock.autoAdvance = true; ui.waitUntil(5000) { ui.onAllNodesWithText("ghi nhớ được nhắc").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription("Quay lại").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("chữ vừa gõ xong").fetchSemanticsNodes().isNotEmpty() }
         runBlocking { app.repo.purge(a); app.repo.discard(id) }

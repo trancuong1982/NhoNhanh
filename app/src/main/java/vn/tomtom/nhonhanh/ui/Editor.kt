@@ -109,7 +109,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         onDispose {
             owner.lifecycle.removeObserver(o)
             // Rời màn hình bằng bất cứ đường nào (kể cả bấm thông báo) thì chữ vừa gõ cũng đã nằm trong nháp.
-            if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
+            // Không chờ ở đây: đang giữa lúc gỡ màn hình, chặn luồng chính là để dữ liệu đổi xen vào giữa chừng.
+            if (loaded && !saving && Triple(title, body, tags) != kept) { val (t, b, g) = Triple(title, body, tags); app.scope.launch { repo.typing(id, t, b, g) } }
         }
     }
 
