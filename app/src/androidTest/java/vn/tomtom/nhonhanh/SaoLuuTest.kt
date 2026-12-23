@@ -85,7 +85,9 @@ class SaoLuuTest {
     }
     @Test fun banGhiAmThoDiTheoSoCuaNo() = runBlocking {
         val b = May("b"); ghi(b, "sổ B"); val t = goi(b); val a = May("a"); soA(a); a.cho.rec.mkdirs(); File(a.cho.rec, "phien.aac").apply { writeText("âm thanh thô của sổ A") }
-        a.bk.commit(a.nhan(t)); a.moLai(); fun tho() = File(a.cho.rec, "phien.aac"); assertFalse("bản ghi của A không được hiện trong B", tho().exists()); a.bk.undo(); a.moLai(); assertTrue(tho().exists()); laA(a)
+        a.bk.commit(a.nhan(t)); a.moLai()
+        val tho = { File(a.cho.rec, "phien.aac") }
+        assertFalse("bản ghi của A không được hiện trong B", tho().exists()); a.bk.undo(); a.moLai(); assertTrue(tho().exists()); laA(a)
     }
 
     @Test fun motTramGhiNhoMediaThat() = runBlocking {

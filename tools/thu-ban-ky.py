@@ -47,11 +47,16 @@ def note(s): sh(f"am start -a android.intent.action.SEND -t text/plain --es andr
 sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true")
 adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
-adb("push", "/tmp/chu.png", "/sdcard/Pictures/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
-q = sh("content query --uri content://media/external/images/media --projection _id:_display_name"); print(q); i = re.search(r"_id=(\d+), _display_name=chu.png", q)
-print(sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/{i[1]} --grant-read-uri-permission -n {P}/vn.tomtom.nhonhanh.ShareActivity"))
-time.sleep(2); print("CHIA SE", texts()); tap("Lưu"); time.sleep(3)
-home(); wait("Nhớ Nhanh"); print("TRANG CHU", texts()); print(sh("logcat -d -s AndroidRuntime:E mlkit:* native:E tflite:E MlKitContext:* FirebaseInitProvider:* | tail -40")); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
+adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
+def tai_xuong(ten):
+    """Tìm tệp trong trình chọn tệp của Android."""
+    time.sleep(3)
+    if not find(ten, False):
+        c = find("Show roots") or find("Hiển thị gốc")
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1.5); l = [c for t, d, k, c, _ in nodes() if t == "Downloads"]; sh(f"input tap {l[-1][0]} {l[-1][1]}"); time.sleep(2)
+    tap(ten, False)
+home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
+home(); wait("Nhớ Nhanh"); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
 adb("install", "-r", a2); home(); wait("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
 
 def backup_screen(): home(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")
@@ -59,12 +64,7 @@ backup_screen(); tap("Sao lưu có mật khẩu"); wait("Đặt mật khẩu sao
 time.sleep(3); shot("1-chon-noi-luu"); (tap("SAVE", sec=8) if find("SAVE") else tap("Save")); wait("Đã sao lưu đủ và kiểm lại", sec=90); shot("2-da-sao-luu"); say("sao lưu có mật khẩu qua trình chọn tệp của Android"); tap("Đóng")
 
 adb("uninstall", P); adb("install", a2); note("chi_co_sau_khi_cai_lai")
-def pick():
-    tap("Khôi phục từ tệp"); time.sleep(3)
-    if not find("NhoNhanh-", False):
-        c = find("Show roots") or find("Hiển thị gốc")
-        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1); tap("Downloads")
-    tap("NhoNhanh-", False); wait("Nhập mật khẩu của tệp")
+def pick(): tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); wait("Nhập mật khẩu của tệp")
 backup_screen(); pick(); typ(0, "saibet123"); sh("input keyevent 111"); tap("Tiếp tục"); wait("Sai mật khẩu", False, 60); tap("Đóng"); say("sai mật khẩu bị từ chối")
 pick(); typ(0, "matkhau2027"); sh("input keyevent 111"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); shot("3-xem-truoc"); tap("Không"); wait("Sao lưu có mật khẩu"); home(); wait("chi_co_sau_khi_cai_lai"); say("bấm Không thì không đổi gì")
 backup_screen(); pick(); typ(0, "matkhau2027"); sh("input keyevent 111"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); shot("4-sau-khoi-phuc"); tap("Đóng")
