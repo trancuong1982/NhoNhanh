@@ -46,3 +46,28 @@ jobs:
           path: |
             app/build/reports/androidTests
             nnshot
+  # Bản nháp chỉ chủ kho thấy. Chỉ tạo khi build và kiểm thử đều đạt; không bao giờ ghi vào bản đã công khai.
+  ban-thu:
+    needs: [build, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+      - name: Đưa APK thử và ảnh chụp vào bản nháp
+        run: |
+          VER=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          TAG="v$VER-thu"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "true" ] || { echo "$TAG đã công khai, dừng"; exit 1; }
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Nhớ Nhanh $VER (bản thử, chưa phát hành)" --notes "Chỉ để thử với dữ liệu giả."
+          fi
+          (cd ket-qua-may-ao && zip -qr ../anh-chup-man-hinh.zip nnshot)
+          cp NhoNhanh-thu/NhoNhanh-thu.apk "NhoNhanh-$VER-thu.apk"
+          gh release upload "$TAG" "NhoNhanh-$VER-thu.apk" anh-chup-man-hinh.zip --clobber
