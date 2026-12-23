@@ -114,6 +114,12 @@ class BackupJob(private val app: App) {
     private var shown = -1
     private fun step(t: String): (Float) -> Unit = { p -> (p * 100).toInt().let { if (it != shown) { shown = it; state.value = Bk.Busy(t, p) } } }
 
+    /** Chỉ ghi loại lỗi và vị trí trong mã. Không ghi lời nhắn lỗi vì có thể chứa đường dẫn hay tên tệp. */
+    private fun trace(e: Throwable) {
+        if (e is BackupError) return
+        generateSequence(e) { it.cause }.take(4).forEach { x -> android.util.Log.w("NhoNhanh", x.javaClass.name + x.stackTrace.take(14).joinToString("") { "\n  at $it" }) }
+    }
+
     fun save(to: Uri, pw: CharArray?) {
         if (state.value is Bk.Busy) return
         state.value = Bk.Busy("Đang sao lưu", 0f)
@@ -139,6 +145,7 @@ class BackupJob(private val app: App) {
                 state.value = if (m.missing.isEmpty()) Bk.Said("Đã sao lưu đủ và kiểm lại", describe(m))
                     else Bk.Said("Bản sao lưu không hoàn chỉnh", describe(m) + "\n\n" + lostText(m.missing))
             } catch (e: Throwable) {
+                trace(e)
                 if (mine) runCatching { DocumentsContract.deleteDocument(app.contentResolver, to) }
                 state.value = Bk.Said("Chưa sao lưu được", (e as? BackupError)?.message ?: "Không ghi được tệp. Kiểm tra dung lượng trống hoặc chọn nơi khác.")
             } finally { pack.delete(); pw?.fill(' ') }
@@ -156,7 +163,7 @@ class BackupJob(private val app: App) {
                 app.stopReading()
                 runCatching { app.repo.shut() }
                 app.restart()
-            } catch (e: Throwable) { state.value = Bk.Said("Chưa đổi được dữ liệu", ((e as? BackupError)?.message ?: "Không ghi được nhật ký, có thể máy hết dung lượng") + ". Dữ liệu hiện tại vẫn nguyên.") }
+            } catch (e: Throwable) { trace(e); state.value = Bk.Said("Chưa đổi được dữ liệu", ((e as? BackupError)?.message ?: "Không ghi được nhật ký, có thể máy hết dung lượng") + ". Dữ liệu hiện tại vẫn nguyên.") }
         }
     }
 

@@ -41,7 +41,7 @@ def wait(s, exact=True, sec=40):
         c = find(s, exact)
         if c: return c
         time.sleep(.7)
-    shot("loi"); raise SystemExit(f"LOI: chờ '{s}' không thấy. Đang có: {texts()}")
+    shot("loi"); print(sh("logcat -d -v brief -s NhoNhanh:* AndroidRuntime:E | tail -60")); raise SystemExit(f"LOI: chờ '{s}' không thấy. Đang có: {texts()}")
 def tap(s, exact=True, sec=40): c = wait(s, exact, sec); sh(f"input tap {c[0]} {c[1]}"); time.sleep(.8)
 def scroll_to(s, exact=True):
     for _ in range(10):
