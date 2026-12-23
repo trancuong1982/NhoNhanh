@@ -48,7 +48,7 @@ jobs:
           echo "$B" | grep '^uses-permission' | sed "s/.*name='//;s/'.*//" | grep -v DYNAMIC_RECEIVER | sort > quyen.txt; diff quyen.txt tools/quyen.txt || { echo "::error::Quyền của app đã đổi"; exit 1; }
           V1=$(echo "$B" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); V2=$(badge ra/app-sau.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); [ "$V2" -gt "$V1" ] || { echo "::error::versionCode không tăng"; exit 1; }
           C=$(cert ra/app.apk); [ -n "$C" ] && [ "$C" = "$(cert ra/app-sau.apk)" ] || { echo "::error::Chữ ký không khớp"; exit 1; }
-          if [ "$KHOA" = codinh ] && [ -f tools/van-tay-thu.txt ]; then [ "$C" = "$(cat tools/van-tay-thu.txt)" ] || { echo "::error::APK ký SAI khóa: $C"; exit 1; }; fi
+          if [ "$KHOA" = codinh ] || [ "$GITHUB_REF" = refs/heads/main ]; then [ "$C" = "$(cat tools/van-tay-thu.txt)" ] || { echo "::error::APK ký SAI khóa: $C"; exit 1; }; fi
           VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p") VC=$V1 CERT=$C python3 - <<'PY'
           import json,os,hashlib
           e=os.environ; d=open('ra/app.apk','rb').read()

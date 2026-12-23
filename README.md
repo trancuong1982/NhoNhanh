@@ -22,4 +22,4 @@ Chưa có: tự chép lời từ file ghi âm. Chưa kiểm đủ trên điện 
 
 Mỗi lần build đạt kiểm thử tạo một bản nháp riêng, kèm tệp JSON ghi commit và SHA-256 của đúng APK đó. Không ghi đè bản cũ. APK thử là bản thu gọn, đã ký, và chính APK đó được thử cài đè, sao lưu, gỡ, cài lại, khôi phục.
 
-Khóa ký không nằm trong kho này. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Khi chưa có khóa cố định, APK thử được ký khóa tạm và không cài đè được lên bản khác.
+Khóa ký không nằm trong kho này. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Vân tay công khai của hai khóa nằm ở `tools/van-tay-thu.txt` và `tools/van-tay-chinh.txt`; bản build trên `main` ký sai khóa thử sẽ bị chặn.

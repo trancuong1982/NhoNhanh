@@ -1,10 +1,7 @@
 name: Kiểm khóa trong Secrets
-# Lan kiem 1798021975
 # Chỉ in có hay không, mở được hay không, và vân tay công khai. Không in giá trị, độ dài hay mật khẩu.
 on:
   workflow_dispatch:
-  push:
-    paths: ['.github/workflows/kiem-khoa.yml']
 permissions:
   contents: read
 jobs:
@@ -31,33 +28,3 @@ jobs:
               rm -f $f $f.txt
             fi
           done
-      - name: Đoán kiểu dán sai, chỉ in kết luận
-        env:
-          S_THU_B64: ${{ secrets.NN_THU_KEYSTORE_B64 }}
-          S_THU_PASS: ${{ secrets.NN_THU_PASS }}
-          S_CHINH_B64: ${{ secrets.NN_CHINH_KEYSTORE_B64 }}
-          S_CHINH_PASS: ${{ secrets.NN_CHINH_PASS }}
-        run: |
-          python3 - <<'PY'
-          import os,re,base64,subprocess,tempfile
-          v={k:os.environ['S_'+k] for k in ('THU_B64','THU_PASS','CHINH_B64','CHINH_PASS')}
-          y=lambda b:'co' if b else 'khong'
-          def p12(x):
-              x=re.sub(r'\s','',x)
-              try: d=base64.b64decode(x+'='*(-len(x)%4),validate=True)
-              except Exception: return None
-              return d if len(d)>500 and d[0]==0x30 else None
-          for k,x in v.items():
-              print(f"KQ {k}: rong-hon-1000={y(len(x)>1000)} giong-mat-khau={y(re.fullmatch('[A-Za-z0-9]{32}',x.strip()))} la-khoa={y(p12(x))} co-xuong-dong={y(chr(10) in x.strip() or chr(13) in x)} co-dau-cach={y(' ' in x.strip())} dau-cuoi-thua={y(x!=x.strip())} la-cau-lenh={y('Clipboard' in x or 'Convert' in x)} la-duong-dan={y('.p12' in x or ':'+chr(92) in x)} co-dau-bang-dau={y('PASS' in x or 'NN_' in x)} chi-ky-tu-base64={y(re.fullmatch('[A-Za-z0-9+/=]+',x.strip()))}")
-          n=list(v)
-          for i in range(4):
-              for j in range(i): 
-                  if v[n[i]].strip()==v[n[j]].strip(): print('KQ trung nhau:',n[i],n[j])
-          for a in n:
-              d=p12(v[a])
-              if not d: continue
-              with tempfile.NamedTemporaryFile() as f:
-                  f.write(d); f.flush()
-                  for b in n:
-                      if a!=b and subprocess.run(['keytool','-list','-keystore',f.name,'-storepass:env','P','-storetype','PKCS12'],env={**os.environ,'P':v[b].strip()},capture_output=True).returncode==0: print('KQ khoa trong',a,'mo duoc bang',b)
-          PY
