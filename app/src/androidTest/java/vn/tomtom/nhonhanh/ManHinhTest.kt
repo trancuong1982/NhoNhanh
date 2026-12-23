@@ -162,4 +162,28 @@ class ManHinhTest {
         }
         assertTrue(runBlocking { app.repo.dao.active().first().single() }.files.single().isAudio)
     }
+
+    private fun mot(i: Int, cho_yen: Boolean): String {
+        var kq = "?"
+        ActivityScenario.launch(MainActivity::class.java).use {
+            cho("Ghi âm"); ui.onNodeWithText("Ghi âm").performClick()
+            ui.waitUntil(10_000) { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 600 }
+            ui.onNodeWithText("Dừng").performClick(); cho("Nội dung, mô tả"); Thread.sleep(700)
+            ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng $i")
+            fun nut() = ui.onNodeWithText("Lưu").fetchSemanticsNode()
+            if (cho_yen) { var c = nut().boundsInRoot.top; var n = 0; while (n < 5) { Thread.sleep(100); ui.waitForIdle(); val d = nut().boundsInRoot.top; if (d == c) n++ else n = 0; c = d } }
+            val y1 = nut().boundsInRoot; ui.onNodeWithText("Lưu").performClick()
+            val ok = runCatching { ui.waitUntil(6_000) { ui.onAllNodesWithText("Đã lưu").fetchSemanticsNodes().isNotEmpty() } }.isSuccess
+            kq = if (ok) "DAT" else {
+                val n = nut(); val tat = n.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Disabled); val nhap = runBlocking { app.repo.dao.drafts().first().size }; val luu = runBlocking { app.repo.dao.active().first().size }
+                ui.onNodeWithText("Lưu").performClick(); val lai = runCatching { ui.waitUntil(6_000) { ui.onAllNodesWithText("Đã lưu").fetchSemanticsNodes().isNotEmpty() } }.isSuccess
+                "HONG nut_tat=$tat nhap=$nhap da_luu=$luu nut_truoc=${y1.top}..${y1.bottom} nut_sau=${n.boundsInRoot.top}..${n.boundsInRoot.bottom} bam_lai_duoc=$lai"
+            }
+        }
+        xoaSach(); return kq
+    }
+    @Test fun lapGhiAm() {
+        sh("pm grant ${app.packageName} android.permission.RECORD_AUDIO"); sh("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        for (i in 1..80) { val yen = i % 2 == 0; val k = runCatching { mot(i, yen) }.getOrElse { "LOI ${it.message?.take(200)}" }; android.util.Log.i("NNDO", "LAPGA ${if (yen) "yen" else "ngay"} $i $k") }
+    }
 }
