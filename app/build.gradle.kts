@@ -6,8 +6,6 @@ plugins {
 }
 
 // Khóa ký nằm ngoài kho (GitHub Secrets). Thiếu khóa thì chỉ build được bản thử, không build được bản phát hành.
-val ksPath: String? = System.getenv("NN_KEYSTORE")
-val ksPass: String? = System.getenv("NN_KEYSTORE_PASS")
 
 android {
     namespace = "vn.tomtom.nhonhanh"
@@ -18,17 +16,16 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 300 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.3.0"
+        versionName = "0.3.1"
         buildConfigField("String", "COMMIT", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "local"}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
-        if (ksPath != null && ksPass != null) create("phatHanh") {
-            storeFile = file(ksPath)
-            storePassword = ksPass
-            keyAlias = "nhonhanh"
-            keyPassword = ksPass
+        // Hai khóa riêng: khóa thử cho mã .thu, khóa chính cho bản phát hành. Cả hai chỉ đến từ GitHub Secrets.
+        for (k in listOf("THU", "CHINH")) {
+            val f = System.getenv("NN_${k}_KEYSTORE"); val p = System.getenv("NN_${k}_PASS"); val a = System.getenv("NN_${k}_ALIAS")
+            if (!f.isNullOrEmpty() && !p.isNullOrEmpty() && !a.isNullOrEmpty()) create("khoa$k") { storeType = "pkcs12"; storeFile = file(f); storePassword = p; keyAlias = a; keyPassword = p }
         }
     }
     buildTypes {
@@ -41,7 +38,15 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("phatHanh")
+            signingConfig = signingConfigs.findByName("khoaCHINH")
+        }
+        // Bản thử gửi người dùng: thu gọn y như bản chính, ký bằng khóa thử cố định, mã app riêng.
+        create("thu") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".thu"
+            versionNameSuffix = "-thu" + (System.getenv("GITHUB_RUN_NUMBER")?.let { ".$it" } ?: "")
+            signingConfig = signingConfigs.findByName("khoaTHU")
         }
     }
     buildFeatures { compose = true; buildConfig = true }

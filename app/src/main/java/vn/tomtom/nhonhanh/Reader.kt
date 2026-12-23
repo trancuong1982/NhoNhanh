@@ -54,9 +54,18 @@ class Reader(private val repo: Repo, private val render: (java.io.File, Int, Int
     }
 
     private suspend fun page(a: Attachment, n: Int, b: Bitmap): Boolean {
-        val lines = recognize(b)
-        return repo.machineText(a.id, n, "ocr", Layout.rows(lines), Layout.pack(lines))
+        var lines = recognize(b)
+        var turned = false
+        // Ảnh chụp ngang hoặc ngược mà máy ảnh không ghi chiều: thử xoay rồi mới kết luận không nhận ra chữ.
+        if (a.isImage && letters(lines) < 4) for (deg in listOf(90f, 270f, 180f)) {
+            val t = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(deg) }, true)
+            val l = try { recognize(t) } finally { if (t !== b) t.recycle() }
+            if (letters(l) >= 8 && letters(l) > letters(lines)) { lines = l; turned = true }
+        }
+        // Vị trí dòng chỉ đúng với ảnh đứng nguyên chiều, nên ảnh phải xoay thì không tô vàng.
+        return repo.machineText(a.id, n, "ocr", Layout.rows(lines), if (turned) null else Layout.pack(lines))
     }
+    private fun letters(l: List<Line>) = l.sumOf { x -> x.text.count { it.isLetterOrDigit() } }
 
     /**
      * Từng trang có trạng thái riêng. Chữ có thật thì lấy ngay; trang scan ít thì đọc luôn, nhiều thì chờ người dùng yêu cầu.
@@ -120,6 +129,7 @@ class ReadJob : JobService() {
     private var job: Job? = null
     override fun onStartJob(p: JobParameters): Boolean {
         val app = application as App
+        if (app.broken != null) return false
         job = app.scope.launch { val ok = runCatching { app.reader.drain() }.isSuccess; jobFinished(p, !ok) }
         return true
     }

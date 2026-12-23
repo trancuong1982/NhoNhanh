@@ -1,5 +1,6 @@
 package vn.tomtom.nhonhanh
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -8,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -37,6 +40,7 @@ open class NhoWidget : AppWidgetProvider() {
     override fun onDeleted(c: Context, ids: IntArray) = ids.forEach { WidgetConf(c, it).clear() }
     private fun run(c: Context, ids: IntArray) {
         val app = c.applicationContext as App
+        if (app.broken != null) return
         val done = goAsync()
         app.scope.launch { try { ids.forEach { Widgets.draw(app, it) } } finally { done?.finish() } }
     }
@@ -55,10 +59,10 @@ object Widgets {
     fun ids(c: Context) = AppWidgetManager.getInstance(c).let { m -> kinds.flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() } }
 
     /** Gộp nhiều thay đổi liền nhau thành một lần vẽ. Chỉ chạy khi dữ liệu đổi, không hẹn giờ. */
-    fun refresh(c: Context) {
+    fun refresh(c: Context, wait: Long = 500) {
         val app = c.applicationContext as App
         job?.cancel()
-        job = app.scope.launch { delay(500); ids(app).forEach { runCatching { draw(app, it) } } }
+        job = app.scope.launch { delay(wait); ids(app).forEach { runCatching { draw(app, it) } }; runCatching { tick(app) } }
     }
 
     private fun go(app: App, id: Int, to: String): PendingIntent = PendingIntent.getActivity(app, 0,
@@ -68,10 +72,32 @@ object Widgets {
     suspend fun draw(app: App, id: Int) {
         val m = AppWidgetManager.getInstance(app)
         val kind = m.getAppWidgetInfo(id)?.provider?.className ?: return
-        m.updateAppWidget(id, build(app, id, kind, m.getAppWidgetOptions(id)))
+        val o = m.getAppWidgetOptions(id)
+        val views = if (kind == QuickWidget::class.java.name || kind == BarWidget::class.java.name) build(app, id, kind, 0) else {
+            // Vẽ cho đúng từng cỡ launcher báo: dọc và ngang có chiều cao khác nhau.
+            @Suppress("DEPRECATION") val sizes = if (Build.VERSION.SDK_INT >= 31) o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty() else emptyList()
+            if (Build.VERSION.SDK_INT >= 31 && sizes.isNotEmpty()) RemoteViews(sizes.distinct().take(16).associateWith { build(app, id, kind, it.height.toInt()) })
+            else RemoteViews(build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)), build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)))
+        }
+        m.updateAppWidget(id, views)
     }
 
-    suspend fun build(app: App, id: Int, kind: String, size: Bundle): RemoteViews {
+    /** Lúc kế tiếp danh sách "7 ngày tới" có thêm mục. Không có mục nào sắp vào thì không hẹn gì. */
+    fun nextTick(times: List<Long>, now: Long): Long? = times.map { it - WEEK }.filter { it > now }.minOrNull()
+
+    /** Hẹn đúng một lần vẽ lại, không đánh thức máy. Tính lại mỗi khi dữ liệu, giờ hoặc múi giờ đổi. */
+    private suspend fun tick(app: App) {
+        val am = app.getSystemService(AlarmManager::class.java)
+        val p = PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(Remind.TICK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val has = AppWidgetManager.getInstance(app).getAppWidgetIds(ComponentName(app, DueWidget::class.java)).isNotEmpty()
+        val t = if (has) nextTick(app.repo.dao.remindTimes(), System.currentTimeMillis()) else null
+        if (t == null) am.cancel(p) else am.set(AlarmManager.RTC, t + 1000, p)
+    }
+
+    /** Số dòng vừa với chiều cao thật, có tính cỡ chữ của máy. Thiếu chỗ thì bớt dòng, không ép chữ. */
+    fun rows(height: Int, big: Boolean, fontScale: Float): Int = ((height - 54) / maxOf(34f, (if (big) 17f else 14f) * fontScale * 1.45f + 8)).toInt().coerceIn(1, 6)
+
+    suspend fun build(app: App, id: Int, kind: String, height: Int, now: Long = System.currentTimeMillis()): RemoteViews {
         val f = WidgetConf(app, id)
         val pk = app.packageName
         return when (kind) {
@@ -87,9 +113,8 @@ object Widgets {
             else -> {
                 val pin = kind == PinWidget::class.java.name
                 val due = kind == DueWidget::class.java.name
-                val h = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160).takeIf { it > 0 } ?: 160
-                val rows = ((h - 56) / (if (f.big) 40 else 34)).coerceIn(1, 4)
-                val list = if (due) app.repo.dao.widgetDue(System.currentTimeMillis() + 7 * 86_400_000L, rows) else if (pin) app.repo.dao.widgetPinned(f.group, rows) else app.repo.dao.widgetRecent(rows)
+                val rows = rows(height, f.big, app.resources.configuration.fontScale)
+                val list = if (due) app.repo.dao.widgetDue(now + WEEK, rows) else if (pin) app.repo.dao.widgetPinned(f.group, rows) else app.repo.dao.widgetRecent(rows)
                 RemoteViews(pk, R.layout.w_list).apply {
                     paint(this, f)
                     setTextViewText(R.id.w_title, if (due) "Cần xem lại" else if (pin) "Đã ghim" else "Gần đây")
@@ -126,5 +151,6 @@ object Widgets {
         v.setInt(R.id.w_root, "setBackgroundResource", if (d) R.drawable.w_bg_dark else R.drawable.w_bg_light)
         if (v.layoutId == R.layout.w_list) { v.setTextColor(R.id.w_title, if (d) Color.WHITE else INK); v.setTextColor(R.id.w_empty, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }
     }
+    private const val WEEK = 7 * 86_400_000L
     private const val INK = 0xFF14151C.toInt()
 }

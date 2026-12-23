@@ -51,7 +51,7 @@ class LoiBienTest {
         else {
             assertEquals(k, x.files.size); assertEquals(5 - k, so.count { it.state == "failed" }); assertEquals(k, so.count { it.state == "done" })
             assertEquals("lưu rồi vẫn phải nhớ là thiếu", id, r2.save(id, "", "năm tệp")); assertEquals(5 - k, r2.dao.intakeOf(id).count { it.state == "failed" })
-            r2.dao.clearIntake(id); r2.receive(id, nam().take(5 - k).map(::uri)); r2.copyWaiting()
+            r2.refillMany(id, nam().take(5 - k).map(::uri))
             assertEquals("chọn lại phần thiếu", 5, r2.dao.get(id)!!.files.size); assertEquals("năm tệp", r2.dao.get(id)!!.note.body); assertTrue(r2.dao.intakeOf(id).isEmpty())
         }
     }
@@ -60,6 +60,16 @@ class LoiBienTest {
     @Test fun nhapNgatO5() = ngatO(5, true)
     @Test fun nhapNgatO0MatQuyen() = ngatO(0, false)
     @Test fun nhapNgatO2MatQuyen() = ngatO(2, false)
+    @Test fun chonLaiTungTepGiuPhanConThieu() = runBlocking {
+        val f = nam(); var n = 0; val r1 = mo { if (n++ >= 2) throw CancellationException("tắt") else Long.MAX_VALUE }; r1.receive("m", f.map(::uri)); runCatching { r1.copyWaiting() }; f.drop(2).forEach { it.delete() }
+        var r = mo(); r.copyWaiting(); r.save("m", "", "năm tệp")
+        fun thieu() = runBlocking { r.dao.intakeOf("m").filter { it.state == "failed" } }
+        assertEquals(3, thieu().size); assertEquals("nhớ tên tệp thiếu", f[2].name, thieu()[0].name); assertNotNull(thieu()[0].size)
+        r.refill(thieu()[0].id, uri(nam()[0])); assertEquals(3, r.dao.get("m")!!.files.size); assertEquals(2, thieu().size); assertEquals(5, r.dao.intakeOf("m").size)
+        r = mo(); r.copyWaiting(); assertEquals("mở lại app vẫn nhớ còn thiếu 2", 2, thieu().size)
+        r.refill(thieu()[0].id, uri(f[0])); assertEquals("chọn nhầm tệp đã có thì không nhân đôi", 3, r.dao.get("m")!!.files.size); assertEquals(2, thieu().size); assertTrue(thieu().any { it.error!!.contains("đã có") })
+        r.refillMany("m", nam().take(1).map(::uri)); assertEquals(1, thieu().size); r.giveUp("m"); assertTrue(r.dao.intakeOf("m").isEmpty()); assertEquals(4, r.dao.get("m")!!.files.size)
+    }
     @Test fun nhapThieuDungLuong() = runBlocking {
         var n = 0; val r = mo { if (n++ >= 3) 1000 else Long.MAX_VALUE }
         r.receive("d", nam().map(::uri)); r.copyWaiting()

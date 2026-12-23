@@ -41,7 +41,10 @@ class Remind(private val app: App) {
         val fired = plan.fire(now, zone)
         val p = fired ?: plan
         if (p != r.plan) app.repo.saveFired(id, p)
-        if (fired != null) show(f, fired.dueAt!!) else if (!p.due) notes.cancel(id, 1)
+        if (fired != null) show(f, fired.dueAt!!)
+        else if (!p.due) notes.cancel(id, 1)
+        // Thông báo đang treo phải theo đúng tên và mức riêng tư hiện tại.
+        else if (notes.activeNotifications.any { it.tag == id && it.id == 1 }) show(f, p.dueAt!!)
         val n = p.next
         if (n == null) cancel(id) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, n, alarm(id, PendingIntent.FLAG_UPDATE_CURRENT)!!)
         Unit
@@ -49,7 +52,13 @@ class Remind(private val app: App) {
 
     private fun cancel(id: String) { alarm(id, PendingIntent.FLAG_NO_CREATE)?.let { alarms.cancel(it); it.cancel() } }
 
-    suspend fun syncAll() = app.repo.dao.reminded().forEach { sync(it) }
+    suspend fun syncAll() = (app.repo.dao.reminded() + shown()).distinct().forEach { sync(it) }
+
+    /** Các ghi nhớ đang có thông báo treo, kể cả khi ghi nhớ đó không còn trong sổ. */
+    private fun shown() = notes.activeNotifications.filter { it.id == 1 }.mapNotNull { it.tag }
+
+    /** Gọi ngay khi bật khóa: gỡ tên khỏi mọi thông báo đang treo. */
+    suspend fun redact() = shown().forEach { sync(it) }
 
     private fun show(f: Full, turn: Long) {
         if (!allowed()) return
@@ -57,7 +66,7 @@ class Remind(private val app: App) {
         fun act(a: String) = PendingIntent.getBroadcast(app, 0, Intent(app, RemindReceiver::class.java).setAction(a).setData(link(id).buildUpon().appendQueryParameter("lan", "$turn").build()), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(link(id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        fun base() = Notification.Builder(app, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Đến lúc xem lại ghi nhớ").setContentIntent(open).setAutoCancel(true)
+        fun base() = Notification.Builder(app, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle("Đến lúc xem lại ghi nhớ").setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true)
         val n = base().setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base().build())
             .addAction(Notification.Action.Builder(null, "Đã xem", act(SEEN)).build())
             .addAction(Notification.Action.Builder(null, "Nhắc sau 1 giờ", act(LATER)).build())
@@ -73,6 +82,7 @@ class Remind(private val app: App) {
     companion object {
         const val CH = "nhac"
         const val FIRE = "vn.tomtom.nhonhanh.FIRE"
+        const val TICK = "vn.tomtom.nhonhanh.TICK"
         const val SEEN = "vn.tomtom.nhonhanh.SEEN"
         const val LATER = "vn.tomtom.nhonhanh.LATER"
     }
@@ -81,6 +91,7 @@ class Remind(private val app: App) {
 class RemindReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val app = c.applicationContext as App
+        if (app.broken != null) return
         val id = i.data?.lastPathSegment
         val turn = i.data?.getQueryParameter("lan")?.toLongOrNull()
         val done = goAsync()
@@ -90,7 +101,8 @@ class RemindReceiver : BroadcastReceiver() {
                     Remind.FIRE -> id?.let { app.remind.sync(it) }
                     Remind.SEEN -> id?.let { app.remind.seen(it, turn) }
                     Remind.LATER -> id?.let { app.remind.later(it, turn = turn) }
-                    else -> app.remind.syncAll()   // khởi động lại, cập nhật app, đổi giờ
+                    Remind.TICK -> Widgets.refresh(app, 0)
+                    else -> { app.remind.syncAll(); Widgets.refresh(app, 0) }   // khởi động lại, cập nhật app, đổi giờ
                 }
             } finally { done.finish() }
         }

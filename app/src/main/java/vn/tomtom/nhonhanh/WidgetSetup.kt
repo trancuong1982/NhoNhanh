@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import vn.tomtom.nhonhanh.ui.Gate
 import vn.tomtom.nhonhanh.ui.NhoTheme
 
 class WidgetSetup : ComponentActivity() {
@@ -27,11 +28,11 @@ class WidgetSetup : ComponentActivity() {
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         setResult(Activity.RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         val kind = AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.className
-        if (kind == null) { finish(); return }
         val app = application as App
+        if (kind == null || app.broken != null) { finish(); return }
         val f = WidgetConf(this, id)
         val list = kind != QuickWidget::class.java.name && kind != BarWidget::class.java.name
-        setContent { NhoTheme { Surface(Modifier.fillMaxSize()) {
+        setContent { NhoTheme { Gate(app) { Surface(Modifier.fillMaxSize()) {
             var act by remember { mutableStateOf(f.act) }
             var theme by remember { mutableIntStateOf(f.theme) }
             var big by remember { mutableStateOf(f.big) }
@@ -70,6 +71,6 @@ class WidgetSetup : ComponentActivity() {
                     setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)); finish()
                 }, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Xong") }
             }
-        } } }
+        } } } }
     }
 }

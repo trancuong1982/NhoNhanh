@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /** Khóa giao diện bằng vân tay, khuôn mặt hoặc mã khóa của máy. Đây không phải mã hóa dữ liệu. */
 class Lock(private val app: Application) : Application.ActivityLifecycleCallbacks {
@@ -23,10 +24,12 @@ class Lock(private val app: Application) : Application.ActivityLifecycleCallback
     private val open = HashSet<Activity>()
 
     fun available() = guard.isDeviceSecure
-    fun set(v: Boolean) { p.edit().putBoolean("on", v).apply(); locked.value = false; open.forEach { secure(it) }; Widgets.refresh(app) }
+    fun set(v: Boolean) { p.edit().putBoolean("on", v).apply(); locked.value = false; open.forEach { secure(it) }; hide() }
+    private fun hide() { val a = app as App; if (a.broken == null) { Widgets.refresh(a, 0); a.scope.launch { a.remind.redact() } } }
     fun unlocked() { locked.value = false }
 
     @Suppress("DEPRECATION")
+    /** null khi máy không còn khóa màn hình. Lúc đó KHÔNG được mở: người dùng phải đặt lại khóa máy. */
     fun prompt() = guard.createConfirmDeviceCredentialIntent("Mở khóa Nhớ Nhanh", "Xác nhận bằng khóa của máy")
 
     // Ẩn nội dung khỏi màn Ứng dụng gần đây khi đã bật khóa.

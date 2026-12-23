@@ -136,6 +136,22 @@ class Chang2Test {
         repo.startEdit(a)!!.let { repo.save(it, "đổi", "nội dung") }; assertTrue("sửa không làm mất nhắc", app.remind.scheduled(a)); assertEquals(t, repo.dao.get(a)!!.reminder!!.at)
         repo.remind(a, null); assertFalse(app.remind.scheduled(a))
     }
+    @Test fun batRiengTuGoTenKhoiThongBaoDangTreo() = runBlocking {
+        val a = luu(body = "lương tháng này"); val t = System.currentTimeMillis() + 60_000; baoSau(a, Plan(t, Repeat.NONE, t)); app.remind.sync(a, t + 1000); delay(500)
+        fun ten() = nm.activeNotifications.first { it.tag == a }.notification.extras.getCharSequence("android.text")?.toString()
+        assertEquals("lương tháng này", ten()); repo.edit(a) { it.copy(isPrivate = true) }; delay(500); assertNull(ten()); repo.edit(a) { it.copy(isPrivate = false) }; delay(500); assertEquals("lương tháng này", ten())
+        try { ins.runOnMainSync { app.lock.set(true) }; delay(1500); assertNull("bật khóa phải gỡ tên ngay", ten()) } finally { ins.runOnMainSync { app.lock.set(false) } }
+        repo.purge(a); delay(500); assertTrue(nm.activeNotifications.none { it.tag == a })
+    }
+    @Test fun nhacSau31ThangVanGiu() = runBlocking {
+        val a = luu(body = "xa"); val t = java.time.ZonedDateTime.now().plusMonths(31).toInstant().toEpochMilli(); baoSau(a, Plan(t, Repeat.NONE, t)); assertTrue(app.remind.scheduled(a)); app.remind.syncAll(); assertEquals(t, repo.dao.get(a)!!.reminder!!.at); assertFalse(repo.dao.get(a)!!.reminder!!.due)
+    }
+    @Test fun ocrAnhXoayVaNghieng() = runBlocking {
+        val b = ve(1000, 600, listOf(Triple("Số seri ABX 778899", 60f, 200f), Triple("Bảo hành tủ lạnh", 60f, 340f)), 64f)
+        fun xoay(d: Float) = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(d) }, true).let { r -> Bitmap.createBitmap(r.width, r.height, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.WHITE); drawBitmap(r, 0f, 0f, null) } } }
+        for (d in listOf(90f, 180f, 270f, 8f)) { val id = luu(anh("x$d.png", xoay(d))); doc(id); Log.i("NNDO", "OCR XOAY $d: " + repo.dao.pieces(id).single().text.replace("\n", " | ")); assertEquals("xoay $d", 1, repo.search("778899").total); repo.purge(id) }
+        val mo = luu(anh("mo.png", Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 40, 24, true), 1000, 600, true))); doc(mo); assertTrue(repo.dao.get(mo)!!.files.single().let { it.textState == "done" && repo.files.file(it.sha256).exists() })
+    }
     @Test fun khongCoQuyenMang() {
         val p = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.toList()
         Log.i("NNDO", "QUYEN $p"); assertFalse(Manifest.permission.INTERNET in p); assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in p)

@@ -44,8 +44,11 @@ fun Main(app: App, open: MutableState<String?>) {
     val holder = rememberSaveableStateHolder()
     fun back() { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex)) }
     fun tab(r: String) { stack.clear(); stack.add("home"); if (r != "home") stack.add(r) }
-    fun create(start: String) { scope.launch { go("edit:${app.repo.newDraft()}:$start") } }
-    fun record() { go("rec:${java.util.UUID.randomUUID()}") }
+    // Chạm nhanh nhiều lần (nút hoặc widget) chỉ mở một ghi nhớ mới.
+    var madeAt by remember { mutableLongStateOf(0L) }
+    fun once(): Boolean { val t = android.os.SystemClock.elapsedRealtime(); if (t - madeAt < 1500) return false; madeAt = t; return true }
+    fun create(start: String) { if (once()) scope.launch { go("edit:${app.repo.newDraft()}:$start") } }
+    fun record() { if (once()) go("rec:${java.util.UUID.randomUUID()}") }
     BackHandler(stack.size > 1) { back() }
     // Mở từ thông báo hoặc widget: đặt lên trên màn đang dở, bấm Quay lại là về đúng chỗ cũ.
     LaunchedEffect(open.value) {

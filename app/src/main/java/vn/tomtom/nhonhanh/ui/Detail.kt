@@ -204,8 +204,9 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean, 
     val withText = pieces.filter { it.text.isNotBlank() }
     if (withText.isEmpty()) {
         if (a.textState == TextState.DONE) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (a.isPdf) "Không thấy chữ trong PDF này" else "Không thấy chữ trong ảnh này", Modifier.weight(1f), color = soft)
+            Text(if (a.isPdf) "Máy không nhận ra chữ trong PDF này" else "Máy không nhận ra chữ trong ảnh này. Ảnh mờ hoặc nghiêng nhiều có thể vẫn có chữ.", Modifier.weight(1f), color = soft)
             if (!locked && a.isImage) TextButton({ editing = pieces.firstOrNull() ?: Piece(a.id, 0, "manual", updatedAt = 0) }) { Text("Tự nhập") }
+            if (!locked) TextButton({ app.scope.launch { app.repo.readAgain(a.id) } }) { Text("Đọc lại") }
         }
         return
     }
@@ -416,7 +417,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
                         tab == 2 -> "Chưa sửa. Tìm kiếm đang dùng chữ máy đọc."
                         piece?.state == PageState.FAILED -> "Máy không đọc được trang này."
                         piece == null || piece.state == PageState.WAITING || piece.state == PageState.READING -> "Trang này chưa đọc chữ."
-                        else -> "Không thấy chữ trên trang này."
+                        else -> "Máy không nhận ra chữ trên trang này."
                     }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (note.note.deletedAt == null) Row {
                         TextButton({ editing = piece ?: Piece(cur.a.id, cur.page, "manual", updatedAt = 0) }) { Text("Sửa chữ") }
