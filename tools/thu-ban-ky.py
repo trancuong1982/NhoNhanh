@@ -19,6 +19,17 @@ def nodes():
         b = list(map(int, re.findall(r"\d+", g("bounds"))))
         if len(b) == 4: out.append((g("text"), g("content-desc"), g("class"), ((b[0]+b[2])//2, (b[1]+b[3])//2), g("checked")))
     return out
+_nodes = nodes
+def nodes():
+    """Máy ảo CI hay treo trình khởi chạy: bấm Chờ rồi đọc lại. Nếu chính Nhớ Nhanh bị treo hoặc dừng thì là lỗi, không bỏ qua."""
+    for _ in range(8):
+        l = _nodes(); b = [t for t, *_ in l if "isn't responding" in t or "keeps stopping" in t or "has stopped" in t]
+        if not b: return l
+        if any("Nhớ Nhanh" in t for t in b): shot("loi"); raise SystemExit(f"LOI: app bị treo hoặc dừng: {b}")
+        print("MAY AO:", b[0], flush=True); c = [c for t, d, k, c, _ in l if t in ("Wait", "Close app")]
+        if c: sh(f"input tap {c[-1][0]} {c[-1][1]}")
+        time.sleep(3)
+    return l
 def texts(): return [t or d for t, d, *_ in nodes() if t or d]
 def find(s, exact=True, n=0):
     l = [c for t, d, k, c, _ in nodes() if (s in (t, d) if exact else s in t or s in d)]
@@ -44,7 +55,7 @@ def home(): sh(f"am force-stop {P}"); sh(f"monkey -p {P} -c android.intent.categ
 def say(s): print("DAT:", s, flush=True)
 def note(s): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{s}' -n {P}/vn.tomtom.nhonhanh.ShareActivity"); tap("Lưu"); time.sleep(2)
 
-sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true")
+sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"); time.sleep(20); nodes()
 adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
 adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
@@ -69,7 +80,7 @@ backup_screen(); pick(); typ(0, "saibet123"); tap("Tiếp tục"); wait("Sai m�
 pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); shot("3-xem-truoc"); tap("Không"); wait("Sao lưu có mật khẩu"); home(); wait("chi_co_sau_khi_cai_lai"); say("bấm Không thì không đổi gì")
 backup_screen(); pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); shot("4-sau-khoi-phuc"); tap("Đóng")
 home(); wait("ghi_nho_truoc_khi_cai_de"); assert not find("chi_co_sau_khi_cai_lai"); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False); say("gỡ app, cài lại, khôi phục: đủ ghi nhớ, ảnh và chữ đã đọc")
-backup_screen(); tap("Quay lại", sec=5) if False else None
+backup_screen(); time.sleep(1)
 c = [c for t, d, k, c, _ in nodes() if t == "Quay lại"]; sh(f"input tap {c[-1][0]} {c[-1][1]}"); time.sleep(1); wait("Quay lại dữ liệu", False); c = [c for t, d, k, c, _ in nodes() if t == "Quay lại"]; sh(f"input tap {c[-1][0]} {c[-1][1]}")
 wait("Đã quay lại sổ trước", False, 60); tap("Đóng"); home(); wait("chi_co_sau_khi_cai_lai"); say("quay lại sổ trước khi khôi phục")
 
