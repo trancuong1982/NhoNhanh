@@ -36,14 +36,14 @@ import java.util.Locale
 
 /** Che toàn bộ app cho tới khi mở khóa. Màn đang dở được giữ lại, mở khóa xong về đúng chỗ. */
 @Composable
-fun Gate(app: App, content: @Composable () -> Unit) {
+fun Gate(app: App, auto: Boolean = true, content: @Composable () -> Unit) {
     val locked by app.lock.locked.collectAsState()
     val hold = rememberSaveableStateHolder()
     if (!locked) { hold.SaveableStateProvider("app") { content() }; return }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) app.lock.unlocked() }
     fun open() { val i = app.lock.prompt(); if (i == null) app.lock.unlocked() else ask.launch(i) }
     var asked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!asked) { asked = true; open() } }
+    LaunchedEffect(Unit) { if (auto && !asked) { asked = true; open() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Text("Nhớ Nhanh đang khóa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

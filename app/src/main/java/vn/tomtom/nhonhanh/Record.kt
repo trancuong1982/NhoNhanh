@@ -160,7 +160,7 @@ class RecordService : Service() {
         suspend fun recover(app: App) {
             dir(app).listFiles()?.forEach { f ->
             if (f.name.endsWith(".m4a")) f.delete()
-            else if (f.name.endsWith(".aac") && app.rec.value.noteId != f.name.removeSuffix(".aac")) {
+            else if (f.name.endsWith(".aac") && !(app.rec.value.noteId == f.name.removeSuffix(".aac") && app.rec.value.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING))) {
                 val id = f.name.removeSuffix(".aac")
                 if (app.repo.dao.session(id) == null && f.length() >= 200) app.repo.newDraft(id = id, body = "Bản ghi âm bị ngắt giữa chừng")
                 keep(app, id, f)

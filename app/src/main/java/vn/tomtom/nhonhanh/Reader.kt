@@ -48,6 +48,7 @@ class Reader(private val repo: Repo, private val render: (java.io.File, Int, Int
             }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Throwable) {
+            if (BuildConfig.DEBUG) android.util.Log.i("NNDO", "DOC LOI ${e.javaClass.name}: ${e.message?.take(80)}")
             repo.textDone(a.id, TextState.FAILED, if (e is Pdf.Locked) e.message else "Không đọc được chữ từ tệp này")
         }
     }

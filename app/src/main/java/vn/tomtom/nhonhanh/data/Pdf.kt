@@ -14,9 +14,24 @@ object Pdf {
     /** Android 15 trở lên lấy được chữ thật trong PDF. Máy cũ hơn chỉ đọc được qua nhận dạng ảnh trang. */
     val realText get() = Build.VERSION.SDK_INT >= 35
 
+    /**
+     * Android 8 đếm sai số lần dùng thư viện PDF khi gặp tệp hỏng, làm mọi PDF sau đó không mở được cho tới khi khởi động lại app.
+     * Giữ sẵn một PDF trống luôn mở, và mở thêm một sau mỗi lần hỏng, để thư viện không bị hệ thống đóng nhầm.
+     */
+    private val keep = ArrayList<PdfRenderer>()
+    private fun hold() {
+        if (Build.VERSION.SDK_INT > 28) return
+        runCatching {
+            val f = File.createTempFile("trong", ".pdf")
+            android.graphics.pdf.PdfDocument().run { finishPage(startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(10, 10, 1).create())); f.outputStream().use { writeTo(it) }; close() }
+            keep += PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)); f.delete()
+        }
+    }
+
     private fun <T> open(f: File, use: (PdfRenderer) -> T): T = synchronized(this) {
+        if (keep.isEmpty()) hold()
         ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-            val r = try { PdfRenderer(fd) } catch (e: SecurityException) { throw Locked() }
+            val r = try { PdfRenderer(fd) } catch (e: SecurityException) { hold(); throw Locked() } catch (e: Exception) { hold(); throw e }
             try { use(r) } finally { r.close() }
         }
     }

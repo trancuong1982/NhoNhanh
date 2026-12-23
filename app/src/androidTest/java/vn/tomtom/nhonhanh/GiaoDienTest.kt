@@ -94,7 +94,7 @@ class GiaoDienTest {
     }
     @Test fun khoaCheNoiDung() {
         app.lock.locked.value = true
-        try { ui.setContent { NhoTheme { Gate(app) { androidx.compose.material3.Text("bí mật") } } }; ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.runOnIdle { app.lock.unlocked() }; ui.onNodeWithText("bí mật").assertIsDisplayed() } finally { app.lock.unlocked() }
+        try { ui.setContent { NhoTheme { Gate(app, auto = false) { androidx.compose.material3.Text("bí mật") } } }; ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.runOnIdle { app.lock.unlocked() }; ui.onNodeWithText("bí mật").assertIsDisplayed() } finally { app.lock.unlocked() }
     }
 
     private fun chu(v: View): List<String> = if (v is ViewGroup) (0 until v.childCount).flatMap { chu(v.getChildAt(it)) } else listOfNotNull((v as? TextView)?.takeIf { it.visibility == View.VISIBLE }?.text?.toString())
@@ -109,9 +109,9 @@ class GiaoDienTest {
             lop.forEach { k -> val t = chu(ve(902, k)); assertTrue("$k $t", t.any { "Lương" in it }); assertTrue(t.none { "tuyệt đối" in it }) }
             assertTrue("cấu hình từng widget độc lập", chu(ve(901, lop[0])).none { "Lương" in it })
             assertTrue("thấp thì bớt dòng", chu(ve(902, lop[0], 80)).count { it.contains("/") } < chu(ve(902, lop[0], 220)).count { it.contains("/") } || chu(ve(902, lop[0], 80)).count { it.contains("/") } == 1)
-            app.lock.set(true); assertTrue("khóa app thì ẩn hết", chu(ve(902, lop[0])).none { "Lương" in it }); app.lock.set(false)
+            ui.runOnUiThread { app.lock.set(true) }; assertTrue("khóa app thì ẩn hết", chu(ve(902, lop[0])).none { "Lương" in it }); ui.runOnUiThread { app.lock.set(false) }
             ve(901, QuickWidget::class.java); ve(901, BarWidget::class.java)
-        } finally { app.lock.set(false); WidgetConf(app, 902).clear(); runBlocking { app.repo.purge(a); app.repo.purge(b) } }
+        } finally { ui.runOnUiThread { app.lock.set(false) }; WidgetConf(app, 902).clear(); runBlocking { app.repo.purge(a); app.repo.purge(b) } }
     }
     @Test fun moGhiNhoDaXoaKhongMoNham() {
         ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("note:khong-ton-tai") }) } }

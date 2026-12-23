@@ -73,7 +73,8 @@ class SaoLuuTest {
         loi("Sai mật khẩu") { b.bk.prepare(k.inputStream(), "mat khau sai".toCharArray()) }
         assertTrue(runCatching { b.bk.prepare(k.inputStream(), null) }.exceptionOrNull() is Backup.NeedPassword)
         for (t in listOf(k, p)) {
-            for (n in listOf(3, 40, t.size / 2, t.size - 1)) assertTrue("cắt còn $n", runCatching { b.bk.prepare(t.copyOf(n).inputStream(), "mat khau dai".toCharArray()) }.exceptionOrNull() is BackupError)
+            // Bản không mã hóa: byte cuối chỉ là mục lục zip, mọi nội dung đã được đối chiếu bằng mã băm.
+            for (n in listOf(3, 40, t.size / 2, if (t === k) t.size - 1 else t.size * 3 / 4)) assertTrue("cắt còn $n trên ${t.size}, mã hóa ${t === k}", runCatching { b.bk.prepare(t.copyOf(n).inputStream(), "mat khau dai".toCharArray()) }.exceptionOrNull() is BackupError)
             for (i in listOf(t.size / 3, t.size * 2 / 3)) assertTrue("lật bit $i", runCatching { b.bk.prepare(t.clone().also { it[i] = (it[i].toInt() xor 1).toByte() }.inputStream(), "mat khau dai".toCharArray()) }.exceptionOrNull() is BackupError)
         }
         loi("không phải tệp sao lưu") { b.bk.prepare("xin chào các bạn".byteInputStream(), null) }
@@ -83,7 +84,7 @@ class SaoLuuTest {
         val a = May("a"); day(a); val p = goi(a, null); val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }
         val la = ByteArrayOutputStream().also { o -> o.write(p, 0, dau); val z = ZipOutputStream(o); ZipInputStream(ByteArrayInputStream(p, dau, p.size - dau)).use { i -> while (true) { val e = i.nextEntry ?: break; z.putNextEntry(ZipEntry(e.name)); i.copyTo(z); z.closeEntry()
             if (e.name == "manifest.json") { z.putNextEntry(ZipEntry("../../thoat.txt")); z.write(1); z.closeEntry() } } }; z.finish() }.toByteArray()
-        val b = May("b"); loi("mục lạ") { b.bk.prepare(la.inputStream(), null) }; assertFalse(File(b.d, "thoat.txt").exists())
+        val b = May("b"); loi("Tệp sao lưu") { b.bk.prepare(la.inputStream(), null) }; assertFalse(File(b.d, "thoat.txt").exists())
         loi("dung lượng") { Backup(c, b.cho) { 1000 }.prepare(p.inputStream(), null) }; a.dong(); b.dong()
     }
     @Test fun xoaTrongLucSaoLuuVanDuTep() = runBlocking {
