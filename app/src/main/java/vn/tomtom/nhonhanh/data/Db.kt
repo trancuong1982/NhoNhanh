@@ -77,7 +77,7 @@ data class Full(
 }
 
 @Dao
-interface Dao {
+interface NoteDao {
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC")
     fun active(): Flow<List<Full>>
 
@@ -125,7 +125,7 @@ interface Dao {
 
 @Database(entities = [Note::class, Attachment::class, Tag::class, Collection::class, NoteFts::class], version = 1, exportSchema = true)
 abstract class Db : RoomDatabase() {
-    abstract fun dao(): Dao
+    abstract fun dao(): NoteDao
 
     companion object {
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
