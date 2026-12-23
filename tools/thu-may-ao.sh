@@ -6,7 +6,7 @@ gradle connectedDebugAndroidTest --no-daemon 2>&1 | tee lan1.txt; R=${PIPESTATUS
 # Chỉ đúng hai vết lỗi đó mới được chạy lại MỘT lần, và phải ghi vào ghi chú bản nháp. Lỗi khác vẫn là lỗi.
 # LapTest bên dưới thử cùng thao tác trên app thật, không qua khung này.
 rm -f chay-lai.txt
-if [ $R != 0 ] && grep -qE 'SlotTableKt\.dataAnchor|Calling: arch_disk_io' lan1.txt && [ "$(grep -cE '\] .*FAILED' lan1.txt)" = 1 ]; then
+if [ $R != 0 ] && grep -qE 'SlotTableKt\.dataAnchor|Calling: (arch_disk_io|nn-db)' lan1.txt && [ "$(grep -cE '\] .*FAILED' lan1.txt)" = 1 ]; then
   grep -E '\] .*FAILED' lan1.txt | sed 's/\x1b\[[0-9;]*m//g; s/\[emulator.*//' > chay-lai.txt; echo "CHAY LAI vi loi luong cua khung thu: $(cat chay-lai.txt)"
   gradle connectedDebugAndroidTest --no-daemon; R=$?
 fi

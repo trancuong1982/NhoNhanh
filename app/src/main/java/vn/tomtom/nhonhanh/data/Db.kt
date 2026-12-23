@@ -273,11 +273,13 @@ interface NoteDao {
 
     @Insert suspend fun insert(f: NoteFts)
     @Query("DELETE FROM note_fts WHERE noteId=:id") suspend fun clearIndex(id: String)
+    @Query("DELETE FROM note_fts") suspend fun clearIndexes()
 }
 
 @Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
+    var valve: Valve? = null; private set
 
     companion object {
         const val VERSION = 4
@@ -344,13 +346,13 @@ abstract class Db : RoomDatabase() {
         }
 
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
-        fun open(c: Context, name: String? = "nhonhanh.db"): Db {
+        fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
             return b.addMigrations(M1_2, M2_3, M3_4).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }
-            }).build()
+            }).apply { if (valve != null) { setQueryExecutor(valve); setTransactionExecutor(valve) } }.build().also { it.valve = valve }
         }
     }
 }

@@ -58,6 +58,51 @@ jobs:
           cat ra/nguon-goc.json
       - uses: actions/upload-artifact@v4
         with: { name: ban-build, path: ra }
+  lay-ban-cu:
+    # Lấy đúng APK thu.46 đã phát hành, của một lần build khác. Bản nháp chỉ đọc được bằng quyền ghi, nên quyền đó chỉ có ở bước tải này.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - run: |
+          gh release download thu/0.3.1-thu.46 -p '*.apk' -O cu.apk
+          echo "db5fae537852642814a86bcbdc7bdadaac6286ff545f4ea5f1213a0103764b60  cu.apk" | sha256sum -c
+      - uses: actions/upload-artifact@v4
+        with: { name: ban-cu, path: cu.apk }
+  cai-de-that:
+    needs: [build, lay-ban-cu]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: ban-build, path: ra }
+      - uses: actions/download-artifact@v4
+        with: { name: ban-cu, path: ra }
+      - name: Bật KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tệp mẫu
+        run: |
+          python3 -m pip install -q --break-system-packages pillow
+          python3 - <<'PY'
+          import wave,math,struct
+          from PIL import Image,ImageDraw,ImageFont as F
+          i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),'Serial ABX 778899',fill='black',font=F.load_default(80)); i.save('/tmp/chu.png'); i.save('/tmp/ho_so.pdf')
+          w=wave.open('/tmp/ghi_am.wav','wb'); w.setparams((1,2,16000,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(n/8))) for n in range(80000))); w.close()
+          PY
+      - name: Cài đè từ APK đã phát hành, mất mật khẩu, chen ngang khi thay sổ
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          script: python3 tools/thu-rc.py ra/cu.apk ra/app.apk; R=$?; adb pull /sdcard/nnky || true; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: anh-cai-de, path: nnky }
   ban-ky:
     needs: build
     runs-on: ubuntu-latest
@@ -126,7 +171,7 @@ jobs:
             chay-lai.txt
   # Mỗi lần build có một bản nháp RIÊNG, gắn đúng commit và SHA-256 của chính nó. Không bao giờ ghi đè tệp của bản khác.
   ban-thu:
-    needs: [build, android, ban-ky]
+    needs: [build, android, ban-ky, cai-de-that]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -155,6 +200,7 @@ jobs:
               c=os.path.join(d,'chay-lai.txt')
               if os.path.exists(c): L.append(f"  - Đã chạy lại một lần do lỗi luồng của khung kiểm thử: {open(c).read().strip()}")
           L.append("- App thật, không qua khung kiểm thử: gõ dở rồi bị kéo sang màn khác, 25 lần mỗi máy, không dừng, không mất chữ")
+          L.append("- Cài đè từ chính APK 0.3.1-thu.46 đã phát hành (lần build khác, cùng khóa), dữ liệu và tệp khớp từng byte")
           L.append("\nChưa kiểm trên điện thoại thật.")
           open('ghi-chu.md','w').write('\n'.join(L)); open('ten','w').write(j['versionName'])
           PY

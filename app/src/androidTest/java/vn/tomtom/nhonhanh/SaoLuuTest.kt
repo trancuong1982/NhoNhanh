@@ -62,9 +62,9 @@ class SaoLuuTest {
         val id = app.repo.newDraft(); app.repo.attach(id, tep("nut.png", Mau.anh(77))).getOrThrow(); app.repo.save(id, "", "ghi nhớ thử nút sao lưu")
         for (pw in listOf("matkhau2027", null)) {
             val u = tep("nut-${pw != null}.nnbk", ByteArray(0))
-            j.state.value = ""; j.save(u, pw?.toCharArray()); doi("Said")
+            j.state.value = ""; if (pw != null) j.save(u, pw.toCharArray()) else j.savePlain(u); doi("Said")
             assertTrue("${j.state.value}", "Đã sao lưu đủ và kiểm lại" in j.state.value.toString())
-            val ra = c.contentResolver.openInputStream(u)!!.use { it.readBytes() }; assertTrue(ra.size > 1000)
+            val ra = c.contentResolver.openInputStream(u)!!.use { it.readBytes() }; assertTrue(ra.size > 1000); assertEquals("loại tệp đúng như đã chọn", pw != null, String(ra, 0, 300, Charsets.ISO_8859_1).contains("kdf"))
             // Chọn lại đúng tệp đã có: từ chối và giữ nguyên từng byte.
             j.state.value = ""; j.save(u, "khac12345".toCharArray()); doi("Said"); assertTrue("${j.state.value}", "có sẵn nội dung" in j.state.value.toString())
             assertArrayEquals(ra, c.contentResolver.openInputStream(u)!!.use { it.readBytes() })
@@ -138,6 +138,23 @@ class SaoLuuTest {
             loi(chua) { b.nhan(suaTrong(g, sql)) } }
         hong("fk", "INSERT INTO tag VALUES('khong-co','a','a')", "không nhất quán"); hong("tt", "UPDATE note SET state='la'", ""); hong("sha", "UPDATE attachment SET sha256='../../x'", "không nhất quán"); hong("nhom", "UPDATE note SET collectionId='ma'", "không nhất quán"); hong("vw", "CREATE VIEW v AS SELECT 1", "mục lạ")
         val a = May("cm"); ghi(a, "tìm lại được"); val b = May("cm2"); b.bk.commit(b.nhan(suaTrong(goi(a), "DELETE FROM note_fts"))); b.moLai(); assertEquals("chỉ mục hỏng thì dựng lại", 1, b.r.search("tim lai").total)
+    }
+    /** Chỉ mục đủ 100 dòng, đúng 100 id, nhưng chữ của một ghi nhớ là chữ khác: đếm dòng thì không phát hiện được. */
+    @Test fun chiMucDuIdNhungSaiChuThiTimTheoNoiDungThat() = runBlocking {
+        val a = May("cm100"); val ids = List(100) { i -> ghi(a, "ghi nhớ số $i về dưa hấu$i") }
+        val anh = a.r.newDraft().also { a.r.attach(it, tep("cm.png", Mau.anh(6))).getOrThrow(); a.r.save(it, "Hóa đơn", "", "Bảo hành"); a.r.machineText(a.r.dao.get(it)!!.files[0].id, 0, "ocr", "chữ trong ảnh thật", null) }
+        val hong = suaTrong(goi(a), "UPDATE note_fts SET body='chu cu da bo', files='' WHERE noteId IN ('${ids[42]}','$anh')")
+        val b = May("cm100b"); b.bk.commit(b.nhan(hong)); b.moLai()
+        assertEquals(ids[42], b.r.search("dua hau42").hits.single().full.note.id); assertEquals("chữ sai không còn tìm ra", 0, b.r.search("chu cu da bo").total)
+        assertEquals(anh, b.r.search("chu trong anh that").hits.single().full.note.id); assertEquals(1, b.r.search("bao hanh").total)
+        ids.forEachIndexed { i, id -> assertTrue("$i", b.r.search("dua hau$i").hits.any { it.full.note.id == id }) }
+    }
+    @Test fun muoiNghinGhiNhoKhoiPhucBaoLau() = runBlocking {
+        val a = May("10k"); val tu = "bảng giá mâm lốp xe nhà bếp tiền điện nước máy lạnh sửa chữa khách hàng báo cáo".split(" "); val ran = java.util.Random(3); val luc = System.currentTimeMillis()
+        a.db.openHelper.writableDatabase.run { beginTransaction(); try { repeat(10_000) { i -> execSQL("INSERT INTO note(id,title,body,source,state,pinned,favorite,archived,isPrivate,suggestOff,createdAt,updatedAt) VALUES(?,?,?,'','saved',0,0,0,0,0,?,?)", arrayOf<Any>("n$i", "Tiêu đề $i", List(30) { tu[ran.nextInt(tu.size)] }.joinToString(" ") + " ma$i", luc, luc)) }; setTransactionSuccessful() } finally { endTransaction() } }
+        val t = goi(a); val b = May("10kb"); val buoc = ArrayList<Float>(); val t0 = System.nanoTime(); val m = b.bk.prepare(t.inputStream(), null, { buoc += it }); val ms = (System.nanoTime() - t0) / 1_000_000
+        android.util.Log.i("NNDO", "KHOI PHUC 10000 ghi nho, dung lai chi muc: ${ms}ms"); assertEquals(10_000, m.count("notes")); assertTrue("có báo tiến độ", buoc.size >= 50 && buoc.last() == 1f && buoc == buoc.sorted())
+        b.bk.commit(m); b.moLai(); assertEquals("n9876", b.r.search("ma9876").hits.single().full.note.id); assertTrue("mất $ms ms", ms < 60_000)
     }
     private fun suaTrong(p: ByteArray, sql: String): ByteArray {
         val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }; val muc = LinkedHashMap<String, ByteArray>()
