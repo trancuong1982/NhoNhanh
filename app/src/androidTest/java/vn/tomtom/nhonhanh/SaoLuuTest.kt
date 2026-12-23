@@ -139,6 +139,16 @@ class SaoLuuTest {
         hong("fk", "INSERT INTO tag VALUES('khong-co','a','a')", "không nhất quán"); hong("tt", "UPDATE note SET state='la'", ""); hong("sha", "UPDATE attachment SET sha256='../../x'", "không nhất quán"); hong("nhom", "UPDATE note SET collectionId='ma'", "không nhất quán"); hong("vw", "CREATE VIEW v AS SELECT 1", "mục lạ")
         val a = May("cm"); ghi(a, "tìm lại được"); val b = May("cm2"); b.bk.commit(b.nhan(suaTrong(goi(a), "DELETE FROM note_fts"))); b.moLai(); assertEquals("chỉ mục hỏng thì dựng lại", 1, b.r.search("tim lai").total)
     }
+    /** Chỉ mục đủ 100 dòng, đúng 100 id, nhưng chữ của một ghi nhớ là chữ khác: đếm dòng thì không phát hiện được. */
+    @Test fun chiMucDuIdNhungSaiChuThiTimTheoNoiDungThat() = runBlocking {
+        val a = May("cm100"); val ids = List(100) { i -> ghi(a, "ghi nhớ số $i về dưa hấu$i") }
+        val anh = a.r.newDraft().also { a.r.attach(it, tep("cm.png", Mau.anh(6))).getOrThrow(); a.r.save(it, "Hóa đơn", "", "Bảo hành"); a.r.machineText(a.r.dao.get(it)!!.files[0].id, 0, "ocr", "chữ trong ảnh thật", null) }
+        val hong = suaTrong(goi(a), "UPDATE note_fts SET body='chu cu da bo', files='' WHERE noteId IN ('${ids[42]}','$anh')")
+        val b = May("cm100b"); b.bk.commit(b.nhan(hong)); b.moLai()
+        assertEquals(ids[42], b.r.search("dua hau42").hits.single().full.note.id); assertEquals("chữ sai không còn tìm ra", 0, b.r.search("chu cu da bo").total)
+        assertEquals(anh, b.r.search("chu trong anh that").hits.single().full.note.id); assertEquals(1, b.r.search("bao hanh").total)
+        ids.forEachIndexed { i, id -> assertTrue("$i", b.r.search("dua hau$i").hits.any { it.full.note.id == id }) }
+    }
     private fun suaTrong(p: ByteArray, sql: String): ByteArray {
         val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }; val muc = LinkedHashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(p, dau, p.size - dau)).use { z -> while (true) { val e = z.nextEntry ?: break; muc[e.name] = z.readBytes() } }
