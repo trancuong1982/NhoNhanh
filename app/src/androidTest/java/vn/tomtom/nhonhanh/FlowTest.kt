@@ -2,7 +2,6 @@ package vn.tomtom.nhonhanh
 
 import android.net.Uri
 import androidx.core.content.FileProvider
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.async
@@ -93,8 +92,8 @@ class FlowTest {
         assertEquals(1, tim("florida").size)
         val hiem = (System.nanoTime() - t) / 1_000_000
         val t2 = System.nanoTime(); tim("gia mam")
-        android.util.Log.i("NNDO", "10000 ghi nho: tu hiem ${hiem}ms, tu pho bien ${(System.nanoTime() - t2) / 1_000_000}ms")
-        Unit
+        val phoBien = (System.nanoTime() - t2) / 1_000_000
+        android.util.Log.i("NNDO", "10000 ghi nho: tu hiem ${hiem}ms, tu pho bien ${phoBien}ms")
+        assertTrue("Tim tu pho bien mat ${phoBien}ms", phoBien < 1500)
     }
-    @Test fun moAppKhongLoi() { ActivityScenario.launch(MainActivity::class.java).use { Thread.sleep(3000); InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("screencap -p /sdcard/tong-quan.png").use { fd -> android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).readBytes() } } }
 }

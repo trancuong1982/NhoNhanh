@@ -38,7 +38,7 @@ class FileStore(private val c: Context) {
         }
         if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
         if (declaredSize > 0 && declaredSize + RESERVE > blobs.usableSpace) throw IOException("Máy không đủ dung lượng trống")
-        val out = File.createTempFile("in", null, tmp)
+        val out = File.createTempFile("nhap", null, tmp)
         try {
             val md = MessageDigest.getInstance("SHA-256")
             var size = 0L

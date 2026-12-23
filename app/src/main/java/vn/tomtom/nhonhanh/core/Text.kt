@@ -11,6 +11,11 @@ object Text {
         Normalizer.normalize(s, Normalizer.Form.NFD).replace(marks, "")
             .replace('đ', 'd').replace('Đ', 'D').lowercase()
 
+    // Bỏ dấu từng ký tự khi tô sáng: nhớ kết quả vì chữ Việt chỉ có vài trăm ký tự khác nhau.
+    private val folded1 = arrayOfNulls<String>(0x2000)
+    private fun fold(c: Char): String =
+        if (c.code < folded1.size) folded1[c.code] ?: fold(c.toString()).also { folded1[c.code] = it } else fold(c.toString())
+
     /** Bản đưa vào chỉ mục: chỉ còn chữ và số, cách nhau một dấu cách. "265/60R18" thành "265 60r18". */
     fun index(s: String): String {
         val b = StringBuilder()
@@ -42,7 +47,7 @@ object Text {
         val folded = StringBuilder()
         val from = ArrayList<Int>()
         original.forEachIndexed { i, c ->
-            for (f in fold(c.toString())) {
+            for (f in fold(c)) {
                 val x = if (f.isLetterOrDigit()) f else ' '
                 if (x == ' ' && (folded.isEmpty() || folded.last() == ' ')) continue
                 folded.append(x); from += i
