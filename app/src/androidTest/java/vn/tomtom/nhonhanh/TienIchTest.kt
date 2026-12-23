@@ -160,8 +160,10 @@ class TienIchTest {
         duLieu(); val man = mutableStateOf<String?>(null)
         ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(true)) { NhoTheme { Main(app, man) } } }
         listOf("settings" to "Cài đặt", "backup" to "Khôi phục từ tệp", "unread" to "Tệp chưa đọc xong", "drafts" to "Bản nháp").forEach { (m, t) ->
-            man.value = m; cho(t); val b = ui.onAllNodesWithText(t)[0].captureToImage().let { i -> IntArray(i.width * i.height).also { a -> i.toPixelMap().buffer.copyInto(a) } }
-            fun sang(c: Int) = (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000; val max = b.maxOf(::sang); val min = b.minOf(::sang); assertTrue("$m: chữ và nền quá gần nhau, $min tới $max", max - min > 110)
+            man.value = m; cho(t)
+            val px = ui.onAllNodesWithText(t)[0].captureToImage().toPixelMap().buffer
+            val sang = px.map { c -> (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
+            assertTrue("$m: chữ và nền quá gần nhau, ${sang.min()} tới ${sang.max()}", sang.max() - sang.min() > 110)
         }
     }
 
