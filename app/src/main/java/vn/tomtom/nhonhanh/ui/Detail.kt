@@ -67,7 +67,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
     val intake by remember(id) { repo.dao.watchIntake(id) }.collectAsState(emptyList())
     val n = f.note
     val trashed = n.deletedAt != null
-    fun change() { scope.launch { repo.startEdit(id)?.let { go("edit:$it:") } } }
+    fun change() = go("change:$id")
 
     if (moving) MoveDialog(collections, { moving = false }) { to -> moving = false; scope.launch { repo.move(listOf(id), to) } }
     if (planning) PlanDialog(app, f) { planning = false }
