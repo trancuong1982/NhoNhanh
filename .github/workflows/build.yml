@@ -82,6 +82,8 @@ jobs:
         if: always()
         with: { name: anh-ban-ky, path: nnky }
   android:
+    # [ky] trong lời ghi commit: chỉ chạy bài thử APK đã ký. Khi đó không tạo bản nháp.
+    if: ${{ !contains(github.event.head_commit.message, '[ky]') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
