@@ -67,10 +67,7 @@ class App : Application() {
     private val watch = object : androidx.room.InvalidationTracker.Observer(arrayOf("note", "attachment", "reminder")) { override fun onInvalidated(tables: Set<String>) = Widgets.refresh(this@App) }
 
     /** Mở lại app bằng tiến trình mới để dữ liệu vừa khôi phục được nạp từ đầu. Là biến để bài thử dừng lại được ở đây. */
-    var restart: () -> Unit = {
-        runCatching { startActivity(android.content.Intent.makeRestartActivityTask(android.content.ComponentName(this, MainActivity::class.java))) }
-        Runtime.getRuntime().exit(0)
-    }
+    var restart: () -> Unit = { Reopen.go(this) }
     val rec = MutableStateFlow(Rec())
 
     /** Số bản ghi âm gốc chưa đưa được vào ghi nhớ. */
@@ -90,6 +87,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (Reopen.here()) return
         // Phải xong trước khi bất cứ ai mở cơ sở dữ liệu.
         if (BuildConfig.DEBUG) backup.swap.hook = { at -> java.io.File(filesDir, "ngat-o").let { if (it.exists() && it.readText() == at) { it.delete(); android.os.Process.killProcess(android.os.Process.myPid()); Thread.sleep(5000) } } }
         broken = runCatching { backup.swap.resume() }.getOrElse { "Chưa mở được dữ liệu (${it.message})." }

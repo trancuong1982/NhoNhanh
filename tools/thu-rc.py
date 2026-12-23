@@ -82,6 +82,8 @@ def ca_khoa():
     def backup_screen(): vao(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")
     ten = "bật khóa app, khóa ngay"
     ca(ten, lambda: time.sleep(2)); backup_screen = cu_bs
+    # Tắt khóa app trước khi gỡ PIN của máy, nếu không app sẽ giữ khóa (đúng thiết kế).
+    vao(); tap("Cài đặt"); y = scroll_to("Khóa app"); sh(f"input tap {w-90} {y[1]+60}"); time.sleep(2); sh("input text 2580"); sh("input keyevent 66"); time.sleep(2); home(); wait("Cài đặt")
     sh("locksettings clear --old 2580")
 
 chuan_bi(); sh("mkdir -p /sdcard/nnky")
@@ -125,8 +127,11 @@ def thay(chen, lui=False):
         nut("Quay lại"); wait("Quay lại dữ liệu", False); c = [c for t, d, k, c, _ in nodes() if t == "Quay lại"][-1]
     else:
         pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); c = wait("Thay dữ liệu")
-    sh(f"input tap {c[0]} {c[1]}; {chen}"); time.sleep(6)
-    sh(f"am force-stop {P}"); home(); 
+    truoc = pid(); sh(f"input tap {c[0]} {c[1]}; {chen}")
+    t = time.time()
+    while time.time() - t < 40 and (pid() in ("", truoc) or not find("Dữ liệu của app")): time.sleep(.5)
+    assert pid() not in ("", truoc) and find("Dữ liệu của app"), f"app không tự mở lại sau khi thay sổ: {texts()}"
+    sh(f"am force-stop {P}"); home()
     if find("Đóng"): tap("Đóng")
     khong_dung()
 for i, chen in enumerate([SH, W, "input keyevent 4; input keyevent 4", f"sleep 0.1; {SH}; {W}", f"{W}; input keyevent 4; {SH}", f"input tap 300 1200; sleep 0.3; {SH}"]):
