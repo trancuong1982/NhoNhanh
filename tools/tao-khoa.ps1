@@ -23,6 +23,7 @@ foreach ($k in @(@('THU', 'Nho Nhanh Thu'), @('CHINH', 'Nho Nhanh'))) {
     }
 }
 Set-Clipboard ' '
+Write-Host "`nNếu anh có bật lịch sử clipboard (Win+V), hãy mở Win+V và bấm Clear all." -ForegroundColor Yellow
 Set-Content (Join-Path $dir 'MAT-KHAU-GIU-KIN.txt') $note -Encoding UTF8
 Write-Host "`nHoàn tất. Khóa nằm ở $dir" -ForegroundColor Green
 Write-Host 'Chép cả thư mục này ra một USB hoặc két mật khẩu. Mất khóa CHINH là không cập nhật được app nữa.' -ForegroundColor Yellow

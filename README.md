@@ -4,17 +4,22 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập, không có quyền Internet.
 
-## Bản 0.3 (Chặng 3, đang thử)
+## Bản 0.3.1 (đang thử)
 
 - Lưu ghi chú, checklist, ảnh, link, PDF, âm thanh và tệp bất kỳ; nhận chia sẻ từ app khác. Tệp chép dở được ghi sổ, thiếu tệp nào báo rõ tệp đó
 - Đọc chữ tiếng Việt trong ảnh và từng trang PDF ngay trên máy; tách bản gốc, chữ máy đọc, chữ đã sửa
 - Ghi âm, nghe lại, nói để ghi chú (nếu máy có bộ nhận dạng tiếng Việt chạy trong máy)
 - Nhắc xem lại, nhắc sau và đổi lịch là hai việc riêng
-- Sao lưu một tệp có mật khẩu (Tink, AES-256-GCM), kiểm lại sau khi ghi; khôi phục có xem trước và quay lại được
+- Sao lưu một tệp có mật khẩu (Tink, AES-256-GCM), kiểm lại từng tệp sau khi ghi; bản thiếu tệp được ghi rõ là không hoàn chỉnh
+- Khôi phục có xem trước và quay lại được. Việc đổi dữ liệu có nhật ký từng bước: app bị tắt giữa chừng thì lần mở sau làm tiếp hoặc trả lại sổ cũ
 - Khóa app bằng khóa của máy; 5 widget, mặc định ẩn nội dung
+
+Khóa app chỉ che màn hình, widget và thông báo. Dữ liệu trong máy không được app mã hóa riêng; chỉ tệp sao lưu có mật khẩu là được mã hóa.
 
 Chưa có: tự chép lời từ file ghi âm. Chưa kiểm đủ trên điện thoại thật nên chưa phải bản Stable.
 
 ## Bản build
 
-Mỗi lần build đạt kiểm thử tạo một bản nháp riêng, kèm tệp JSON ghi commit và SHA-256 của đúng APK đó. Không ghi đè bản cũ. Khóa ký không nằm trong kho này.
+Mỗi lần build đạt kiểm thử tạo một bản nháp riêng, kèm tệp JSON ghi commit và SHA-256 của đúng APK đó. Không ghi đè bản cũ. APK thử là bản thu gọn, đã ký, và chính APK đó được thử cài đè, sao lưu, gỡ, cài lại, khôi phục.
+
+Khóa ký không nằm trong kho này. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Khi chưa có khóa cố định, APK thử được ký khóa tạm và không cài đè được lên bản khác.
