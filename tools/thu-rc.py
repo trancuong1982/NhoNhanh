@@ -95,7 +95,7 @@ if not moi:
 for f in ("chu.png", "ho_so.pdf", "ghi_am.wav"): adb("push", f"/tmp/{f}", f"{TAI}/{f}")
 sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
 goc = {f: hashlib.sha256(open(f"/tmp/{f}", "rb").read()).hexdigest() for f in ("chu.png", "ho_so.pdf", "ghi_am.wav")}
-def them(f): home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
+def them(f): home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
 for f in goc: them(f)
 adb("install", "-r", moi); v2, k2 = vc(), ky(); assert v2 > v1 and k1 == k2, (v1, v2, k1, k2)
 home(); wait("so_cua_ban_truoc"); say(f"cài đè từ APK đã phát hành: versionCode {v1} lên {v2}, cùng chữ ký")

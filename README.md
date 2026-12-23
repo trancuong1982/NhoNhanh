@@ -4,7 +4,7 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập, không có quyền Internet.
 
-## Bản 0.3.1 (đang thử)
+## Bản 0.3.2-rc1 (đang thử)
 
 - Lưu ghi chú, checklist, ảnh, link, PDF, âm thanh và tệp bất kỳ; nhận chia sẻ từ app khác. Tệp chép dở được ghi sổ, thiếu tệp nào báo rõ tệp đó
 - Đọc chữ tiếng Việt trong ảnh và từng trang PDF ngay trên máy; tách bản gốc, chữ máy đọc, chữ đã sửa
@@ -13,6 +13,8 @@ App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng c
 - Sao lưu một tệp có mật khẩu (Tink, AES-256-GCM), kiểm lại từng tệp sau khi ghi; bản thiếu tệp được ghi rõ là không hoàn chỉnh
 - Khôi phục có xem trước và quay lại được. Việc đổi dữ liệu có nhật ký từng bước: app bị tắt giữa chừng thì lần mở sau làm tiếp hoặc trả lại sổ cũ
 - Khóa app bằng khóa của máy; 5 widget, mặc định ẩn nội dung
+- Đã chọn sao lưu có mật khẩu thì không có đường nào tự ra tệp không mã hóa; mất mật khẩu giữa chừng thì hỏi lại
+- Trong lúc thay sổ, mọi việc ghi đều dừng cho tới khi app mở lại
 
 Khóa app chỉ che màn hình, widget và thông báo. Dữ liệu trong máy không được app mã hóa riêng; chỉ tệp sao lưu có mật khẩu là được mã hóa.
 

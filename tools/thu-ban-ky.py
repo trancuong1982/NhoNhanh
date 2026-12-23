@@ -9,7 +9,7 @@ chuan_bi()
 adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 # Ảnh thật có chữ: thử thư viện đọc chữ trong bản thu gọn
 adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
-home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
+home(); them_tep(); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
 home(); wait("Nhớ Nhanh"); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
 adb("install", "-r", a2); home(); wait("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
 
@@ -40,7 +40,7 @@ sh("locksettings clear --old 2580"); home(); wait("Mở cài đặt bảo mật"
 # Tệp sao lưu do chính bản 0.3.0 tạo phải khôi phục được vào bản này
 if len(sys.argv) > 3:
     sh("rm -f /sdcard/Download/NhoNhanh-*"); adb("uninstall", P); adb("install", sys.argv[3]); note("ghi_nho_tu_ban_030")
-    home(); tap("Thêm tệp"); tap("PDF, âm thanh, tệp khác"); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
+    home(); them_tep(); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
     home(); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False)
     backup_screen(); tap("Sao lưu có mật khẩu"); wait("Mật khẩu"); typ(0, "matkhau2027"); typ(1, "matkhau2027"); tap("Tiếp tục"); time.sleep(3)
     (tap("SAVE", sec=8) if find("SAVE") else tap("Save")); wait("Đã sao lưu và kiểm lại", sec=90)

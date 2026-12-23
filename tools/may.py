@@ -65,6 +65,13 @@ def tai_xuong(ten):
         if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(1); return
         time.sleep(1)
     shot("loi"); raise SystemExit(f"LOI: trình chọn tệp không có {ten}: {texts()}")
+def them_tep():
+    """Mở thực đơn Thêm tệp. Máy ảo vừa mở app có lúc nuốt cú chạm đầu: chạm lại và in ra để biết."""
+    for i in range(3):
+        tap("Thêm tệp"); time.sleep(1.5)
+        if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return
+        print("CHAM LAI: Thêm tệp", flush=True)
+    wait("PDF, âm thanh, tệp khác", sec=1)
 def backup_screen(): home(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")
 def pick(): tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); wait("Nhập mật khẩu của tệp")
 def khong_dung():
