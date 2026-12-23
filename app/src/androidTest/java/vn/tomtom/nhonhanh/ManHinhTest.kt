@@ -26,7 +26,10 @@ class ManHinhTest {
     private val app get() = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
     private fun chup(ten: String) { ui.waitForIdle(); Thread.sleep(700); sh("screencap -p /sdcard/nnshot/$ten.png") }
-    private fun cho(chu: String) = ui.waitUntil(10_000) { ui.onAllNodesWithText(chu, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun cho(chu: String) = try { ui.waitUntil(20_000) { ui.onAllNodesWithText(chu, substring = true).fetchSemanticsNodes().isNotEmpty() } } catch (e: Throwable) {
+        val co = ui.onAllNodes(SemanticsMatcher("có chữ") { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.Text) }).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }
+        throw AssertionError("Error: chờ '$chu' không thấy; đang có: $co")
+    }
     private fun anh(ten: String, dong: List<String>): android.net.Uri {
         val b = Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888)
         val c = Canvas(b).apply { drawColor(Color.WHITE) }
@@ -46,7 +49,7 @@ class ManHinhTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             cho("Lưu ghi nhớ đầu tiên"); chup("1-lan-dau-mo")
             ui.onNodeWithText("Lưu ghi nhớ đầu tiên").performClick()
-            cho("Lưu nhanh")
+            cho("Nội dung, mô tả")
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Chìa khóa phụ xe – ngăn kéo tủ phòng khách")
             chup("2-dang-soan")
             ui.onNodeWithText("Lưu").performClick()
@@ -64,7 +67,7 @@ class ManHinhTest {
         val u = arrayListOf(anh("Screenshot_1.png", listOf("Báo giá mâm", "Mâm 18: 7,0 tr")), anh("Screenshot_2.png", listOf("Lốp 265/60R18", "3,4 tr")))
         val i = Intent(app, ShareActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).setType("image/png").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u)
         ActivityScenario.launch<ShareActivity>(i).use {
-            cho("Lưu nhanh")
+            cho("Nội dung, mô tả")
             ui.waitUntil(10_000) { runBlocking { app.repo.dao.drafts().first().firstOrNull()?.files?.size == 2 } }
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Bảng giá mâm lốp Pajero")
             chup("6-chia-se-anh")
@@ -86,7 +89,7 @@ class ManHinhTest {
 
     @Test fun dongGiuaChungVanConNhap() {
         ActivityScenario.launch(MainActivity::class.java).use {
-            cho("Ghi chú"); ui.onNodeWithText("Ghi chú").performClick(); cho("Lưu nhanh")
+            cho("Ghi chú"); ui.onNodeWithText("Ghi chú").performClick(); cho("Nội dung, mô tả")
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("đoạn đang viết dở")
             it.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
         }
@@ -100,7 +103,7 @@ class ManHinhTest {
         val goc = runBlocking { app.repo.dao.get(id)!! }
         ActivityScenario.launch(MainActivity::class.java).use {
             cho("Bảng giá lốp"); ui.onNodeWithText("Bảng giá lốp").performClick(); cho("Sửa")
-            ui.onNodeWithText("Sửa").performClick(); cho("Sửa ghi nhớ")
+            ui.onNodeWithText("Sửa").performClick(); cho("Nội dung, mô tả")
             ui.onNodeWithContentDescription("Bỏ tệp goc.png").performClick()
             ui.waitUntil(5000) { ui.onAllNodesWithContentDescription("Bỏ tệp goc.png").fetchSemanticsNodes().isEmpty() }
             ui.onNodeWithContentDescription("Đóng").performClick(); cho("Giữ lại phần đang sửa?"); chup("11-hoi-bo-sua")
@@ -130,13 +133,13 @@ class ManHinhTest {
     }
 
     @Test fun ghiAmTrenGiaoDien() {
-        ins.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.RECORD_AUDIO)
-        if (android.os.Build.VERSION.SDK_INT >= 33) ins.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
+        sh("pm grant ${app.packageName} android.permission.RECORD_AUDIO")
+        if (android.os.Build.VERSION.SDK_INT >= 33) sh("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         ActivityScenario.launch(MainActivity::class.java).use {
             cho("Ghi âm"); ui.onNodeWithText("Ghi âm").performClick()
             ui.waitUntil(10_000) { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 1500 }
             sh("screencap -p /sdcard/nnshot/17-dang-ghi-am.png")
-            ui.onNodeWithText("Dừng").performClick(); cho("Lưu nhanh"); chup("18-ghi-am-xong")
+            ui.onNodeWithText("Dừng").performClick(); cho("Nội dung, mô tả"); chup("18-ghi-am-xong")
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng họp đầu năm"); ui.onNodeWithText("Lưu").performClick()
             cho("Đã lưu"); ui.onNodeWithText("Xem").performClick(); cho("chưa tự chép lời"); chup("19-chi-tiet-ghi-am")
             ui.onNodeWithContentDescription("Phát").performClick()

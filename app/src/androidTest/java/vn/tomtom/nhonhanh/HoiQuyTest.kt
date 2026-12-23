@@ -2,7 +2,6 @@ package vn.tomtom.nhonhanh
 
 import android.net.Uri
 import androidx.core.content.FileProvider
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
@@ -105,7 +104,7 @@ class HoiQuyTest {
                 "CREATE INDEX index_attachment_noteId ON attachment (noteId)", "CREATE INDEX index_attachment_sha256 ON attachment (sha256)",
                 "CREATE TABLE tag (noteId TEXT NOT NULL, norm TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(noteId, norm), FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 "CREATE TABLE collection (id TEXT NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL, hidden INTEGER NOT NULL, PRIMARY KEY(id))",
-                "CREATE VIRTUAL TABLE note_fts USING FTS4(noteId TEXT NOT NULL, title TEXT NOT NULL, tags TEXT NOT NULL, body TEXT NOT NULL, files TEXT NOT NULL, notindexed=noteId)",
+                "CREATE VIRTUAL TABLE `note_fts` USING FTS4(`noteId` TEXT NOT NULL, `title` TEXT NOT NULL, `tags` TEXT NOT NULL, `body` TEXT NOT NULL, `files` TEXT NOT NULL, notindexed=`noteId`)",
                 "INSERT INTO note VALUES('a','Gốc','báo giá',NULL,'Zalo','c3','saved',1,0,0,0,NULL,NULL,10,11,NULL,'đang sửa dở')", "INSERT INTO note VALUES('b','','',NULL,'',NULL,'draft',0,0,0,0,NULL,NULL,20,21,'','nháp mới')",
                 "INSERT INTO attachment VALUES('f','a',0,'x.png','image/png',5,'sha',NULL,NULL,'none',10)", "INSERT INTO tag VALUES('a','xe','Xe')", "INSERT INTO collection VALUES('c3','Mua sắm',3,0)",
                 "INSERT INTO note_fts VALUES('a','goc','xe','bao gia zalo','x png')").forEach { d.execSQL(it) }

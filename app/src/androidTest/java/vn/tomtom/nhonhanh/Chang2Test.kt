@@ -35,9 +35,11 @@ class Chang2Test {
     private suspend fun luu(vararg u: Uri, body: String = ""): String { val id = repo.newDraft(); u.forEach { repo.attach(id, it).getOrThrow() }; repo.save(id, "", body); return id }
     private suspend fun doc(id: String) { withTimeout(120_000) { app.reader.drain(); while (repo.dao.get(id)!!.files.any { it.textState in setOf("pending", "running") }) { delay(100); app.reader.drain() } } }
 
+    private fun cap(q: String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("pm grant ${app.packageName} android.permission.$q")).use { it.readBytes() }
+
     @Before fun sach() = runBlocking {
-        if (Build.VERSION.SDK_INT >= 33) ins.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS)
-        ins.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= 33) cap("POST_NOTIFICATIONS")
+        cap("RECORD_AUDIO")
         (repo.dao.active().first() + repo.dao.drafts().first() + repo.dao.trash().first() + repo.dao.archived().first()).forEach { repo.purge(it.note.id) }
     }
 
