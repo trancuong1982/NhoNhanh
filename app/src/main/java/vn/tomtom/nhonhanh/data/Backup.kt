@@ -1,7 +1,6 @@
 package vn.tomtom.nhonhanh.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,9 +17,6 @@ import javax.crypto.spec.PBEKeySpec
 
 class BackupError(m: String) : Exception(m)
 
-/** Nơi đặt dữ liệu thật. Tách ra để thử toàn bộ quy trình trên thư mục giả. */
-class Place(val db: File, val blobs: File, val work: File)
-
 class Manifest(private val j: JSONObject) {
     val schema get() = j.getInt("schema")
     val createdAt get() = j.getLong("createdAt")
@@ -29,7 +25,9 @@ class Manifest(private val j: JSONObject) {
     val dbSize get() = j.getLong("dbSize")
     fun count(k: String) = j.getJSONObject("counts").optInt(k)
     val files: Map<String, Long> by lazy { j.getJSONArray("files").let { a -> (0 until a.length()).associate { a.getJSONObject(it).let { o -> o.getString("sha") to o.getLong("size") } } } }
-    val missing get() = j.optJSONArray("missing")?.length() ?: 0
+    /** Tệp đã mất từ trước khi sao lưu, kèm tên. Bản 0.3.0 chỉ ghi mã tệp. */
+    val missing: List<Lost> by lazy { j.optJSONArray("missing")?.let { a -> (0 until a.length()).map { i -> a.optJSONObject(i)?.let { Lost(it.optString("note"), it.optString("file"), it.optString("sha")) } ?: Lost("", "", a.getString(i)) } } ?: emptyList() }
+    val counts get() = Book.COUNTS.associate { (k, _) -> k to count(k) } + ("lost" to missing.size)
     val total get() = dbSize + files.values.sum()
     override fun toString() = j.toString()
 }
@@ -40,27 +38,26 @@ class Manifest(private val j: JSONObject) {
  * Mật khẩu không được lưu ở đâu cả.
  */
 class Backup(private val c: Context, private val place: Place, private val free: () -> Long = { place.work.parentFile!!.usableSpace }) {
-    private val new get() = File(place.work, "new")
-    private val old get() = File(place.work, "old")
+    private val new get() = File(place.work, "moi")
+    val swap = Swap(place)
 
     // ---- Sao lưu ----
 
     suspend fun export(repo: Repo, out: OutputStream, password: CharArray?, progress: (Float) -> Unit = {}): Manifest {
-        val dir = File(place.work, "out").apply { deleteRecursively(); mkdirs() }
+        val dir = File(place.work, "ra").apply { deleteRecursively(); mkdirs() }
         try {
             val snap = File(dir, "data.db")
-            val shas = repo.freeze { copyDb(place.db, snap) }
-            val counts = JSONObject()
-            SQLiteDatabase.openDatabase(snap.path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
-                one(d, "PRAGMA wal_checkpoint(TRUNCATE)"); one(d, "PRAGMA journal_mode=DELETE")
-                if (one(d, "PRAGMA integrity_check") != "ok") throw BackupError("Cơ sở dữ liệu có lỗi, chưa sao lưu được")
-                for ((k, q) in COUNTS) counts.put(k, one(d, q).toInt())
-            }
-            val have = shas.map { place.blobs.resolve(it) }.filter { it.exists() }
+            repo.freeze { copyDb(place.db, snap) }
+            Book.fold(snap)
+            val r = Book.check(snap, place.blobs)
+            if (r.problems.isNotEmpty()) throw BackupError("Dữ liệu trong máy có lỗi, chưa sao lưu được: ${r.problems.first()}")
+            val shas = Book.open(snap) { d -> d.rawQuery("SELECT DISTINCT sha256 FROM attachment", null).use { q -> buildList { while (q.moveToNext()) add(q.getString(0)) } } }
+            val gone = r.lost.map { it.sha }.toSet()
+            val have = shas.filter { it !in gone }.map { File(place.blobs, it) }
             val m = Manifest(JSONObject().put("format", 1).put("app", BuildConfig.VERSION_NAME).put("schema", Db.VERSION).put("createdAt", System.currentTimeMillis())
-                .put("dbSha", sha(snap)).put("dbSize", snap.length()).put("counts", counts)
+                .put("dbSha", Book.sha(snap)).put("dbSize", snap.length()).put("counts", JSONObject(r.counts))
                 .put("files", JSONArray(have.map { JSONObject().put("sha", it.name).put("size", it.length()) }))
-                .put("missing", JSONArray(shas - have.map { it.name }.toSet())))
+                .put("missing", JSONArray(r.lost.map { JSONObject().put("note", it.note).put("file", it.file).put("sha", it.sha) })))
             var done = 0L
             seal(out, password).use { s ->
                 val z = ZipOutputStream(BufferedOutputStream(s, 1 shl 16)); z.setLevel(Deflater.BEST_SPEED)
@@ -119,7 +116,7 @@ class Backup(private val c: Context, private val place: Place, private val free:
             opened = true
             val m = Manifest(JSONObject(raw.toString("UTF-8")))
             if (m.schema > Db.VERSION) throw BackupError("Tệp này do phiên bản Nhớ Nhanh mới hơn tạo. Hãy cập nhật app.")
-            if (m.files.keys.any { !it.matches(SHA) } || m.files.values.any { it < 0 } || m.dbSize < 0) throw BackupError("Tệp sao lưu bị hỏng")
+            if (m.files.keys.any { !it.matches(Book.SHA) } || m.files.values.any { it < 0 || it > FileStore.MAX } || m.dbSize !in 0..(4L shl 30) || m.files.size > 500_000) throw BackupError("Tệp sao lưu bị hỏng")
             if (dir != null && m.total + FileStore.RESERVE > free()) throw BackupError("Máy không đủ dung lượng trống để khôi phục")
             // Chỉ nhận đúng các mục có trong manifest: chặn đường dẫn lạ, mục trùng và zip phình to.
             val left = HashMap<String, Pair<String, Long>>()
@@ -153,85 +150,56 @@ class Backup(private val c: Context, private val place: Place, private val free:
     // ---- Khôi phục ----
 
     /** Giải nén vào chỗ riêng, kiểm hết, nâng cấp lược đồ nếu cần. Dữ liệu hiện tại chưa bị đụng tới. */
+    /** Tệp thiếu của bản vừa kiểm, để hiện trước khi xác nhận. */
+    var warn: List<Lost> = emptyList(); private set
+
     fun prepare(input: InputStream, password: CharArray?, progress: (Float) -> Unit = {}): Manifest {
         cancel(); new.mkdirs()
         try {
             val m = scan(input, password, new, progress)
             val f = File(new, "data.db")
-            SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
-                if (d.version !in 1..Db.VERSION || one(d, "PRAGMA integrity_check") != "ok") throw BackupError("Cơ sở dữ liệu trong tệp sao lưu bị hỏng")
-                if (one(d, "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')") != "0") throw BackupError("Tệp sao lưu có mục lạ, đã dừng để an toàn")
+            Book.open(f) { d ->
+                if (d.version !in 1..Db.VERSION || Book.one(d, "PRAGMA integrity_check") != "ok") throw BackupError("Cơ sở dữ liệu trong tệp sao lưu bị hỏng")
+                if (Book.one(d, "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')") != "0") throw BackupError("Tệp sao lưu có mục lạ, đã dừng để an toàn")
             }
-            val db = Db.open(c, f.path)
-            try {
-                db.openHelper.writableDatabase.query("SELECT DISTINCT sha256 FROM attachment").use { q ->
-                    var lost = 0
-                    while (q.moveToNext()) if (q.getString(0) !in m.files) lost++
-                    if (lost > m.missing) throw BackupError("Tệp sao lưu thiếu $lost tệp đính kèm")
-                }
-            } finally { db.close() }
-            SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
-                one(d, "PRAGMA journal_mode=DELETE")
-                for ((k, q) in COUNTS) if (one(d, q).toInt() != m.count(k)) throw BackupError("Số liệu trong tệp sao lưu không khớp")
+            // Mở bằng chính app để nâng cấp và đối chiếu lược đồ, rồi gộp lại thành một tệp.
+            Db.open(c, f.path).let { db -> try { db.openHelper.writableDatabase } finally { db.close() } }
+            Book.fold(f)
+            var r = Book.check(f, File(new, "files"))
+            if (!r.indexOk) {
+                val db = Db.open(c, f.path)
+                try { kotlinx.coroutines.runBlocking { Repo(db, FileStore(c, File(place.work, "tam"))).reindexAll() } } finally { db.close() }
+                Book.fold(f); r = Book.check(f, File(new, "files"))
             }
+            if (r.problems.isNotEmpty() || !r.indexOk) throw BackupError("Tệp sao lưu không nhất quán: ${r.problems.firstOrNull() ?: "chỉ mục tìm kiếm"}")
+            for ((k, n) in r.counts) if (m.count(k) != n) throw BackupError("Số liệu trong tệp sao lưu không khớp")
+            // Chỉ chấp nhận đúng những tệp mà bản sao lưu đã nói rõ là thiếu, không phải một con số.
+            if (r.lost.map { it.sha }.toSet() != m.missing.map { it.sha }.toSet()) throw BackupError("Tệp sao lưu thiếu ${r.lost.size} tệp đính kèm mà không khai báo")
+            warn = r.lost
             return m
         } catch (e: Throwable) { cancel(); throw if (e is BackupError || e is NeedPassword) e else BackupError("Không khôi phục được tệp này") }
     }
 
-    fun cancel() { new.deleteRecursively(); File(place.work, READY).delete() }
+    fun cancel() { if (!swap.pending) new.deleteRecursively(); File(place.work, "tam").deleteRecursively() }
 
-    /** Đánh dấu sẵn sàng. Việc đổi chỗ diễn ra ở lần mở app kế tiếp, trước khi cơ sở dữ liệu được mở. */
-    fun commit() { old.deleteRecursively(); mark(READY) }
+    /** Ghi nhật ký đổi sổ. Gọi khi cơ sở dữ liệu đã đóng; việc đổi diễn ra ở lần mở app kế tiếp. */
+    fun commit(m: Manifest) = swap.begin(new, m.counts, "restore")
 
-    val canUndo get() = File(old, "data.db").exists()
+    val canUndo get() = swap.previous != null
 
-    /** Quay lại dữ liệu trước lần khôi phục gần nhất. */
-    fun undo() { cancel(); if (!old.renameTo(new)) throw BackupError("Không quay lại được"); commit() }
-    fun forgetOld() { old.deleteRecursively() }
-
-    /**
-     * Đổi chỗ bằng các lệnh đổi tên; mỗi bước chạy lại được. Mất điện ở bước nào thì lần mở sau làm tiếp đúng từ đó,
-     * nên kết quả luôn là sổ cũ nguyên vẹn hoặc sổ mới đầy đủ. step chỉ dùng để thử ngắt giữa chừng.
-     */
-    fun swap(step: (Int) -> Unit = {}) {
-        if (!File(place.work, READY).exists()) return
-        old.mkdirs()
-        val nd = File(new, "data.db"); val nf = File(new, "files")
-        fun mv(a: File, b: File) { if (!a.renameTo(b)) throw IOException("Không đổi chỗ được ${a.name}") }
-        if (nd.exists()) {
-            step(0)
-            for (x in listOf("-wal", "-shm")) File(place.db.path + x).let { if (it.exists()) mv(it, File(old, "data.db$x")) }
-            step(1)
-            if (place.db.exists()) mv(place.db, File(old, "data.db"))
-            step(2)
-            place.db.parentFile!!.mkdirs(); mv(nd, place.db)
-        }
-        step(3)
-        if (nf.exists()) {
-            if (place.blobs.exists() && !File(old, "files").exists()) mv(place.blobs, File(old, "files"))
-            step(4)
-            if (place.blobs.exists()) place.blobs.deleteRecursively()
-            mv(nf, place.blobs)
-        }
-        step(5)
-        // Sổ cũ có thể còn -wal chưa gộp: khi quay lại phải mang theo cùng.
-        File(place.work, READY).delete()
-        new.deleteRecursively()
+    /** Quay lại sổ trước lần đổi gần nhất. Làm lần nữa là đổi ngược lại. */
+    fun undo() {
+        val d = swap.previous ?: throw BackupError("Không còn dữ liệu trước đó")
+        Book.fold(File(d, Swap.DB))
+        val r = Book.check(File(d, Swap.DB), File(d, "files"))
+        if (r.problems.isNotEmpty()) throw BackupError("Dữ liệu trước đó bị hỏng nên không quay lại được. Dữ liệu hiện tại vẫn nguyên.")
+        swap.begin(d, r.counts + ("lost" to r.lost.size), "undo")
     }
 
-    private fun mark(n: String) { place.work.mkdirs(); FileOutputStream(File(place.work, n)).use { it.write(1); it.fd.sync() } }
-
     companion object {
-        const val READY = "READY"
         const val ITER = 600_000
         private const val WRONG = "Sai mật khẩu hoặc tệp bị hỏng"
         private val MAGIC = "NNBK1".toByteArray()
-        private val SHA = Regex("[0-9a-f]{64}")
-        private val COUNTS = listOf(
-            "notes" to "SELECT COUNT(*) FROM note WHERE state='saved'", "drafts" to "SELECT COUNT(*) FROM note WHERE state='draft'",
-            "images" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'image/%'", "pdfs" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime='application/pdf'",
-            "audios" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'audio/%'", "attachments" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL",
-            "tags" to "SELECT COUNT(DISTINCT norm) FROM tag", "collections" to "SELECT COUNT(*) FROM collection", "reminders" to "SELECT COUNT(*) FROM reminder")
 
         private fun cipher(pw: CharArray, salt: ByteArray, iter: Int): AesGcmHkdfStreaming {
             val s = PBEKeySpec(pw, salt, iter, 256)
@@ -240,9 +208,6 @@ class Backup(private val c: Context, private val place: Place, private val free:
         }
         private inline fun pump(i: InputStream, f: (ByteArray, Int) -> Unit) { val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) return; f(b, n) } }
         private fun hex(m: MessageDigest) = m.digest().joinToString("") { "%02x".format(it) }
-        private fun sha(f: File) = MessageDigest.getInstance("SHA-256").let { m -> f.inputStream().use { pump(it) { b, n -> m.update(b, 0, n) } }; hex(m) }
-        private fun one(d: SQLiteDatabase, q: String): String = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getString(0) ?: "" else "" }
-
         /** Gọi khi đang giữ quyền ghi của cơ sở dữ liệu: tệp chính cộng -wal là một ảnh chụp nhất quán. */
         private fun copyDb(from: File, to: File) {
             from.copyTo(to, true)

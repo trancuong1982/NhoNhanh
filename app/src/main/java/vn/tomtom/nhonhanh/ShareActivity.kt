@@ -24,6 +24,7 @@ class ShareActivity : ComponentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         val app = application as App
+        if (app.broken != null) { Toast.makeText(this, "Nhớ Nhanh chưa mở được dữ liệu. Hãy mở app trước.", Toast.LENGTH_LONG).show(); finish(); return }
         noteId = state?.getString("id")
         if (noteId == null) receive(app)
         setContent {

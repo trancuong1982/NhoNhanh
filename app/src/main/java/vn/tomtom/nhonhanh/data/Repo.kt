@@ -114,10 +114,16 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     // ---- Tệp ----
 
     /** Bước 1: ghi sổ toàn bộ tệp được giao, cùng giao dịch với nháp, trước khi chép byte nào. */
-    suspend fun receive(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") = db.withTransaction {
+    suspend fun receive(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") {
+        val rows = record(noteId, uris, source, title, body)
+        // Tên và kích thước để người dùng biết đang thiếu tệp nào. Lỗi ở đây không ảnh hưởng sổ.
+        withContext(Dispatchers.IO) { rows.forEach { i -> files.info(Uri.parse(i.uri))?.let { dao.nameIntake(i.id, it.first, it.second) } } }
+    }
+
+    private suspend fun record(noteId: String, uris: List<Uri>, source: String, title: String, body: String) = db.withTransaction {
         newDraft(source, title, body, noteId)
         val from = dao.intakeOf(noteId).size
-        dao.addIntake(uris.mapIndexed { i, u -> Intake(uid(), noteId, u.toString(), null, from + i, createdAt = now()) })
+        uris.mapIndexed { i, u -> Intake(uid(), noteId, u.toString(), null, from + i, createdAt = now()) }.also { dao.addIntake(it) }
     }
 
     private val intakeLock = Mutex()
@@ -139,6 +145,25 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         }
     }
 
+    /** Chọn lại đúng một tệp thiếu. Các dòng khác giữ nguyên. */
+    suspend fun refill(intake: String, uri: Uri) { dao.refillIntake(intake, uri.toString(), withContext(Dispatchers.IO) { files.info(uri) }?.first); copyWaiting() }
+
+    /** Chọn lại nhiều tệp: khớp theo tên trước, còn lại theo thứ tự. Chọn thiếu thì phần chưa chọn vẫn nằm trong danh sách thiếu. */
+    suspend fun refillMany(noteId: String, uris: List<Uri>) {
+        val left = dao.intakeOf(noteId).filter { it.state == Intake.FAILED }.toMutableList()
+        val picked = withContext(Dispatchers.IO) { uris.map { it to files.info(it)?.first } }.toMutableList()
+        fun put(i: Intake, u: Uri) = i.id to u
+        val plan = ArrayList<Pair<String, Uri>>()
+        picked.toList().forEach { p -> left.firstOrNull { it.name != null && it.name == p.second }?.let { plan += put(it, p.first); left -= it; picked -= p } }
+        while (left.isNotEmpty() && picked.isNotEmpty()) plan += put(left.removeAt(0), picked.removeAt(0).first)
+        db.withTransaction { plan.forEach { (i, u) -> dao.refillIntake(i, u.toString(), null) } }
+        if (picked.isNotEmpty()) receive(noteId, picked.map { it.first })
+        copyWaiting()
+    }
+
+    /** Người dùng xác nhận bỏ các tệp thiếu. */
+    suspend fun giveUp(noteId: String) = db.withTransaction { dao.dropFailed(noteId); dao.tidyIntake(noteId) }
+
     suspend fun retryIntake(noteId: String) { dao.intakeOf(noteId).filter { it.state == Intake.FAILED }.forEach { dao.markIntake(it.id, Intake.WAITING, null) }; copyWaiting() }
 
     private suspend fun put(intake: String, i: Imported): Boolean {
@@ -149,6 +174,10 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val ok = db.withTransaction {
                     // Người dùng đã bấm Bỏ trong lúc chép: sổ không còn dòng này thì không gắn vào đâu cả.
                     val row = dao.intake(intake)?.takeIf { it.state == Intake.WAITING } ?: return@withTransaction false
+                    if (row.again && dao.hasSha(row.noteId, i.sha) > 0) {
+                        dao.markIntake(intake, Intake.FAILED, "Tệp vừa chọn đã có trong ghi nhớ này. Hãy chọn đúng tệp còn thiếu.")
+                        return@withTransaction false
+                    }
                     add(row.noteId, uid(), i)
                     dao.markIntake(intake, Intake.DONE, null)
                     dao.tidyIntake(row.noteId)
@@ -197,6 +226,12 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     /** Chỉ xóa tệp vật lý khi không còn ghi nhớ hay nháp nào dùng. Gọi khi đang giữ blobLock. */
     private suspend fun dropUnused(shas: List<String>) = shas.distinct().forEach { if (it !in frozen && dao.refs(it) == 0) files.deleteBlob(it) }
+
+    /** Dựng lại chỉ mục tìm kiếm từ dữ liệu gốc. */
+    suspend fun reindexAll() = dao.savedIds().chunked(200).forEach { l -> db.withTransaction { l.forEach { index(it) } } }
+
+    /** Chặn mọi thao tác ghi rồi đóng cơ sở dữ liệu. Không mở lại: ngay sau đó app phải khởi động lại. */
+    suspend fun shut() { editLock.lock(); intakeLock.lock(); blobLock.lock(); withContext(Dispatchers.IO) { db.close() } }
 
     @Volatile private var frozen = emptySet<String>()
 

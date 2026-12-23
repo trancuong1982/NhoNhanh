@@ -85,7 +85,7 @@ object PageState {
 
 /** Một tệp người dùng đã giao cho app. Ghi ngay khi nhận, xóa trong cùng giao dịch với lúc tệp vào ghi nhớ. */
 @Entity(tableName = "intake", foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)], indices = [Index("noteId")])
-data class Intake(@PrimaryKey val id: String, val noteId: String, val uri: String, val name: String?, val position: Int, val state: String = WAITING, val error: String? = null, val createdAt: Long) {
+data class Intake(@PrimaryKey val id: String, val noteId: String, val uri: String, val name: String?, val position: Int, val state: String = WAITING, val error: String? = null, val createdAt: Long, val size: Long? = null, val again: Boolean = false) {
     companion object { const val WAITING = "waiting"; const val DONE = "done"; const val FAILED = "failed" }
 }
 
@@ -241,7 +241,13 @@ interface NoteDao {
     @Query("SELECT id FROM intake WHERE state='waiting' ORDER BY createdAt, position") suspend fun waitingIntake(): List<String>
     @Query("UPDATE intake SET state=:state, error=:error WHERE id=:id") suspend fun markIntake(id: String, state: String, error: String?)
     @Query("UPDATE intake SET noteId=:to WHERE noteId=:from") suspend fun moveIntake(from: String, to: String)
-    @Query("DELETE FROM intake WHERE noteId=:id AND state<>'waiting'") suspend fun clearIntake(id: String)
+    @Query("DELETE FROM intake WHERE noteId=:id AND state='failed'") suspend fun dropFailed(id: String)
+    @Query("UPDATE intake SET name=:name, size=:size WHERE id=:id") suspend fun nameIntake(id: String, name: String?, size: Long?)
+    @Query("UPDATE intake SET uri=:uri, name=COALESCE(name, :name), state='waiting', error=NULL, again=1 WHERE id=:id AND state='failed'") suspend fun refillIntake(id: String, uri: String, name: String?): Int
+    @Query("SELECT COUNT(*) FROM attachment WHERE noteId=:noteId AND sha256=:sha") suspend fun hasSha(noteId: String, sha: String): Int
+    @Query("SELECT id FROM note WHERE state='saved'") suspend fun savedIds(): List<String>
+    @Query("SELECT COUNT(*) FROM intake WHERE state='waiting'") suspend fun waitingCount(): Int
+    @Query("SELECT r.at FROM reminder r JOIN note n ON n.id=r.noteId WHERE r.at IS NOT NULL AND n.state='saved' AND n.deletedAt IS NULL AND n.archived=0 UNION ALL SELECT r.snooze FROM reminder r JOIN note n ON n.id=r.noteId WHERE r.snooze IS NOT NULL AND n.state='saved' AND n.deletedAt IS NULL AND n.archived=0") suspend fun remindTimes(): List<Long>
     @Query("DELETE FROM intake WHERE noteId=:id AND NOT EXISTS (SELECT 1 FROM intake WHERE noteId=:id AND state<>'done')") suspend fun tidyIntake(id: String)
 
     @Query("SELECT * FROM rec_session WHERE id=:id") suspend fun session(id: String): RecSession?
@@ -274,7 +280,7 @@ abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
 
         /** 0.1.0 sang 0.2.0. Phần đang sửa dở của ghi nhớ đã lưu được chuyển thành nháp sửa riêng, không mất chữ nào. */
@@ -330,10 +336,17 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        val M3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE intake ADD COLUMN size INTEGER")
+                db.execSQL("ALTER TABLE intake ADD COLUMN again INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db"): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

@@ -13,25 +13,77 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - name: Kiểm thử logic và build bản thử
-        run: gradle testDebugUnitTest assembleDebug --no-daemon && gradle assembleRelease --no-daemon && ls -l app/build/outputs/apk/release
+      - name: Kiểm thử logic
+        run: gradle testDebugUnitTest --no-daemon
+      - name: Lấy khóa ký từ Secrets
+        env:
+          THU_B64: ${{ secrets.NN_THU_KEYSTORE_B64 }}
+          THU_PASS: ${{ secrets.NN_THU_PASS }}
+        run: |
+          umask 077; K=$RUNNER_TEMP/thu.p12
+          if [ -n "$THU_B64" ] && [ -n "$THU_PASS" ]; then
+            echo "$THU_B64" | base64 -d > $K; P="$THU_PASS"; echo "KHOA=codinh" >> $GITHUB_ENV
+          else
+            P=tam$(openssl rand -hex 12); echo "::add-mask::$P"
+            keytool -genkeypair -storetype PKCS12 -keystore $K -storepass "$P" -alias tam -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Khoa tam CI"
+            echo "KHOA=tam" >> $GITHUB_ENV; echo "::warning::Chưa có khóa thử cố định trong Secrets. APK ký khóa tạm, chưa cài đè được lên bản khác."
+          fi
+          A=$(keytool -list -keystore $K -storepass "$P" -storetype PKCS12 | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          [ -n "$A" ] || { echo "::error::Khóa không đọc được"; exit 1; }
+          { echo "NN_THU_KEYSTORE=$K"; echo "NN_THU_PASS=$P"; echo "NN_THU_ALIAS=$A"; } >> $GITHUB_ENV
+      - name: Build bản thử đã thu gọn và ký
+        run: |
+          gradle assembleThu --no-daemon && mkdir ra && cp app/build/outputs/apk/thu/app-thu.apk ra/app.apk
+          # Bản thứ hai, versionCode cao hơn, chỉ để thử cài đè giữa hai APK đã ký
+          GITHUB_RUN_NUMBER=$((GITHUB_RUN_NUMBER+1)) gradle assembleThu --no-daemon && cp app/build/outputs/apk/thu/app-thu.apk ra/app-sau.apk
+          gradle assembleRelease --no-daemon
       - name: Kiểm APK và ghi nguồn gốc
         run: |
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          B=$($(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2 dump badging $APK)
-          echo "$B" | head -1
-          if echo "$B" | grep -E "uses-permission: name='android.permission.(INTERNET|ACCESS_NETWORK_STATE)'"; then echo "::error::APK có quyền mạng"; exit 1; fi
-          mkdir ra && cp $APK ra/app.apk
-          VC=$(echo "$B" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
-          python3 - "$VC" "$VN" <<'PY'
-          import json,sys,os,hashlib
-          d=open('ra/app.apk','rb').read()
-          json.dump(dict(versionName=sys.argv[2],versionCode=int(sys.argv[1]),commit=os.environ['GITHUB_SHA'],run=os.environ['GITHUB_RUN_ID'],sha256=hashlib.sha256(d).hexdigest(),size=len(d)),open('ra/nguon-goc.json','w'),indent=1)
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          badge() { ${BT}aapt2 dump badging $1; }
+          cert() { ${BT}apksigner verify --print-certs $1 | sed -n 's/.*certificate SHA-256 digest: //p' | head -1; }
+          B=$(badge ra/app.apk); echo "$B" | head -1
+          echo "$B" | grep -q "name='vn.tomtom.nhonhanh.thu'" || { echo "::error::Sai mã app"; exit 1; }
+          echo "$B" | grep -q application-debuggable && { echo "::error::Bản thử không được là bản debug"; exit 1; }
+          echo "$B" | grep '^uses-permission' | sed "s/.*name='//;s/'.*//" | grep -v DYNAMIC_RECEIVER | sort > quyen.txt; diff quyen.txt tools/quyen.txt || { echo "::error::Quyền của app đã đổi"; exit 1; }
+          V1=$(echo "$B" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); V2=$(badge ra/app-sau.apk | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p"); [ "$V2" -gt "$V1" ] || { echo "::error::versionCode không tăng"; exit 1; }
+          C=$(cert ra/app.apk); [ -n "$C" ] && [ "$C" = "$(cert ra/app-sau.apk)" ] || { echo "::error::Chữ ký không khớp"; exit 1; }
+          if [ "$KHOA" = codinh ] && [ -f tools/van-tay-thu.txt ]; then [ "$C" = "$(cat tools/van-tay-thu.txt)" ] || { echo "::error::APK ký SAI khóa: $C"; exit 1; }; fi
+          VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p") VC=$V1 CERT=$C python3 - <<'PY'
+          import json,os,hashlib
+          e=os.environ; d=open('ra/app.apk','rb').read()
+          json.dump(dict(versionName=e['VN'],versionCode=int(e['VC']),commit=e['GITHUB_SHA'],run=e['GITHUB_RUN_ID'],sha256=hashlib.sha256(d).hexdigest(),size=len(d),cert=e['CERT'],key=e['KHOA'],permissions=open('quyen.txt').read().split()),open('ra/nguon-goc.json','w'),indent=1)
           PY
           cat ra/nguon-goc.json
       - uses: actions/upload-artifact@v4
         with: { name: ban-build, path: ra }
+  ban-ky:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: ban-build, path: ra }
+      - name: Bật KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Ảnh mẫu có chữ
+        run: python3 -m pip install -q --break-system-packages pillow && python3 -c "from PIL import Image,ImageDraw,ImageFont as F; i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),'Serial ABX 778899',fill='black',font=F.load_default(80)); i.save('/tmp/chu.png')"
+      - name: Thao tác thật trên APK đã ký
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          script: python3 tools/thu-ban-ky.py ra/app.apk ra/app-sau.apk; R=$?; adb pull /sdcard/nnky || true; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: anh-ban-ky, path: nnky }
   android:
+    # [ky] trong lời ghi commit: chỉ chạy bài thử APK đã ký. Khi đó không tạo bản nháp.
+    if: ${{ !contains(github.event.head_commit.message, '[ky]') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -66,7 +118,7 @@ jobs:
             nnshot
   # Mỗi lần build có một bản nháp RIÊNG, gắn đúng commit và SHA-256 của chính nó. Không bao giờ ghi đè tệp của bản khác.
   ban-thu:
-    needs: [build, android]
+    needs: [build, android, ban-ky]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -85,6 +137,7 @@ jobs:
           assert j['commit']==os.environ['GITHUB_SHA'], 'APK không thuộc commit này'
           assert j['sha256']==hashlib.sha256(open('ban-build/app.apk','rb').read()).hexdigest(), 'APK sai mã băm'
           L=[f"Bản thử, chưa phát hành. Chỉ dùng dữ liệu giả.\n",f"- Phiên bản: {j['versionName']} ({j['versionCode']})",f"- Commit: {j['commit']}",f"- SHA-256: {j['sha256']}",f"- Dung lượng: {j['size']} byte",f"- Lần chạy: {j['run']}\n","Kiểm thử trên máy ảo:"]
+          L.insert(6,f"- Chứng thư ký SHA-256: {j['cert']}" + ('' if j['key']=='codinh' else ' (KHÓA TẠM, bản sau phải gỡ cài lại)')); L.insert(7,'- Đã thử chính APK này: cài đè, sao lưu, gỡ, cài lại, khôi phục, quay lại, khóa bằng PIN')
           for d in sorted(glob.glob('may-ao-*')):
               t=f=s=0
               for x in glob.glob(d+'/**/*.xml',recursive=True):
@@ -98,5 +151,6 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG đã có, không ghi đè"; exit 1; fi
           cp ban-build/app.apk "NhoNhanh-$TEN.apk"; cp ban-build/nguon-goc.json "NhoNhanh-$TEN.json"
           for a in 34 35; do [ -d may-ao-$a/nnshot ] && (cd may-ao-$a && zip -qr ../anh-chup-api$a.zip nnshot); done
+          [ -d anh-ban-ky ] && (cd anh-ban-ky && zip -qr ../anh-chup-ban-ky.zip .)
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Nhớ Nhanh $TEN (bản thử)" --notes-file ghi-chu.md "NhoNhanh-$TEN.apk" "NhoNhanh-$TEN.json" anh-chup-*.zip
           cat ghi-chu.md >> $GITHUB_STEP_SUMMARY

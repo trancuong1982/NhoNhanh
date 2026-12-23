@@ -1,5 +1,8 @@
 package vn.tomtom.nhonhanh
 
+import android.graphics.*
+import android.graphics.pdf.PdfDocument
+import android.media.MediaPlayer
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -12,7 +15,17 @@ import org.junit.runner.RunWith
 import vn.tomtom.nhonhanh.core.*
 import vn.tomtom.nhonhanh.data.*
 import java.io.*
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.*
+import kotlin.math.sin
+
+/** Media giả nhưng mở được thật. */
+object Mau {
+    fun anh(i: Int): ByteArray = Bitmap.createBitmap(320, 240, Bitmap.Config.ARGB_8888).run { Canvas(this).apply { drawColor(Color.rgb(i * 7 % 256, 120, 200)); drawText("Ảnh $i", 40f, 120f, Paint().apply { textSize = 40f }) }; ByteArrayOutputStream().also { compress(if (i % 2 == 0) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray() }
+    fun pdf(i: Int): ByteArray = PdfDocument().run { repeat(2) { p -> startPage(PdfDocument.PageInfo.Builder(300, 400, p + 1).create()).also { it.canvas.drawText("Hồ sơ $i trang $p", 20f, 60f, Paint().apply { textSize = 20f }); finishPage(it) } }; ByteArrayOutputStream().also { writeTo(it); close() }.toByteArray() }
+    fun am(i: Int): ByteArray { val n = 16000; return ByteBuffer.allocate(44 + n * 2).order(ByteOrder.LITTLE_ENDIAN).apply { put("RIFF".toByteArray()); putInt(36 + n * 2); put("WAVEfmt ".toByteArray()); putInt(16); putShort(1); putShort(1); putInt(16000); putInt(32000); putShort(2); putShort(16); put("data".toByteArray()); putInt(n * 2); repeat(n) { putShort((sin(it * (0.05 + i * 0.001)) * 8000).toInt().toShort()) } }.array() }
+}
 
 @RunWith(AndroidJUnit4::class)
 class SaoLuuTest {
@@ -20,78 +33,132 @@ class SaoLuuTest {
     private val goc = File(c.cacheDir, "saoluu-${System.nanoTime()}").apply { mkdirs() }
     @After fun don() { goc.deleteRecursively() }
 
-    /** Một "điện thoại" giả, có thư mục dữ liệu riêng. */
     private inner class May(ten: String) {
-        val d = File(goc, ten).apply { mkdirs() }
-        val cho = Place(File(d, "db/nn.db").also { it.parentFile!!.mkdirs() }, File(d, "blob"), File(d, "restore"))
-        val bk = Backup(c, cho)
+        var d = File(goc, ten).apply { mkdirs() }
+        private fun dat() = Place(File(d, "db/nn.db").also { it.parentFile!!.mkdirs() }, File(d, "blob"), File(d, "restore"))
+        var cho = dat()
+        var bk = Backup(c, cho)
         var db = Db.open(c, cho.db.path); var r = Repo(db, FileStore(c, d))
-        fun dong() = db.close()
-        fun moLai() { db = Db.open(c, cho.db.path); r = Repo(db, FileStore(c, d)) }
+        /** App chết ngang: chép nguyên trạng đĩa lúc cơ sở dữ liệu vẫn đang mở (kèm -wal, -shm), rồi chỉ dùng bản chép đó. Không hề đóng sạch. */
+        fun chet() { val moi = File(goc, "chet-${System.nanoTime()}"); d.copyRecursively(moi); d = moi; cho = dat() }
+        fun moLai() { chet(); bk = Backup(c, cho); assertNull(bk.swap.resume()); bk.swap.tidy(); db = Db.open(c, cho.db.path); r = Repo(db, FileStore(c, d)) }
+        fun nhan(t: ByteArray, pw: String? = null) = bk.prepare(t.inputStream(), pw?.toCharArray())
     }
     private fun tep(ten: String, b: ByteArray): Uri = FileProvider.getUriForFile(c, "${c.packageName}.files", File(File(c.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(b) })
-    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-    private suspend fun day(m: May): String {
-        val r = m.r; val id = r.newDraft("Zalo")
-        r.attach(id, tep("a.png", png + ByteArray(300_000) { (it * 7).toByte() })).getOrThrow(); r.attach(id, tep("b.pdf", "%PDF-1.7 giả ${System.nanoTime()}".toByteArray())).getOrThrow()
-        r.attach(id, tep("c.ogg", "OggS âm thanh".toByteArray())).getOrThrow(); r.move(listOf(id), "c3"); r.save(id, "Bảng giá mâm", "nội dung", "Xe, Lốp")
-        r.machineText(r.dao.get(id)!!.files[0].id, 0, "ocr", "265/60R18 máy đọc", "0"); r.userText(r.dao.get(id)!!.files[0].id, 0, "265/60R18 đã sửa")
-        r.remind(id, Plan(4_000_000_000_000, Repeat.MONTH, 4_000_000_000_000)); r.edit(id) { it.copy(pinned = true, isPrivate = true) }
-        r.startEdit(id)!!.let { r.typing(it, "đang sửa dở", "x") }; r.newDraft(body = "nháp mới"); return id
-    }
-    private suspend fun goi(m: May, pw: String?) = ByteArrayOutputStream().also { m.bk.export(m.r, it, pw?.toCharArray()) }.toByteArray()
-    private suspend fun giong(a: May, b: May, id: String) {
-        assertEquals(a.r.dao.get(id), b.r.dao.get(id)); assertEquals(a.r.dao.pieces(id), b.r.dao.pieces(id)); assertEquals(a.r.dao.drafts().first(), b.r.dao.drafts().first()); assertEquals(a.r.dao.collections().first(), b.r.dao.collections().first())
-        b.r.dao.get(id)!!.files.forEach { assertArrayEquals(a.r.files.file(it.sha256).readBytes(), b.r.files.file(it.sha256).readBytes()) }
-        assertEquals("tìm được ngay sau khôi phục", id, b.r.search("265/60R18 đã sửa").hits.single().full.note.id)
-    }
+    private suspend fun goi(m: May, pw: String? = null) = ByteArrayOutputStream().also { m.bk.export(m.r, it, pw?.toCharArray()) }.toByteArray()
     private fun loi(chua: String, f: () -> Unit) { try { f() } catch (e: BackupError) { assertTrue("${e.message}", e.message!!.contains(chua)); return }; fail("phải báo lỗi: $chua") }
+    private suspend fun ghi(m: May, s: String, vararg u: Uri): String { val id = m.r.newDraft(); u.forEach { m.r.attach(id, it).getOrThrow() }; m.r.save(id, "", s); return id }
+    private fun gopWal(m: May) = m.db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
 
-    @Test fun saoLuuKhoiPhucDuRoiQuayLai() = runBlocking {
-        val a = May("a"); val id = day(a); val t = goi(a, "mat khau dai"); assertFalse("không lộ nội dung", String(t, Charsets.ISO_8859_1).contains("manifest"))
-        val b = May("b"); val cu = b.r.newDraft(); b.r.attach(cu, tep("cu.txt", "tệp cũ".toByteArray())); b.r.save(cu, "", "dữ liệu cũ máy B")
-        repeat(2) {   // khôi phục cùng tệp hai lần không nhân đôi
-            val m = b.bk.prepare(t.inputStream(), "mat khau dai".toCharArray()); assertEquals(listOf(1, 2, 1, 1, 1, 1, 8), listOf("notes", "drafts", "images", "pdfs", "audios", "reminders", "collections").map(m::count))
-            if (it == 0) assertEquals("chưa xác nhận thì dữ liệu cũ nguyên", "dữ liệu cũ máy B", b.r.dao.get(cu)!!.note.body)
-            b.bk.commit(); b.dong(); b.bk.swap(); b.moLai(); giong(a, b, id); assertEquals(1, b.r.dao.active().first().size); assertTrue(b.bk.canUndo)
-            if (it == 0) { b.bk.undo(); b.dong(); b.bk.swap(); b.moLai(); assertEquals("dữ liệu cũ máy B", b.r.dao.get(cu)!!.note.body); assertTrue(b.r.files.file(b.r.dao.get(cu)!!.files.single().sha256).exists()) }
+    /** Sổ A có hai ghi nhớ: một nằm trong tệp chính, một CHỈ nằm trong -wal đã commit. */
+    private suspend fun soA(m: May) { ghi(m, "sổ A ghi nhớ một", tep("a1.png", Mau.anh(1))); gopWal(m); ghi(m, "sổ A ghi nhớ hai chỉ trong WAL", tep("a2.png", Mau.anh(2))); assertTrue("ghi nhớ hai phải đang ở WAL", File(m.cho.db.path + "-wal").length() > 0) }
+    private suspend fun laA(m: May) { assertEquals(2, m.r.search("so a ghi nho").total); assertEquals(1, m.r.search("wal").total); m.r.dao.active().first().forEach { n -> n.files.single().let { assertEquals(it.sha256, Book.sha(m.r.files.file(it.sha256))) } }; assertTrue(Book.check(m.cho.db, m.cho.blobs, true).whole) }
+    private suspend fun laB(m: May) { assertEquals("sổ B", m.r.dao.active().first().single().note.body); assertEquals(0, m.r.search("wal").total) }
+
+    /** Lỗi chỉ lộ khi thử APK đã ký: nút Sao lưu gọi sync trên tệp đã đóng nên luôn báo không ghi được. Bài này đi qua đúng việc mà nút bấm chạy. */
+    @Test fun nutSaoLuuGhiRaTepNgoaiRoiDocLaiDuoc() = runBlocking {
+        val app = c.applicationContext as App; val j = app.backupJob
+        suspend fun doi(co: String) { val t = System.currentTimeMillis(); while (!j.state.value.toString().startsWith(co)) { if (System.currentTimeMillis() - t > 90_000) fail("chờ $co, đang là ${j.state.value}"); kotlinx.coroutines.delay(100) } }
+        val id = app.repo.newDraft(); app.repo.attach(id, tep("nut.png", Mau.anh(77))).getOrThrow(); app.repo.save(id, "", "ghi nhớ thử nút sao lưu")
+        for (pw in listOf("matkhau2027", null)) {
+            val u = tep("nut-${pw != null}.nnbk", ByteArray(0))
+            j.state.value = ""; j.save(u, pw?.toCharArray()); doi("Said")
+            assertTrue("${j.state.value}", "Đã sao lưu đủ và kiểm lại" in j.state.value.toString())
+            val ra = c.contentResolver.openInputStream(u)!!.use { it.readBytes() }; assertTrue(ra.size > 1000)
+            // Chọn lại đúng tệp đã có: từ chối và giữ nguyên từng byte.
+            j.state.value = ""; j.save(u, "khac12345".toCharArray()); doi("Said"); assertTrue("${j.state.value}", "có sẵn nội dung" in j.state.value.toString())
+            assertArrayEquals(ra, c.contentResolver.openInputStream(u)!!.use { it.readBytes() })
+            j.state.value = ""; j.load(u, pw?.toCharArray()) { }; doi("Preview"); app.backup.cancel()
         }
-        a.dong(); b.dong()
+        j.state.value = ""; app.repo.trash(listOf(id))
     }
-    @Test fun matDienOTungBuoc() = runBlocking {
-        val a = May("a"); val id = day(a); val t = goi(a, null)
-        for (k in 0..5) {
-            val b = May("b$k"); b.r.save(b.r.newDraft(), "", "cũ"); b.bk.prepare(t.inputStream(), null); b.bk.commit(); b.dong()
-            assertTrue(runCatching { b.bk.swap { if (it == k) throw IOException("mất điện") } }.isFailure)
-            b.bk.swap(); b.moLai(); giong(a, b, id); assertEquals(1, b.r.dao.active().first().size); assertFalse(File(b.cho.work, "READY").exists()); b.dong()
+
+    @Test fun abQuayLaiARoiLamLaiB() = runBlocking {
+        val b = May("b"); ghi(b, "sổ B", tep("b.pdf", Mau.pdf(1))); val t = goi(b)
+        val a = May("a"); soA(a)
+        a.bk.commit(a.nhan(t)); a.moLai(); laB(a); assertTrue(a.bk.swap.result()!!.first)
+        ghi(a, "viết thêm vào B"); a.bk.undo(); a.moLai(); laA(a)
+        a.bk.undo(); a.moLai(); assertEquals("làm lại B phải còn phần viết thêm trong WAL", 2, a.r.dao.active().first().size); a.bk.undo(); a.moLai(); laA(a)
+    }
+
+    private val buoc = listOf("gop", "ghi-leaving", "ra-data.db", "ra-files", "ghi-entering", "vao-data.db", "vao-files", "ghi-checking", "kiem", "ghi-so-truoc", "ghi-ket-qua", "ghi-done")
+    @Test fun ngatOMoiThaoTacKhiKhoiPhucVaKhiQuayLai() = runBlocking {
+        val b = May("b"); ghi(b, "sổ B"); val t = goi(b)
+        for (x in buoc) { val a = May("n-$x"); soA(a)
+            suspend fun ngat(xong: suspend () -> Unit) { a.chet(); val k = Backup(c, a.cho); k.swap.hook = { if (it == x) throw Swap.Halt() }; assertTrue(x, runCatching { k.swap.resume() }.exceptionOrNull() is Swap.Halt); a.moLai(); xong() }
+            a.bk.commit(a.nhan(t)); ngat { laB(a) }
+            a.bk.undo(); ngat { laA(a) }
         }
-        // Mất điện trước khi xác nhận: sổ cũ nguyên vẹn.
-        val d = May("d"); d.r.save(d.r.newDraft(), "", "cũ"); d.bk.prepare(t.inputStream(), null); d.dong(); d.bk.swap(); d.moLai(); assertEquals("cũ", d.r.dao.active().first().single().note.body); d.dong(); a.dong()
     }
-    @Test fun saiMatKhauTepHongThieu() = runBlocking {
-        val a = May("a"); day(a); val k = goi(a, "mat khau dai"); val p = goi(a, null); val b = May("b"); b.r.save(b.r.newDraft(), "", "cũ")
-        loi("Sai mật khẩu") { b.bk.prepare(k.inputStream(), "mat khau sai".toCharArray()) }
-        assertTrue(runCatching { b.bk.prepare(k.inputStream(), null) }.exceptionOrNull() is Backup.NeedPassword)
-        for (t in listOf(k, p)) {
-            // Bản không mã hóa: byte cuối chỉ là mục lục zip, mọi nội dung đã được đối chiếu bằng mã băm.
-            for (n in listOf(3, 40, t.size / 2, if (t === k) t.size - 1 else t.size * 3 / 4)) assertTrue("cắt còn $n trên ${t.size}, mã hóa ${t === k}", runCatching { b.bk.prepare(t.copyOf(n).inputStream(), "mat khau dai".toCharArray()) }.exceptionOrNull() is BackupError)
-            // Lật một bit ở bản không mã hóa có thể rơi vào ngày giờ của mục zip, không phải nội dung.
-            if (t === k) for (i in listOf(t.size / 3, t.size * 2 / 3)) assertTrue("lật bit $i", runCatching { b.bk.prepare(t.clone().also { it[i] = (it[i].toInt() xor 1).toByte() }.inputStream(), "mat khau dai".toCharArray()) }.exceptionOrNull() is BackupError)
+    @Test fun loiDoiTenOMoiThaoTacThiTraLaiSoCu() = runBlocking {
+        val b = May("b"); ghi(b, "sổ B"); val t = goi(b)
+        for (x in listOf("ra-data.db", "ra-files", "vao-data.db", "vao-files", "kiem")) for (chet in listOf(null, "tra-data.db", "ve-data.db", "ve-files")) {
+            val a = May("l-$x-$chet"); soA(a); a.bk.commit(a.nhan(t)); a.chet(); val k = Backup(c, a.cho)
+            k.swap.hook = { if (it == x) throw IOException("đổi tên thất bại"); if (it == chet) throw Swap.Halt() }
+            runCatching { k.swap.resume() }; a.moLai(); laA(a); assertFalse("phải nói là chưa đổi được", a.bk.swap.result()!!.first)
         }
-        loi("không phải tệp sao lưu") { b.bk.prepare("xin chào các bạn".byteInputStream(), null) }
-        assertEquals("cũ", b.r.dao.active().first().single().note.body); assertFalse(File(b.cho.work, "new").exists()); a.dong(); b.dong()
+        // Đĩa đầy tới mức nhật ký cũng không ghi được: không văng, không mở sổ trống; có chỗ rồi thì xong.
+        val a = May("day"); soA(a); a.bk.commit(a.nhan(t)); a.chet(); val k = Backup(c, a.cho); k.swap.hook = { throw IOException("hết chỗ") }
+        assertTrue(k.swap.resume()!!.contains("Dữ liệu vẫn còn")); a.moLai(); laB(a)
     }
-    @Test fun chanDuongDanLaVaThieuDungLuong() = runBlocking {
-        val a = May("a"); day(a); val p = goi(a, null); val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }
-        val la = ByteArrayOutputStream().also { o -> o.write(p, 0, dau); val z = ZipOutputStream(o); ZipInputStream(ByteArrayInputStream(p, dau, p.size - dau)).use { i -> while (true) { val e = i.nextEntry ?: break; z.putNextEntry(ZipEntry(e.name)); i.copyTo(z); z.closeEntry()
-            if (e.name == "manifest.json") { z.putNextEntry(ZipEntry("../../thoat.txt")); z.write(1); z.closeEntry() } } }; z.finish() }.toByteArray()
-        val b = May("b"); loi("Tệp sao lưu") { b.bk.prepare(la.inputStream(), null) }; assertFalse(File(b.d, "thoat.txt").exists())
-        loi("dung lượng") { Backup(c, b.cho) { 1000 }.prepare(p.inputStream(), null) }; a.dong(); b.dong()
+    @Test fun banGhiAmThoDiTheoSoCuaNo() = runBlocking {
+        val b = May("b"); ghi(b, "sổ B"); val t = goi(b); val a = May("a"); soA(a); a.cho.rec.mkdirs(); File(a.cho.rec, "phien.aac").apply { writeText("âm thanh thô của sổ A") }
+        a.bk.commit(a.nhan(t)); a.moLai()
+        val tho = { File(a.cho.rec, "phien.aac") }
+        assertFalse("bản ghi của A không được hiện trong B", tho().exists()); a.bk.undo(); a.moLai(); assertTrue(tho().exists()); laA(a)
+    }
+
+    @Test fun motTramGhiNhoMediaThat() = runBlocking {
+        val a = May("a"); val r = a.r; val ids = ArrayList<String>()
+        for (i in 0 until 100) {
+            val u = when (i % 5) { 0 -> listOf(tep("Ảnh $i.png", Mau.anh(i)), tep("trung.jpg", Mau.anh(1))); 1 -> listOf(tep("Hồ sơ $i.pdf", Mau.pdf(i))); 2 -> listOf(tep("Thu $i.wav", Mau.am(i))); else -> emptyList() }
+            val id = r.newDraft("Zalo"); u.forEach { r.attach(id, it).getOrThrow() }; r.move(listOf(id), "c${i % 8}")
+            r.save(id, if (i % 2 == 0) "Tiêu đề $i" else "", if (i % 5 == 3) "☐ việc $i\n☑ xong $i" else "nội dung số $i https://vi.du/$i", "tag${i % 7}, Chung"); ids += id
+            if (i % 5 == 0) r.dao.get(id)!!.files[0].let { r.machineText(it.id, 0, "ocr", "máy đọc $i", "0"); r.userText(it.id, 0, "sửa tay $i") }
+            if (i % 6 == 0) r.remind(id, Plan(4_000_000_000_000 + i, Repeat.entries[i % 5], 4_000_000_000_000 + i))
+            r.edit(id) { it.copy(pinned = i % 9 == 0, favorite = i % 4 == 0, isPrivate = i % 11 == 0, archived = i % 13 == 0) }
+        }
+        r.trash(ids.takeLast(5)); r.startEdit(ids[0])!!.let { r.typing(it, "đang sửa", "dở") }; r.newDraft(body = "nháp")
+        val t = goi(a, "mat khau dai"); assertFalse(String(t, Charsets.ISO_8859_1).contains("manifest"))
+        val b = May("b"); val m = b.nhan(t, "mat khau dai"); assertEquals(100, m.count("notes")); assertTrue(m.missing.isEmpty()); b.bk.commit(m); b.moLai()
+        ids.forEach { id -> assertEquals(r.dao.get(id), b.r.dao.get(id)); assertEquals(r.dao.pieces(id), b.r.dao.pieces(id)) }
+        assertEquals(r.dao.drafts().first(), b.r.dao.drafts().first()); assertEquals(r.dao.trash().first(), b.r.dao.trash().first()); assertEquals(r.dao.collections().first(), b.r.dao.collections().first())
+        ids.flatMap { b.r.dao.get(it)!!.files }.forEach { f -> val x = b.r.files.file(f.sha256); assertEquals(f.sha256, Book.sha(x))
+            when { f.isImage -> assertEquals(320, b.r.files.decode(f.sha256, 100)!!.width.let { w -> var v = w; while (v < 320) v *= 2; v }); f.isPdf -> { assertEquals(2, Pdf.pages(x)); assertNotNull(Pdf.render(x, 1, 200)) }; f.isAudio -> MediaPlayer().run { setDataSource(x.path); prepare(); assertTrue(duration in 900..1100); start(); release() } } }
+        for (q in listOf("sua tay 45", "tieu de 98", "viec 33", "ho so 21", "chung")) assertEquals(q, r.search(q).let { s -> s.total to s.hits.map { it.full.note.id } }, b.r.search(q).let { s -> s.total to s.hits.map { it.full.note.id } })
+        assertTrue(Book.check(b.cho.db, b.cho.blobs, true).let { it.whole && it.indexOk })
+    }
+    @Test fun thieuTepPhaiNeuTenKhongNoiLaDu() = runBlocking {
+        val a = May("a"); val id = ghi(a, "Hợp đồng nhà", tep("hop dong.png", Mau.anh(3)), tep("con.png", Mau.anh(4))); a.r.files.file(a.r.dao.get(id)!!.files[0].sha256).delete()
+        val b = May("b"); val m = b.nhan(goi(a)); assertEquals("hop dong.png", m.missing.single().file); assertEquals("Hợp đồng nhà", b.bk.warn.single().note); b.bk.commit(m); b.moLai(); assertEquals(1, b.r.dao.active().first().size)
+    }
+    @Test fun soKhongNhatQuanBiTuChoi() = runBlocking {
+        suspend fun hong(ten: String, sql: String, chua: String) { val a = May("x$ten"); ghi(a, "x", tep("x.png", Mau.anh(5))); val g = goi(a); val b = May("y$ten")
+            // Sửa cơ sở dữ liệu bên trong rồi đóng gói lại đúng mã băm: chỉ kiểm mã băm thì không phát hiện được.
+            loi(chua) { b.nhan(suaTrong(g, sql)) } }
+        hong("fk", "INSERT INTO tag VALUES('khong-co','a','a')", "không nhất quán"); hong("tt", "UPDATE note SET state='la'", ""); hong("sha", "UPDATE attachment SET sha256='../../x'", "không nhất quán"); hong("nhom", "UPDATE note SET collectionId='ma'", "không nhất quán"); hong("vw", "CREATE VIEW v AS SELECT 1", "mục lạ")
+        val a = May("cm"); ghi(a, "tìm lại được"); val b = May("cm2"); b.bk.commit(b.nhan(suaTrong(goi(a), "DELETE FROM note_fts"))); b.moLai(); assertEquals("chỉ mục hỏng thì dựng lại", 1, b.r.search("tim lai").total)
+    }
+    private fun suaTrong(p: ByteArray, sql: String): ByteArray {
+        val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }; val muc = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(p, dau, p.size - dau)).use { z -> while (true) { val e = z.nextEntry ?: break; muc[e.name] = z.readBytes() } }
+        val f = File(goc, "sua.db").apply { writeBytes(muc["data.db"]!!) }; Book.open(f) { it.execSQL(sql) }; Book.fold(f); muc["data.db"] = f.readBytes()
+        val j = org.json.JSONObject(String(muc["manifest.json"]!!)).put("dbSha", Book.sha(f)).put("dbSize", f.length()); muc["manifest.json"] = j.toString().toByteArray()
+        return ByteArrayOutputStream().also { o -> o.write(p, 0, dau); ZipOutputStream(o).run { muc.forEach { (n, b) -> putNextEntry(ZipEntry(n)); write(b); closeEntry() }; finish() } }.toByteArray()
+    }
+    @Test fun saiMatKhauTepHongThieuKhongDungSoCu() = runBlocking {
+        val a = May("a"); soA(a); val k = goi(a, "mat khau dai"); val p = goi(a); val b = May("b"); ghi(b, "sổ B")
+        loi("Sai mật khẩu") { b.nhan(k, "mat khau sai") }; assertTrue(runCatching { b.nhan(k) }.exceptionOrNull() is Backup.NeedPassword)
+        for (t in listOf(k, p)) for (n in listOf(3, 40, t.size / 2, if (t === k) t.size - 1 else t.size * 3 / 4)) assertTrue("cắt $n/${t.size}", runCatching { b.nhan(t.copyOf(n), "mat khau dai") }.exceptionOrNull() is BackupError)
+        for (i in listOf(k.size / 3, k.size * 2 / 3)) assertTrue(runCatching { b.nhan(k.clone().also { it[i] = (it[i].toInt() xor 1).toByte() }, "mat khau dai") }.exceptionOrNull() is BackupError)
+        loi("không phải tệp sao lưu") { b.nhan("xin chào các bạn".toByteArray()) }; loi("dung lượng") { Backup(c, b.cho) { 1000 }.prepare(p.inputStream(), null) }
+        val dau = DataInputStream(p.inputStream()).run { skipBytes(5); 9 + readInt() }
+        val la = ByteArrayOutputStream().also { o -> o.write(p, 0, dau); val z = ZipOutputStream(o); ZipInputStream(ByteArrayInputStream(p, dau, p.size - dau)).use { i -> while (true) { val e = i.nextEntry ?: break; z.putNextEntry(ZipEntry(e.name)); i.copyTo(z); z.closeEntry(); if (e.name == "manifest.json") { z.putNextEntry(ZipEntry("../../thoat.txt")); z.write(1); z.closeEntry() } } }; z.finish() }.toByteArray()
+        loi("Tệp sao lưu") { b.nhan(la) }; assertFalse(File(b.d, "thoat.txt").exists()); b.moLai(); laB(b)
     }
     @Test fun xoaTrongLucSaoLuuVanDuTep() = runBlocking {
-        val a = May("a"); val id = day(a); val sha = a.r.dao.get(id)!!.files.map { it.sha256 }; var xong = false; val o = ByteArrayOutputStream()
-        a.bk.export(a.r, o, null) { if (!xong) { xong = true; runBlocking { a.r.purge(id) } } }
-        assertTrue("xong là dọn", sha.none { a.r.files.file(it).exists() })
-        val b = May("b"); assertEquals(1, b.bk.prepare(o.toByteArray().inputStream(), null).count("notes")); b.bk.commit(); b.dong(); b.bk.swap(); b.moLai(); sha.forEach { assertTrue(b.r.files.file(it).exists()) }; a.dong(); b.dong()
+        val a = May("a"); val id = ghi(a, "xóa giữa chừng", tep("z.png", Mau.anh(9))); val sha = a.r.dao.get(id)!!.files.single().sha256; var xong = false; val o = ByteArrayOutputStream()
+        a.bk.export(a.r, o, null) { if (!xong) { xong = true; runBlocking { a.r.purge(id) } } }; assertFalse(a.r.files.file(sha).exists())
+        val b = May("b"); b.bk.commit(b.nhan(o.toByteArray())); b.moLai(); assertTrue(b.r.files.file(sha).exists())
     }
 }

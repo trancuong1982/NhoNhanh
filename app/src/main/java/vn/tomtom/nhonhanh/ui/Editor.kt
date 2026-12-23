@@ -40,6 +40,8 @@ import java.io.File
 @Composable
 fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, onSaved: (String) -> Unit, onClose: () -> Unit) {
     val repo = app.repo
+    // Nhận từ app khác khi đang bật khóa: chỉ cho thêm mới, không để lộ gì của sổ cũ.
+    val bare = shared && app.lock.on
     val ctx = LocalContext.current
     val ui = rememberCoroutineScope()
     val full by remember(id) { repo.dao.watch(id) }.collectAsState(null)
@@ -190,7 +192,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                 }
             }
             Missing(app, id, intake)
-            if (!shared || !app.lock.on) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
+            if (!bare) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
             OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) })
@@ -203,8 +205,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             if (details) {
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
                 OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth(), label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
-                Text("Nhóm", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else Text("Nhóm", style = MaterialTheme.typography.titleSmall)
+                if (!bare) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val cur = full?.note?.collectionId
                     FilterChip(cur == null, { ui.launch { repo.move(listOf(id), null) } }, { Text("Hộp đến") })
                     collections.filter { !it.hidden || it.id == cur }.forEach { c ->
@@ -222,20 +225,30 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
 fun Missing(app: App, noteId: String, intake: List<Intake>) {
     val failed = intake.filter { it.state == Intake.FAILED }
     if (failed.isEmpty()) return
-    val scope = rememberCoroutineScope()
-    val again = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u ->
-        if (u.isNotEmpty()) app.scope.launch { app.repo.dao.clearIntake(noteId); app.import(noteId, u) }
-    }
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    val one = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val i = target; if (u != null && i != null) app.scope.launch { app.repo.refill(i, u) } }
+    val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u -> if (u.isNotEmpty()) app.scope.launch { app.repo.refillMany(noteId, u) } }
+    var drop by remember { mutableStateOf(false) }
+    if (drop) Confirm("Bỏ ${failed.size} tệp thiếu?", "Ghi nhớ sẽ chỉ còn ${intake.size - failed.size} trên ${intake.size} tệp và không nhắc về phần thiếu nữa.", "Bỏ ${failed.size} tệp", { drop = false }) { drop = false; app.scope.launch { app.repo.giveUp(noteId) } }
     val done = intake.count { it.state == Intake.DONE }
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text("Đã lưu $done/${intake.size} tệp, ${failed.size} tệp chưa hoàn tất", fontWeight = FontWeight.SemiBold)
-            failed.mapNotNull { it.error }.distinct().forEach { Text(it) }
+            failed.take(10).forEach { i ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text((i.name ?: "Tệp thứ ${i.position + 1}") + (i.size?.let { " (${bytes(it)})" } ?: ""), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        i.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    }
+                    TextButton({ target = i.id; one.launch(arrayOf("*/*")) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)) { Text("Chọn lại") }
+                }
+            }
+            if (failed.size > 10) Text("và ${failed.size - 10} tệp khác")
             FlowRow {
                 val c = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
-                TextButton({ again.launch(arrayOf("*/*")) }, colors = c) { Text("Chọn lại tệp") }
+                if (failed.size > 1) TextButton({ many.launch(arrayOf("*/*")) }, colors = c) { Text("Chọn nhiều tệp") }
                 TextButton({ app.scope.launch { app.repo.retryIntake(noteId) } }, colors = c) { Text("Thử lại") }
-                TextButton({ scope.launch { app.repo.dao.clearIntake(noteId) } }, colors = c) { Text("Bỏ phần thiếu") }
+                TextButton({ drop = true }, colors = c) { Text("Bỏ phần thiếu") }
             }
         }
     }

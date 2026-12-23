@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.data.Backup
 import vn.tomtom.nhonhanh.data.BackupError
+import vn.tomtom.nhonhanh.data.Book
+import vn.tomtom.nhonhanh.data.Lost
 import vn.tomtom.nhonhanh.data.Manifest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,15 +43,40 @@ fun Gate(app: App, auto: Boolean = true, content: @Composable () -> Unit) {
     val hold = rememberSaveableStateHolder()
     if (!locked) { hold.SaveableStateProvider("app") { content() }; return }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) app.lock.unlocked() }
-    fun open() { val i = app.lock.prompt(); if (i == null) app.lock.unlocked() else ask.launch(i) }
+    val ctx = LocalContext.current
+    val can = onResume { app.lock.available() }
+    fun open() { app.lock.prompt()?.let { ask.launch(it) } }
     var asked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (auto && !asked) { asked = true; open() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Text("Nhớ Nhanh đang khóa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Button({ open() }, Modifier.heightIn(min = 52.dp)) { Text("Mở khóa") }
+            if (can) Button({ open() }, Modifier.heightIn(min = 52.dp)) { Text("Mở khóa") }
+            else {
+                Text("Máy hiện không có khóa màn hình nên không xác nhận được chủ máy. Hãy đặt lại mã khóa hoặc vân tay cho máy, rồi quay lại đây. Dữ liệu vẫn còn nguyên.", textAlign = TextAlign.Center)
+                Button({ ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)) }, Modifier.heightIn(min = 52.dp)) { Text("Mở cài đặt bảo mật") }
+            }
         }
     }
+}
+
+/** Dữ liệu chưa sẵn sàng sau khi đổi sổ. Không mở app trên dữ liệu dở, cũng không tạo sổ trống đè lên. */
+@Composable
+fun Broken(app: App) = Surface(Modifier.fillMaxSize()) {
+    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(16.dp)) {
+        Text("Chưa mở được dữ liệu", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(app.broken.orEmpty())
+        Text("Hãy giải phóng dung lượng máy rồi bấm Thử lại. Đừng gỡ app hay xóa dữ liệu app.")
+        Button({ app.restart() }, Modifier.heightIn(min = 52.dp)) { Text("Thử lại") }
+    }
+}
+
+/** Báo kết quả đổi sổ sau khi app đã mở lại và kiểm xong. */
+@Composable
+fun SwapNews(app: App) {
+    val t = app.swapNews.collectAsState().value ?: return
+    val ok = { app.swapNews.value = null; app.backup.swap.clearResult() }
+    AlertDialog(ok, { TextButton(ok) { Text("Đóng") } }, title = { Text("Dữ liệu của app") }, text = { Text(t) })
 }
 
 @Composable
@@ -65,7 +92,7 @@ fun LockSettings(app: App) {
             Text(if (secure) "Mở bằng vân tay, khuôn mặt hoặc mã khóa của máy. Khi bật, widget và thông báo ẩn nội dung. Khóa này che giao diện, không mã hóa dữ liệu trong máy."
                 else "Máy chưa đặt khóa màn hình. Đặt khóa cho máy trước rồi mới bật được.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(on, { app.lock.prompt()?.let { ask.launch(it) } ?: if (on) { app.lock.set(false); on = false } else toast(ctx, "Máy chưa đặt khóa màn hình") }, enabled = secure || on)
+        Switch(on, { app.lock.prompt()?.let { ask.launch(it) } ?: toast(ctx, "Hãy đặt khóa màn hình cho máy trước") }, enabled = secure)
     }
     if (on) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(0L to "Khóa ngay", 60_000L to "Sau 1 phút", 300_000L to "Sau 5 phút").forEach { (v, l) -> FilterChip(grace == v, { grace = v; app.lock.grace = v }, { Text(l) }) }
@@ -75,7 +102,7 @@ fun LockSettings(app: App) {
 private sealed interface Bk {
     data object Idle : Bk
     data class Busy(val text: String, val p: Float) : Bk
-    data class Preview(val m: Manifest) : Bk
+    data class Preview(val m: Manifest, val lost: List<Lost>) : Bk
     data class Said(val title: String, val text: String) : Bk
 }
 
@@ -87,21 +114,56 @@ class BackupJob(private val app: App) {
     private var shown = -1
     private fun step(t: String): (Float) -> Unit = { p -> (p * 100).toInt().let { if (it != shown) { shown = it; state.value = Bk.Busy(t, p) } } }
 
+    /** Chỉ ghi loại lỗi và vị trí trong mã. Không ghi lời nhắn lỗi vì có thể chứa đường dẫn hay tên tệp. */
+    private fun trace(e: Throwable) {
+        if (e is BackupError) return
+        generateSequence(e) { it.cause }.take(4).forEach { x -> android.util.Log.w("NhoNhanh", x.javaClass.name + x.stackTrace.take(14).joinToString("") { "\n  at $it" }) }
+    }
+
     fun save(to: Uri, pw: CharArray?) {
         if (state.value is Bk.Busy) return
         state.value = Bk.Busy("Đang sao lưu", 0f)
+        val pack = java.io.File(app.filesDir, "restore/goi.nnbk")
+        var mine = true
         app.scope.launch(Dispatchers.IO) {
             try {
+                app.busy(true)?.let { throw BackupError(it) }
                 val r = app.contentResolver
-                val m = (r.openOutputStream(to, "wt") ?: throw BackupError("Không ghi được vào nơi đã chọn")).use { app.backup.export(app.repo, it, pw, step("Đang sao lưu")) }
-                // Đọc lại chính tệp vừa ghi rồi mới báo xong.
-                (r.openInputStream(to) ?: throw BackupError("Không đọc lại được tệp vừa ghi")).use { app.backup.scan(it, pw, progress = step("Đang kiểm lại tệp vừa ghi")) }
+                // Không ghi đè lên một tệp đã có nội dung: đó có thể là bản sao lưu tốt gần nhất.
+                if ((app.repo.files.info(to)?.second ?: 0) > 0) { mine = false; throw BackupError("Tệp đã chọn có sẵn nội dung. Hãy đặt tên khác để không mất bản sao lưu cũ") }
+                pack.parentFile!!.mkdirs()
+                // Gói và kiểm trong máy trước, đạt rồi mới chép ra nơi người dùng chọn, sau đó đọc lại chính tệp đó.
+                val m = java.io.FileOutputStream(pack).use { o -> app.backup.export(app.repo, o, pw, step("Đang đóng gói")) }
+                pack.inputStream().use { app.backup.scan(it, pw, progress = step("Đang kiểm từng tệp")) }
+                val want = Book.sha(pack)
+                (r.openOutputStream(to, "wt") ?: throw BackupError("Không ghi được vào nơi đã chọn")).use { o -> val all = pack.length().coerceAtLeast(1); var n = 0L; val p = step("Đang chép ra nơi đã chọn"); pack.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); n += k; p(n.toFloat() / all) } } }
+                state.value = Bk.Busy("Đang đọc lại tệp vừa ghi", 1f)
+                val got = java.security.MessageDigest.getInstance("SHA-256")
+                (r.openInputStream(to) ?: throw BackupError("Không đọc lại được tệp vừa ghi")).use { i -> val b = ByteArray(1 shl 16); while (true) { val k = i.read(b); if (k < 0) break; got.update(b, 0, k) } }
+                if (got.digest().joinToString("") { "%02x".format(it) } != want) throw BackupError("Tệp ở nơi đã chọn không khớp với bản gốc")
                 prefs.edit().putLong("last", System.currentTimeMillis()).apply()
-                state.value = Bk.Said("Đã sao lưu và kiểm lại", describe(m) + if (m.missing > 0) "\nCó ${m.missing} tệp đã mất từ trước nên không nằm trong bản này." else "")
+                state.value = if (m.missing.isEmpty()) Bk.Said("Đã sao lưu đủ và kiểm lại", describe(m))
+                    else Bk.Said("Bản sao lưu không hoàn chỉnh", describe(m) + "\n\n" + lostText(m.missing))
             } catch (e: Throwable) {
-                runCatching { DocumentsContract.deleteDocument(app.contentResolver, to) }
+                trace(e)
+                if (mine) runCatching { DocumentsContract.deleteDocument(app.contentResolver, to) }
                 state.value = Bk.Said("Chưa sao lưu được", (e as? BackupError)?.message ?: "Không ghi được tệp. Kiểm tra dung lượng trống hoặc chọn nơi khác.")
-            } finally { pw?.fill(' ') }
+            } finally { pack.delete(); pw?.fill(' ') }
+        }
+    }
+
+    /** Thay sổ hoặc quay lại sổ trước. Ghi nhật ký, chặn mọi thao tác ghi, rồi mở lại app để đổi. */
+    fun change(kind: String, m: Manifest?) {
+        if (state.value is Bk.Busy) return
+        state.value = Bk.Busy("Đang chuẩn bị đổi dữ liệu", 0f)
+        app.scope.launch(Dispatchers.IO) {
+            try {
+                app.busy(false)?.let { throw BackupError(it) }
+                if (m != null) app.backup.commit(m) else app.backup.undo()
+                app.stopReading()
+                runCatching { app.repo.shut() }
+                app.restart()
+            } catch (e: Throwable) { trace(e); state.value = Bk.Said("Chưa đổi được dữ liệu", ((e as? BackupError)?.message ?: "Không ghi được nhật ký, có thể máy hết dung lượng") + ". Dữ liệu hiện tại vẫn nguyên.") }
         }
     }
 
@@ -111,7 +173,7 @@ class BackupJob(private val app: App) {
         app.scope.launch(Dispatchers.IO) {
             try {
                 val m = (app.contentResolver.openInputStream(from) ?: throw BackupError("Không mở được tệp")).use { app.backup.prepare(it, pw, step("Đang kiểm tệp sao lưu")) }
-                state.value = Bk.Preview(m)
+                state.value = Bk.Preview(m, app.backup.warn)
             } catch (e: Backup.NeedPassword) { state.value = Bk.Idle; withContext(Dispatchers.Main) { needPassword() }
             } catch (e: Throwable) { state.value = Bk.Said("Chưa khôi phục được", ((e as? BackupError)?.message ?: "Không mở được tệp") + ". Dữ liệu hiện tại vẫn nguyên.")
             } finally { pw?.fill(' ') }
@@ -119,6 +181,7 @@ class BackupJob(private val app: App) {
     }
 
     companion object {
+        fun lostText(l: List<Lost>) = "Thiếu ${l.size} tệp:\n" + l.take(15).joinToString("\n") { "• " + (it.file.ifEmpty { "Tệp ${it.sha.take(8)}" }) + if (it.note.isNotEmpty()) " trong “${it.note}”" else "" } + if (l.size > 15) "\nvà ${l.size - 15} tệp khác" else ""
         fun describe(m: Manifest) = "${m.count("notes")} ghi nhớ, ${m.count("images")} ảnh, ${m.count("pdfs")} PDF, ${m.count("audios")} âm thanh, ${m.count("reminders")} lời nhắc, ${m.count("collections")} nhóm, ${m.count("tags")} tag, ${m.count("drafts")} nháp. Tổng ${bytes(m.total)}."
     }
 }
@@ -131,6 +194,8 @@ fun BackupScreen(app: App, back: () -> Unit) {
     var from by rememberSaveable { mutableStateOf<String?>(null) }
     var pw by remember { mutableStateOf<CharArray?>(null) }
     var undo by remember { mutableStateOf(false) }
+    var forget by remember { mutableStateOf(false) }
+    if (forget) Confirm("Xóa dữ liệu trước đó?", "Sẽ không còn quay lại được sổ có ${app.backup.swap.previousNotes} ghi nhớ trước lần đổi gần nhất.", "Xóa", { forget = false }) { forget = false; app.scope.launch(Dispatchers.IO) { app.backup.swap.forget() }; back() }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) app.backupJob.save(u, pw); pw = null }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) { from = u.toString(); app.backupJob.load(u, null) { ask = "open" } } }
     val name = "NhoNhanh-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".nnbk"
@@ -140,13 +205,13 @@ fun BackupScreen(app: App, back: () -> Unit) {
     if (ask == "save") PasswordDialog("Đặt mật khẩu sao lưu", true, { ask = null }) { ask = null; pw = it; create.launch(name) }
     if (ask == "open") PasswordDialog("Nhập mật khẩu của tệp", false, { ask = null }) { p -> ask = null; app.backupJob.load(Uri.parse(from), p) { ask = "open" } }
     if (plain) Confirm("Sao lưu không mật khẩu?", "Ai có tệp này cũng đọc được mọi ghi nhớ, ảnh và bản ghi âm của bạn.", "Vẫn sao lưu", { plain = false }) { plain = false; pw = null; create.launch(name) }
-    if (undo) Confirm("Quay lại dữ liệu trước khi khôi phục?", "App sẽ mở lại. Dữ liệu hiện tại được giữ để đổi ngược nếu cần.", "Quay lại", { undo = false }) { undo = false; runCatching { app.backup.undo() }.onSuccess { app.restart() } }
+    if (undo) Confirm("Quay lại dữ liệu trước khi khôi phục?", "App sẽ mở lại. Dữ liệu hiện tại được giữ để đổi ngược nếu cần.", "Quay lại", { undo = false }) { undo = false; app.backupJob.change("undo", null) }
     (st as? Bk.Said)?.let { s -> AlertDialog({ app.backupJob.state.value = Bk.Idle }, { TextButton({ app.backupJob.state.value = Bk.Idle }) { Text("Đóng") } }, title = { Text(s.title) }, text = { Text(s.text) }) }
     (st as? Bk.Preview)?.let { s ->
         val no = { app.backup.cancel(); app.backupJob.state.value = Bk.Idle }
-        AlertDialog(no, { TextButton({ app.backup.commit(); app.restart() }) { Text("Thay dữ liệu") } }, dismissButton = { TextButton(no) { Text("Không") } },
+        AlertDialog(no, { TextButton({ app.backupJob.state.value = Bk.Idle; app.backupJob.change("restore", s.m) }) { Text(if (s.lost.isEmpty()) "Thay dữ liệu" else "Vẫn thay bằng bản thiếu") } }, dismissButton = { TextButton(no) { Text("Không") } },
             title = { Text("Khôi phục bản ngày ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("vi")).format(Date(s.m.createdAt))}?") },
-            text = { Text("Tệp đã kiểm đủ: ${BackupJob.describe(s.m)}\n\nToàn bộ dữ liệu đang có sẽ được thay bằng bản này. App giữ lại dữ liệu cũ để quay lại nếu cần.") })
+            text = { Text((if (s.lost.isEmpty()) "Bản đầy đủ, đã kiểm từng tệp. " else "BẢN KHÔNG HOÀN CHỈNH. ${BackupJob.lostText(s.lost)}\n\n") + "${BackupJob.describe(s.m)}\n\nToàn bộ dữ liệu đang có sẽ được thay bằng bản này. App giữ lại dữ liệu đang có để quay lại nếu cần, và bỏ bản giữ cũ hơn.", Modifier.verticalScroll(rememberScrollState())) })
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Sao lưu và khôi phục", style = MaterialTheme.typography.titleLarge) }
@@ -159,8 +224,8 @@ fun BackupScreen(app: App, back: () -> Unit) {
             HorizontalDivider()
             OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Khôi phục từ tệp") }
             if (app.backup.canUndo) {
-                Notice("Còn giữ dữ liệu trước lần khôi phục gần nhất.", action = "Quay lại") { undo = true }
-                TextButton({ app.scope.launch(Dispatchers.IO) { app.backup.forgetOld() }; back() }) { Text("Xóa dữ liệu cũ đó để lấy lại dung lượng") }
+                Notice("Còn giữ sổ trước lần đổi gần nhất, có ${app.backup.swap.previousNotes} ghi nhớ.", action = "Quay lại") { if (busy == null) undo = true }
+                TextButton({ forget = true }, enabled = busy == null) { Text("Xóa dữ liệu cũ đó để lấy lại dung lượng") }
             }
         }
     }

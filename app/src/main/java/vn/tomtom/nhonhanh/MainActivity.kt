@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import vn.tomtom.nhonhanh.ui.Broken
 import vn.tomtom.nhonhanh.ui.Gate
+import vn.tomtom.nhonhanh.ui.SwapNews
 import vn.tomtom.nhonhanh.ui.Main
 import vn.tomtom.nhonhanh.ui.NhoTheme
 
@@ -20,6 +22,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(state)
         enableEdgeToEdge()
         if (state == null) take(intent)
-        setContent { NhoTheme { val app = application as App; Gate(app) { Main(app, open) } } }
+        setContent { NhoTheme { val app = application as App; if (app.broken != null) Broken(app) else Gate(app) { Main(app, open); SwapNews(app) } } }
     }
 }

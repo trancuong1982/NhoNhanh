@@ -23,19 +23,19 @@ class FileStore(private val c: Context, root: File = c.filesDir, var free: () ->
 
     fun file(sha: String) = File(blobs, sha)
 
+    /** Tên và kích thước do app gửi khai, nếu có. */
+    fun info(uri: Uri): Pair<String?, Long?>? = runCatching {
+        c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+            if (!it.moveToFirst()) null else (if (it.isNull(0)) null else it.getString(0)) to (if (it.isNull(1)) null else it.getLong(1))
+        }
+    }.getOrNull()
+
     fun read(uri: Uri): Imported {
         // Không cho app khác đẩy đường dẫn trỏ vào chính vùng dữ liệu riêng của Nhớ Nhanh.
         if (uri.scheme != "content") throw IOException("Nguồn tệp không được hỗ trợ")
-        var name = "tệp"
-        var declaredSize = -1L
-        runCatching {
-            c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
-                if (it.moveToFirst()) {
-                    if (!it.isNull(0)) name = it.getString(0)
-                    if (!it.isNull(1)) declaredSize = it.getLong(1)
-                }
-            }
-        }
+        val i = info(uri)
+        val name = i?.first ?: "tệp"
+        val declaredSize = i?.second ?: -1L
         if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
         val input = (try { c.contentResolver.openInputStream(uri) } catch (e: SecurityException) { throw IOException("App gửi không cho đọc tệp này nữa") }) ?: throw IOException("Không mở được tệp")
         return take(input, name.substringAfterLast('/').take(120), c.contentResolver.getType(uri), declaredSize)

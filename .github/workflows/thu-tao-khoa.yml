@@ -1,0 +1,30 @@
+name: Thử script tạo khóa trên Windows
+# Khóa tạo ở đây là khóa bỏ đi, chỉ để biết script chạy được và Java đọc được tệp khóa.
+on:
+  push:
+    paths: ['tools/tao-khoa.ps1', '.github/workflows/thu-tao-khoa.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Chạy như người dùng bấm Enter
+        shell: cmd
+        run: (for /L %%i in (1,1,8) do @echo.) | powershell -ExecutionPolicy Bypass -File tools\tao-khoa.ps1
+      - name: Java đọc được cả hai khóa, hai khóa khác nhau
+        shell: powershell
+        run: |
+          $d = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'NhoNhanh-Khoa'
+          $t = Get-Content "$d\MAT-KHAU-GIU-KIN.txt" -Raw; $fps = @()
+          foreach ($k in 'THU','CHINH') {
+            $p = [regex]::Match($t, "NN_${k}_PASS = (\S+)").Groups[1].Value; Write-Host "::add-mask::$p"
+            $o = & "$env:JAVA_HOME_17_X64\bin\keytool.exe" -list -v -keystore "$d\khoa-$($k.ToLower()).p12" -storepass $p -storetype PKCS12 | Out-String
+            if ($o -notmatch 'PrivateKeyEntry') { throw "Java không đọc được khóa $k" }
+            $f = ([regex]::Match($o, 'SHA256: ([0-9A-F:]+)').Groups[1].Value -replace ':', '').ToLower()
+            if ($t -notmatch $f) { throw "Vân tay $k ghi sai" }; $fps += $f; Write-Host "KHOA $k doc duoc, van tay dung"
+          }
+          if ($fps[0] -eq $fps[1]) { throw 'Hai khóa trùng nhau' }
+          if (Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -like '*Tom Tom*') { throw 'Khóa còn sót trong kho Windows' }
+          Write-Host 'TAO KHOA: DAT'
