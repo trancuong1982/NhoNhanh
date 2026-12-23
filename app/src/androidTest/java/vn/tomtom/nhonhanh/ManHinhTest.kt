@@ -140,7 +140,7 @@ class ManHinhTest {
             cho("ảnh số 2"); chup("12-tim-trong-anh")
             ui.onNodeWithText("ảnh số 2", substring = true).performClick(); cho("2 trên 2"); Thread.sleep(1200); chup("13-mo-dung-anh")
             ui.onNodeWithContentDescription("Quay lại").performClick()
-            ui.onNodeWithText("Tổng quan").performClick(); cho("Gần đây"); ui.onAllNodesWithText("Ảnh chưa đặt tên", substring = true)[0].performClick()
+            ui.onNodeWithText("Tổng quan").performClick(); cho("Đã xem gần đây"); ui.onAllNodesWithText("Ảnh chưa đặt tên", substring = true)[0].performClick()
             cho("Gợi ý"); chup("14-goi-y"); ui.onAllNodesWithText("Nhóm: Mua sắm")[0].performClick(); cho("Mua sắm, ")
             ui.onNodeWithText("Nhắc lại").performClick(); cho("Sáng mai"); chup("15-dat-nhac")
             ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Lưu nhắc").performClick(); cho("Nhắc xem lại: Ngày mai")

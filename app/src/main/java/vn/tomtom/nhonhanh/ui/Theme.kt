@@ -52,6 +52,7 @@ object Ic {
     val cam = v("M3 7.5h4.5L9 5h6l1.5 2.5H21V19H3z" + o(12f, 13f, 3.5f))
     val image = v("M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17" + o(15.5f, 9f, 1.2f))
     val note = v("M5 3.5h14v17H5zM8.5 8.5h7M8.5 12h7M8.5 15.5h4")
+    val paste = v("M8 5H5.5v15.5h13V5H16M8 3.5h8v3.5H8zM8.5 12h7M8.5 15.5h5")
     val file = v("M20 11l-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.6 1.6 0 0 1-2.3-2.3L14.5 7.5")
     val doc = v("M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 16.5h6")
     val audio = v("M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3")

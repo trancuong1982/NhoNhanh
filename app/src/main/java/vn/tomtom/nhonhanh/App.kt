@@ -36,6 +36,8 @@ class App : Application() {
         else -> null
     }
 
+    val prefs by lazy { Prefs(this) }
+
     // ---- Đổi sổ ----
 
     /** true từ lúc người dùng xác nhận thay sổ cho tới khi app mở lại (hoặc đổi không được). Mọi màn hình phủ hộp chờ, mọi lối vào từ chối việc mới. */

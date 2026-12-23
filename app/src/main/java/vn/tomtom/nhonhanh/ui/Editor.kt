@@ -1,5 +1,6 @@
 package vn.tomtom.nhonhanh.ui
 
+import android.content.ClipboardManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,7 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +38,9 @@ import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.data.Intake
 import vn.tomtom.nhonhanh.core.Checks
+import vn.tomtom.nhonhanh.core.Suggest
+import vn.tomtom.nhonhanh.core.Suggestion
+import vn.tomtom.nhonhanh.data.Full
 import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -43,6 +50,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     // Nhận từ app khác khi đang bật khóa: chỉ cho thêm mới, không để lộ gì của sổ cũ.
     val bare = shared && app.lock.on
     val ctx = LocalContext.current
+    val window = LocalWindowInfo.current
     val ui = rememberCoroutineScope()
     val full by remember(id) { repo.dao.watch(id) }.collectAsState(null)
     val intake by remember(id) { repo.dao.watchIntake(id) }.collectAsState(emptyList())
@@ -70,6 +78,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         camera = null
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { app.import(id, it) }
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) app.import(id, listOf(u)) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { app.import(id, it) }
     fun takePhoto() {
         val dir = File(ctx.cacheDir, "cam").apply { mkdirs() }
@@ -78,6 +87,19 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         runCatching { shoot.launch(u) }.onFailure { camera = null; toast(ctx, "Máy không có app chụp ảnh") }
     }
     fun pickImages() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    /** Chỉ đọc bộ nhớ tạm đúng lúc người dùng bấm Dán. */
+    fun paste() {
+        val c = runCatching { ctx.getSystemService(ClipboardManager::class.java).primaryClip }.getOrNull()
+        val items = List(c?.itemCount ?: 0) { c!!.getItemAt(it) }
+        val text = items.mapNotNull { it.text?.toString() ?: it.htmlText?.let { h -> android.text.Html.fromHtml(h, 0).toString() } }.joinToString("\n").trim()
+        val files = items.mapNotNull { it.uri }.filter { it.scheme == "content" }
+        if (files.isNotEmpty()) app.import(id, files)
+        if (text.isNotEmpty()) body = if (body.isBlank()) text else body.trimEnd() + "\n" + text
+        if (files.isEmpty() && text.isEmpty()) toast(ctx, "Chưa có gì để dán. Hãy sao chép ở app khác trước.")
+    }
+    val focus = remember { FocusRequester() }
+    var typing by remember(id) { mutableStateOf(false) }
 
     LaunchedEffect(id) {
         val f = withTimeoutOrNull(5000) { repo.dao.watch(id).filterNotNull().first() }
@@ -91,7 +113,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         loaded = true
         if (!started) {
             started = true
-            when (start) { "cam" -> takePhoto(); "image" -> pickImages(); "file" -> docs.launch(arrayOf("*/*")) }
+            when (start) { "cam" -> takePhoto(); "image" -> pickImages(); "pic" -> single.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)); "talk" -> talking = true; "paste" -> { withTimeoutOrNull(2000) { snapshotFlow { window.isWindowFocused }.first { it } }; paste() }; "note" -> typing = true; "file" -> docs.launch(arrayOf("*/*")) }
         }
     }
 
@@ -197,14 +219,23 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             }
             Missing(app, id, intake)
             if (!bare) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
-            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
+            // Bấm Ghi chú là gõ được ngay, không phải chạm thêm vào ô.
+            LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp)) })
                 AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) })
                 AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) })
                 AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) })
                 AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) })
-                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Thêm ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) })
+                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) })
             }
+            if (!bare && isNew) Hints(app, full, title, body, collections) { g, t ->
+                if (g != null) ui.launch { repo.move(listOf(id), g) }
+                if (t != null) tags = if (tags.isBlank()) t else tags.trimEnd(' ', ',') + ", " + t
+            }
+            val chosen = listOfNotNull(full?.note?.collectionId?.let { g -> collections.firstOrNull { it.id == g }?.name }?.let { "Nhóm $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" })
+            if (!details && !bare && chosen.isNotEmpty()) Text(chosen.joinToString(". "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ details = !details }) { Text(if (details) "Ẩn chi tiết" else "Thêm chi tiết: tiêu đề, nhóm, tag") }
             if (details) {
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
@@ -220,6 +251,26 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                 }
             }
         }
+    }
+}
+
+/** Gợi ý nhóm và tag từ chữ vừa gõ hoặc chữ đọc được trong tệp. Chạm mới nhận, không tự điền. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Hints(app: App, full: Full?, title: String, body: String, collections: List<vn.tomtom.nhonhanh.data.Collection>, take: (String?, String?) -> Unit) {
+    val f = full ?: return
+    val known by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val pieces by remember(f.note.id) { app.repo.dao.watchPieces(f.note.id) }.collectAsState(emptyList())
+    var x by remember { mutableStateOf<Suggestion?>(null) }
+    LaunchedEffect(title, body, pieces, known, collections, f.note.collectionId, f.tags) {
+        delay(300)
+        x = withContext(Dispatchers.Default) { Suggest.of(title, body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name }) }
+    }
+    val s = x ?: return
+    if (s.collection == null && s.tags.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.collection?.let { c -> SuggestionChip({ take(collections.firstOrNull { it.name == c }?.id, null); x = s.copy(collection = null) }, { Text("Gợi ý nhóm: $c") }) }
+        s.tags.forEach { t -> SuggestionChip({ take(null, t); x = s.copy(tags = s.tags - t) }, { Text("Gợi ý: #$t") }) }
     }
 }
 

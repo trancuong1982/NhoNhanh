@@ -157,9 +157,21 @@ data class Full(
     }
 }
 
+/** Dòng nhóm và số ghi nhớ; id null là Hộp đến. */
+data class Count(val id: String?, val n: Int)
+
+const val META = """SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favorite, n.url IS NOT NULL AS hasUrl,
+        (n.body LIKE '%☐ %' OR n.body LIKE '%☑ %') AS hasCheck,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%') AS images,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%' AND a.name LIKE '%screenshot%') AS shots,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'audio/%') AS audios,
+        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id) AS files,
+        EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded, n.source
+        FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL"""
+
 /** Thông tin vừa đủ để lọc và xếp hạng, không kéo nội dung dài vào bộ nhớ. */
 data class Meta(val id: String, val createdAt: Long, val collectionId: String?, val pinned: Boolean, val favorite: Boolean, val hasUrl: Boolean, val hasCheck: Boolean,
-    val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean)
+    val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean, val source: String = "")
 
 data class Unfinished(val id: String, val noteId: String, val name: String, val mime: String, val textState: String, val textError: String?, val pages: Int?, val waiting: Int, val failed: Int)
 
@@ -174,7 +186,9 @@ interface NoteDao {
     fun archived(): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun trash(): Flow<List<Full>>
-    @Transaction @Query("SELECT * FROM note WHERE state='draft' ORDER BY updatedAt DESC")
+    /** Nháp mới tinh chưa có gì bên trong (mở ra rồi thoát hẳn app) thì không báo, để không nhắc người dùng về một nháp trống. */
+    @Transaction @Query("""SELECT * FROM note WHERE state='draft' AND (parentId IS NOT NULL OR trim(title)!='' OR trim(body)!='' OR url IS NOT NULL
+        OR EXISTS(SELECT 1 FROM attachment a WHERE a.noteId=note.id) OR EXISTS(SELECT 1 FROM tag t WHERE t.noteId=note.id)) ORDER BY updatedAt DESC""")
     fun drafts(): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE id=:id") fun watch(id: String): Flow<Full?>
     @Transaction @Query("SELECT * FROM note WHERE id=:id") suspend fun get(id: String): Full?
@@ -182,15 +196,17 @@ interface NoteDao {
     @Transaction @Query("SELECT * FROM note WHERE parentId=:id") fun watchCopy(id: String): Flow<Full?>
     @Transaction @Query("SELECT * FROM note WHERE id IN (:ids)") suspend fun byIds(ids: List<String>): List<Full>
 
-    @Query("""SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favorite, n.url IS NOT NULL AS hasUrl,
-        (n.body LIKE '%☐ %' OR n.body LIKE '%☑ %') AS hasCheck,
-        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%') AS images,
-        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%' AND a.name LIKE '%screenshot%') AS shots,
-        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'audio/%') AS audios,
-        (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id) AS files,
-        EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded
-        FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL AND n.id IN (SELECT noteId FROM note_fts WHERE note_fts MATCH :q)""")
-    suspend fun matches(q: String): List<Meta>
+    @Query(META + " AND n.id IN (SELECT noteId FROM note_fts WHERE note_fts MATCH :q)") suspend fun matches(q: String): List<Meta>
+    @Query(META) suspend fun metas(): List<Meta>
+    @Query("SELECT noteId FROM tag WHERE norm=:norm") suspend fun tagged(norm: String): List<String>
+    @Query("SELECT DISTINCT source FROM note WHERE state='saved' AND deletedAt IS NULL AND source<>'' ORDER BY source") fun sources(): Flow<List<String>>
+
+    // Tổng quan chỉ lấy đúng số dòng cần hiện, nên vẫn nhanh khi có hàng nghìn ghi nhớ.
+    @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC LIMIT :n") fun newest(n: Int): Flow<List<Full>>
+    @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 AND pinned=1 ORDER BY createdAt DESC LIMIT :n") fun pinned(n: Int): Flow<List<Full>>
+    @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND viewedAt IS NOT NULL ORDER BY viewedAt DESC LIMIT :n") fun seen(n: Int): Flow<List<Full>>
+    @Query("SELECT COUNT(*) FROM reminder r JOIN note n ON n.id=r.noteId WHERE r.due AND n.state='saved' AND n.deletedAt IS NULL AND n.archived=0") fun dueCount(): Flow<Int>
+    @Query("SELECT collectionId AS id, COUNT(*) AS n FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 GROUP BY collectionId ORDER BY n DESC") fun groupCounts(): Flow<List<Count>>
     @Query("SELECT noteId FROM note_fts WHERE title MATCH :q") suspend fun inTitle(q: String): List<String>
     @Query("SELECT noteId FROM note_fts WHERE tags MATCH :q") suspend fun inTags(q: String): List<String>
     @Query("SELECT noteId FROM note_fts WHERE body MATCH :q") suspend fun inBody(q: String): List<String>
@@ -258,6 +274,8 @@ interface NoteDao {
     @Upsert suspend fun put(p: Piece)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(t: Tag)
+    @Query("DELETE FROM tag WHERE noteId=:id AND norm=:norm") suspend fun untag(id: String, norm: String)
+    @Query("SELECT COUNT(*) FROM tag WHERE noteId=:id AND norm=:norm") suspend fun hasTag(id: String, norm: String): Int
     @Query("DELETE FROM tag WHERE noteId=:id") suspend fun clearTags(id: String)
     @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC LIMIT 200") fun knownTags(): Flow<List<String>>
 

@@ -44,7 +44,7 @@ import vn.tomtom.nhonhanh.data.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
+fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (Say) -> Unit = {}) {
     val repo = app.repo
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -56,6 +56,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
     var moving by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var purge by remember { mutableStateOf(false) }
+    var tagging by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
     var gone by remember { mutableStateOf(false) }
@@ -70,6 +71,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
     fun change() = go("change:$id")
 
     if (moving) MoveDialog(collections, { moving = false }) { to -> moving = false; scope.launch { repo.move(listOf(id), to) } }
+    if (tagging) TagDialog(app, { tagging = false }) { t -> tagging = false; app.scope.launch { repo.addTags(listOf(id), t) } }
     if (planning) PlanDialog(app, f) { planning = false }
     if (sharing) ShareDialog(f, { sharing = false }) { text, files ->
         sharing = false
@@ -91,9 +93,11 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
                         IconBtn(Ic.more, "Tùy chọn khác") { menu = true }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Đổi nhóm") }, { menu = false; moving = true })
+                            DropdownMenuItem({ Text("Thêm tag") }, { menu = false; tagging = true })
+                            DropdownMenuItem({ Text("Tạo bản sao") }, { menu = false; scope.launch { repo.duplicate(id)?.let { toast(ctx, "Đang mở bản sao. Sửa ở đây không đổi bản cũ."); go("note:$it") } } })
                             DropdownMenuItem({ Text(if (n.isPrivate) "Cho hiện tên trong thông báo" else "Ẩn tên trong thông báo") }, { menu = false; scope.launch { repo.edit(id) { it.copy(isPrivate = !it.isPrivate) } } })
                             DropdownMenuItem({ Text(if (n.archived) "Bỏ lưu trữ" else "Lưu trữ") }, { menu = false; scope.launch { repo.archive(listOf(id), !n.archived) } })
-                            DropdownMenuItem({ Text("Chuyển vào thùng rác") }, { menu = false; app.scope.launch { repo.trash(listOf(id)) }; toast(ctx, "Đã chuyển vào thùng rác"); back() })
+                            DropdownMenuItem({ Text("Chuyển vào thùng rác") }, { menu = false; app.scope.launch { repo.trash(listOf(id)) }; say(Say("Đã chuyển vào thùng rác", "Hoàn tác" to { app.scope.launch { repo.restore(id) } })); back() })
                         }
                     }
                 }
@@ -145,16 +149,21 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit) {
                 } else SelectionContainer { Text(n.body, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
             }
             n.url?.let { u -> OutlinedButton({ openLink(ctx, u) }) { Icon(Ic.link, null); Spacer(Modifier.width(8.dp)); Text("Mở link bằng trình duyệt") } }
-            f.files.forEachIndexed { i, a ->
+            // Xếp theo loại: ảnh, PDF, ghi âm, tệp khác. Chỉ ghi tên loại khi có từ hai loại trở lên.
+            val parts = f.files.groupBy { if (it.isImage) 0 else if (it.isPdf) 1 else if (it.isAudio) 2 else 3 }.toSortedMap()
+            parts.forEach { (k, l) ->
+              if (parts.size > 1) Text(listOf("Ảnh", "PDF", "Ghi âm", "Tệp khác")[k] + " (${l.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+              l.forEachIndexed { i, a -> key(a.id) {
                 val mine = pieces.filter { it.attachmentId == a.id }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
-                        a.isImage || a.isPdf -> BigImage(app, a, i, f.files.size) { go("view:$id:${a.id}:0:0:") }
+                        a.isImage || a.isPdf -> BigImage(app, a, i, l.size) { go("view:$id:${a.id}:${app.prefs.place(a.id)}:0:") }
                         a.isAudio -> Player(app, a)
                         else -> FileRow(app, a)
                     }
                     if (a.isImage || a.isPdf || a.isAudio) Read(app, a, mine, trashed) { page -> go("view:$id:${a.id}:$page:${if (mine.any { it.page == page && it.userText != null }) 2 else 1}:") }
                 }
+              } }
             }
         }
     }
@@ -211,11 +220,13 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean, 
         return
     }
     val p = withText.first()
+    var whole by remember(p.attachmentId) { mutableStateOf(false) }
     Panel(Modifier.fillMaxWidth().clickable { open(p.page) }) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
             Text((if (p.userText != null) "Chữ đã sửa" else if (p.source == "pdf") "Chữ có sẵn trong PDF" else "Chữ máy đọc") + if (a.isPdf) ", trang ${p.page + 1}" else "", fontWeight = FontWeight.SemiBold)
-            Text(p.text.replace("\n", " "), Modifier.padding(top = 4.dp), maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(if (whole) p.text else p.text.replace("\n", " "), Modifier.padding(top = 4.dp), maxLines = if (whole) Int.MAX_VALUE else 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
+                if (p.text.length > 120) TextButton({ whole = !whole }) { Text(if (whole) "Thu gọn" else "Hiện hết") }
                 TextButton({ open(p.page) }) { Text(if (locked) "Xem chữ" else "Xem và sửa chữ") }
                 TextButton({
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Nhớ Nhanh", withText.joinToString("\n\n") { it.text })); toast(ctx, "Đã sao chép")
@@ -271,12 +282,15 @@ private fun Player(app: App, a: Attachment) {
             setDataSource(app.repo.files.file(a.sha256).path); prepare()
         } }.getOrNull().also { if (it == null) bad = true }
     }
-    DisposableEffect(mp) { onDispose { mp?.release() } }
+    val len = mp?.duration?.coerceAtLeast(1) ?: 1
+    // Nhớ chỗ đang nghe; nghe gần hết thì lần sau bắt đầu lại từ đầu.
+    fun keep(ms: Int) = app.prefs.setPlace(a.id, if (ms > len - 3000) 0 else ms)
+    DisposableEffect(mp) { onDispose { mp?.let { runCatching { keep(it.currentPosition) }; it.release() } } }
     if (bad || mp == null) { FileRow(app, a); return }
     var playing by remember(mp) { mutableStateOf(false) }
-    var pos by remember(mp) { mutableIntStateOf(0) }
+    var pos by remember(mp) { mutableIntStateOf(app.prefs.place(a.id).coerceIn(0, len)) }
+    LaunchedEffect(mp) { if (pos > 0) mp.seekTo(pos.toLong(), MediaPlayer.SEEK_CLOSEST) }
     var speed by remember(mp) { mutableFloatStateOf(1f) }
-    val len = mp.duration.coerceAtLeast(1)
     LaunchedEffect(playing) { while (playing) { pos = mp.currentPosition; if (!mp.isPlaying) { playing = false; if (len - pos < 400) pos = 0 }; delay(100) } }
     fun seek(ms: Int) { pos = ms.coerceIn(0, len); mp.seekTo(pos.toLong(), MediaPlayer.SEEK_CLOSEST) }
     Panel(Modifier.fillMaxWidth()) {
@@ -291,7 +305,7 @@ private fun Player(app: App, a: Attachment) {
                 }) { Text("${speed.toString().removeSuffix(".0").replace('.', ',')}×") }
                 TextButton({ seek(pos - 10_000) }) { Text("-10 giây") }
                 FilledIconButton({
-                    if (playing) { mp.pause(); playing = false } else { mp.start(); mp.playbackParams = mp.playbackParams.setSpeed(speed); playing = true }
+                    if (playing) { mp.pause(); playing = false; keep(mp.currentPosition) } else { mp.start(); mp.playbackParams = mp.playbackParams.setSpeed(speed); playing = true }
                 }, Modifier.size(56.dp)) { Icon(if (playing) Ic.pause else Ic.play, if (playing) "Dừng phát" else "Phát") }
                 TextButton({ seek(pos + 10_000) }) { Text("+10 giây") }
                 IconBtn(Ic.share, "Mở bằng app khác") { scope.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }
@@ -307,7 +321,7 @@ private fun BigImage(app: App, a: Attachment, i: Int, count: Int, open: () -> Un
         val b = img
         if (b != null) Image(b, if (a.isPdf) "PDF ${a.name}" else "Ảnh ${i + 1}, ${a.name}", Modifier.fillMaxWidth().heightIn(max = 340.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)))
         else Thumb(app, null, iconOf(a), Modifier.fillMaxWidth().height(120.dp))
-        val t = if (a.isPdf) a.name + (a.pages?.let { ", $it trang" } ?: "") else if (count > 1) "Ảnh ${i + 1} trên $count" else null
+        val t = if (a.isPdf) a.name + (a.pages?.let { ", $it trang" } ?: "") + app.prefs.place(a.id).let { if (it > 0) ", đang xem trang ${it + 1}" else "" } else if (count > 1) "Ảnh ${i + 1} trên $count" else null
         if (t != null) Text(t, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -341,6 +355,8 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     BackHandler { back() }
+    // Mở thẳng từ tìm kiếm cũng tính là đã xem.
+    LaunchedEffect(id) { app.repo.dao.viewed(id, System.currentTimeMillis()) }
     val note = f ?: return Box(Modifier.fillMaxSize().background(Color.Black))
     val counts by produceState<Map<String, Int>?>(null, note.files.map { it.id }) {
         value = withContext(Dispatchers.IO) { note.files.filter { it.isPdf }.associate { a -> a.id to (a.pages ?: runCatching { Pdf.pages(app.repo.files.file(a.sha256)) }.getOrDefault(0)) } }
@@ -358,6 +374,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
     val at = if (first?.isPdf == true) page else sheets.indexOfFirst { it.a.id == first?.id }
     val pager = rememberPagerState(at.coerceIn(sheets.indices)) { sheets.size }
     var zoomed by remember { mutableStateOf(false) }
+    if (first?.isPdf == true) LaunchedEffect(pager.settledPage) { app.prefs.setPlace(first.id, pager.settledPage) }
     val turns = remember { mutableStateMapOf<Int, Int>() }
     val mark = Color(0x66FFD400)
     Box(Modifier.fillMaxSize().background(Color.Black)) {

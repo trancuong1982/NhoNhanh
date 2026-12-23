@@ -53,10 +53,10 @@ fun Due(app: App, go: (String) -> Unit) {
         val list = all ?: return@Column
         val due = list.filter { it.reminder?.due == true }.sortedBy { it.reminder!!.dueAt }
         val soon = list.filter { it.reminder?.plan?.next != null && !it.reminder.due }.sortedBy { it.reminder!!.plan.next }
-        if (due.isNotEmpty()) Text("Cần xem lại", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (due.isNotEmpty()) Text("Đến hạn", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         due.forEach { f ->
             Panel {
-                Row2(app, f, "Đến hạn " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
+                Row2(app, f, "Hẹn lúc " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
                 Row(Modifier.padding(start = 14.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
                     Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f)) { Text("Đã xem") }
                     FilledTonalButton({ later = f }, Modifier.weight(1f)) { Text("Nhắc sau") }

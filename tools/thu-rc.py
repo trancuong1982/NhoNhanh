@@ -118,6 +118,19 @@ don(); backup_screen(); tap("Sao lưu có mật khẩu"); wait("Đặt mật kh�
 # ---- Chen ngang đúng lúc xác nhận thay sổ ----
 don(); backup_screen(); tap("Sao lưu có mật khẩu"); wait("Đặt mật khẩu sao lưu"); typ(0, PW); typ(1, PW); tap("Tiếp tục"); time.sleep(3); luu(); mot_trong("Đã sao lưu đủ"); tap("Đóng")
 note("chi_co_o_so_sau")
+SO_TRUOC = {"so_cua_ban_truoc", "Ảnh chưa đặt tên", "ho_so.pdf", "ghi_am.wav"}; SO_SAU = SO_TRUOC | {"chi_co_o_so_sau"}
+def ca_so():
+    """Đọc hết Thư viện, cuộn tới cuối. Không nhìn Tổng quan vì ở đó mục có thể nằm dưới mép màn hình."""
+    home(); tap("Thư viện"); wait("Tất cả"); time.sleep(1); thay_duoc, truoc = set(), None
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    for _ in range(12):
+        n = texts(); thay_duoc |= set(n)
+        if n == truoc: break
+        truoc = n; sh(f"input swipe {w//2} {h*7//10} {w//2} {h*4//10} 400"); time.sleep(1)
+    return thay_duoc & (SO_SAU | {"chen_ngang"})
+def dung_so(can):
+    co = ca_so(); assert co == can, f"sổ có {sorted(co)}, cần {sorted(can)}"
+dung_so(SO_SAU)
 SH = f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT chen_ngang -n {P}/vn.tomtom.nhonhanh.ShareActivity"
 W = f"am start -a android.intent.action.VIEW -d 'nhonhanh://lam/note?w=1' -n {P}/vn.tomtom.nhonhanh.MainActivity"
 def thay(chen, lui=False):
@@ -135,7 +148,7 @@ def thay(chen, lui=False):
     if find("Đóng"): tap("Đóng")
     khong_dung()
 for i, chen in enumerate([SH, W, "input keyevent 4; input keyevent 4", f"sleep 0.1; {SH}; {W}", f"{W}; input keyevent 4; {SH}", f"input tap 300 1200; sleep 0.3; {SH}"]):
-    thay(chen); wait("so_cua_ban_truoc"); assert not find("chi_co_o_so_sau"), "lẫn dữ liệu của sổ trước"
-    thay(chen, True); wait("chi_co_o_so_sau"); say(f"chen ngang kiểu {i+1}: thay sổ rồi quay lại đều đúng sổ, không dừng")
+    thay(chen); dung_so(SO_TRUOC)
+    thay(chen, True); dung_so(SO_SAU); say(f"chen ngang kiểu {i+1}: thay sổ rồi quay lại đều đúng sổ, không dừng")
 backup_screen(); pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); mot_trong("Đã kiểm lại từng tệp"); tap("Đóng"); du_tep(); say("sau khôi phục: ảnh, PDF, âm thanh khớp từng byte với tệp gốc")
 khong_giu(); khong_dung(); say("app không dừng hay treo lần nào trong cả chuỗi"); print("BAN RC: TAT CA DAT")

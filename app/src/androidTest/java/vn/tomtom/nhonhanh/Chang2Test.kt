@@ -77,7 +77,7 @@ class Chang2Test {
         val b = pdf(3) { n, c -> c.drawText(listOf("Trang bìa hồ sơ xe", "Bảo hành động cơ", "Lốp 265/60R18 chính hãng")[n], 50f, 120f, Paint().apply { textSize = 26f }) }
         val id = luu(uri("hoso.pdf") { it.write(b) }); doc(id)
         repo.dao.pieces(id).forEach { Log.i("NNDO", "PDF ${it.source} ${it.page}: ${it.text}") }
-        val h = repo.search("265/60R18").hits.single(); assertEquals(2, h.page); assertTrue(h.where.startsWith("Trang 3"))
+        val h = repo.search("265/60R18").hits.single(); assertEquals(2, h.page); assertTrue(h.where, h.where.startsWith("PDF trang 3"))
         assertEquals(3, repo.dao.get(id)!!.files.single().pages)
         if (Pdf.realText) assertTrue(repo.dao.pieces(id).all { it.source == "pdf" })
     }
