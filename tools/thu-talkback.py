@@ -3,7 +3,7 @@
   thu-talkback.py app.apk
 Lệnh đọc màn hình (uiautomator) tạm ngắt TalkBack, nên lấy tọa độ trước, đợi TalkBack lên lại rồi mới chạm."""
 import sys, time
-import re, subprocess
+import re, struct, subprocess
 from may import *
 chuan_bi(); sh("mkdir -p /sdcard/nnky"); adb("uninstall", P, ok=False); adb("install", sys.argv[1])
 if len(sys.argv) > 2: print(sys.argv[2])
@@ -24,11 +24,13 @@ def cam_ung():
 DEV, MX, MY = cam_ung(); W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); print("KQ tấm cảm ứng:", DEV, MX, MY, W, H, flush=True)
 so = [100]
 def cham(c, lan=1):
-    x, y = c[0] * MX // W, c[1] * MY // H; l = []
-    for _ in range(lan):
-        so[0] += 1; e = lambda t, k, v: f"sendevent {DEV} {t} {k} {v}"
-        l += [e(3, 47, 0), e(3, 57, so[0]), e(3, 53, x), e(3, 54, y), e(3, 58, 1024), e(1, 330, 1), e(0, 0, 0), e(3, 57, -1), e(3, 58, 0), e(1, 330, 0), e(0, 0, 0)]
-    subprocess.run(["adb", "shell", "su 0 sh"], input="\n".join(l) + "\n", text=True, timeout=60)
+    """Gói sẵn sự kiện thành tệp rồi đổ một lần, vì gọi sendevent từng cái chậm hơn ngưỡng chạm đôi."""
+    x, y = c[0] * MX // W, c[1] * MY // H; goi = lambda l: b"".join(struct.pack("<qqHHi", 0, 0, *e) for e in l); lenh = []
+    for k in range(lan):
+        so[0] += 1
+        for ten, l in ((f"x{k}", [(3, 47, 0), (3, 57, so[0]), (3, 53, x), (3, 54, y), (3, 58, 1024), (1, 330, 1), (0, 0, 0)]), (f"n{k}", [(3, 47, 0), (3, 58, 0), (3, 57, -1), (1, 330, 0), (0, 0, 0)])):
+            open("/tmp/" + ten, "wb").write(goi(l)); adb("push", "/tmp/" + ten, "/data/local/tmp/" + ten); lenh.append(f"cat /data/local/tmp/{ten} > {DEV}; sleep 0.06")
+    sh("su 0 sh -c '" + "; ".join(lenh) + "'")
 def bat():
     for _ in range(20):
         d = sh("dumpsys accessibility")
