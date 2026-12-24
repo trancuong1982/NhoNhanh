@@ -119,7 +119,7 @@ class TienIchTest {
         hien = false; ui.waitForIdle(); mo.value = "do:home"; hien = true   // như mở lại app
         cho("Đã xem gần đây"); chup("35-tong-quan-moi"); ui.onNodeWithText("Hợp đồng thuê").performScrollTo().performClick(); cho("đang xem trang 4"); cho("PDF (1)"); chup("36-chi-tiet-theo-loai")
         ui.onNodeWithContentDescription("PDF hop-dong.pdf").performScrollTo().performClick(); cho("Trang 4 trên 6")
-        app.prefs.setShowSeen(false); mo.value = "do:home"; ui.waitForIdle(); cho("Mới lưu"); ui.onNodeWithText("Đã xem gần đây").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
+        app.prefs.setShowSeen(false); val luong = Thread.currentThread().name; mo.value = "do:home"; ui.waitForIdle(); try { cho("Mới lưu") } catch (e: Throwable) { val m1 = mo.value; mo.value = null; ui.waitForIdle(); mo.value = "do:home"; val lai = runCatching { cho("Mới lưu") }.isSuccess; throw AssertionError("KHONG CHUYEN: lenh con $m1, luong $luong, ra lenh lai duoc $lai, ${e.message?.take(200)}") }; ui.onNodeWithText("Đã xem gần đây").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
     }
     @Test fun goiYKhiSoanChamMoiNhan() {
         val id = runBlocking { r.newDraft() }
