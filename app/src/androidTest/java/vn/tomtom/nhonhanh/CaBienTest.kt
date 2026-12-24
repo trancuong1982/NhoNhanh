@@ -190,4 +190,15 @@ class CaBienTest {
         ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("note:$g") }) } }; cho("Đã lưu 1/2 tệp"); ui.onNodeWithContentDescription("Tùy chọn khác").performClick(); ui.onNodeWithText("Tạo bản sao").performClick(); cho("Bản sao cũng sẽ thiếu 1 tệp"); ui.onNodeWithText("Không").performClick(); ui.waitForIdle(); assertEquals(1, runBlocking { r.dao.active().first().size })
         ui.onNodeWithContentDescription("Tùy chọn khác").performClick(); ui.onNodeWithText("Tạo bản sao").performClick(); cho("Vẫn tạo bản sao"); ui.onNodeWithText("Vẫn tạo bản sao").performClick(); cho("(bản sao)"); cho("Đã lưu 1/2 tệp")
     }
+    /** Đúng lệnh TalkBack gửi khi chạm hai lần: ACTION_CLICK lên nút đang có tiêu điểm. Chữ 200% nên thanh bốn mục dùng bố cục xuống dòng. */
+    @Test fun bonMucBamDuocBangTroNangKhiChuLon() {
+        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) { NhoTheme { Main(app, remember { mutableStateOf(null) }) } } }; cho("Bạn muốn tìm lại")
+        fun nut(n: android.view.accessibility.AccessibilityNodeInfo?, t: String): android.view.accessibility.AccessibilityNodeInfo? { if (n == null) return null; for (i in 0 until n.childCount) nut(n.getChild(i), t)?.let { return it }; return n.takeIf { it.text?.toString() == t || it.contentDescription?.toString() == t } }
+        for ((t, dau) in listOf("Thư viện" to "Mọi loại", "Nhắc lại" to "Chưa có", "Tìm kiếm" to "Bộ lọc", "Tổng quan" to "Bạn muốn tìm lại")) {
+            var n: android.view.accessibility.AccessibilityNodeInfo? = null; den("nút $t") { n = nut(ins.uiAutomation.tren(), t); n != null }
+            while (n != null && !n!!.isClickable && !n!!.isSelected) n = n!!.parent
+            assertNotNull("$t không bấm được bằng trợ năng", n); assertTrue("$t: lệnh bấm bị từ chối", n!!.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)); if (t != "Nhắc lại") cho(dau) else nghi(800)
+            den("$t được báo là đang chọn") { var m = nut(ins.uiAutomation.tren(), t); while (m != null && !m.isSelected) m = m.parent; m != null }
+        }
+    }
 }
