@@ -116,10 +116,10 @@ class TienIchTest {
         val id = runBlocking { r.newDraft().also { r.attach(it, tep("hop-dong.pdf", pdf(6))).getOrThrow(); r.attach(it, tep("anh.png", anh(3))).getOrThrow(); r.save(it, "Hợp đồng thuê", ""); app.reader.drain() } }; val f = runBlocking { r.dao.get(id)!!.files[0] }
         val mo = mutableStateOf<String?>("view:$id:${f.id}:3:0:"); var hien by mutableStateOf(true)
         ui.setContent { NhoTheme { if (hien) Main(app, mo) } }; cho("Trang 4 trên 6"); ui.waitUntil(5000) { app.prefs.place(f.id) == 3 }
-        hien = false; ui.waitForIdle(); mo.value = "do:home"; hien = true   // như mở lại app
+        hien = false; ui.waitForIdle(); ui.runOnUiThread { mo.value = "do:home" }; hien = true   // như mở lại app
         cho("Đã xem gần đây"); chup("35-tong-quan-moi"); ui.onNodeWithText("Hợp đồng thuê").performScrollTo().performClick(); cho("đang xem trang 4"); cho("PDF (1)"); chup("36-chi-tiet-theo-loai")
         ui.onNodeWithContentDescription("PDF hop-dong.pdf").performScrollTo().performClick(); cho("Trang 4 trên 6")
-        app.prefs.setShowSeen(false); mo.value = "do:home"; ui.waitForIdle(); cho("Mới lưu"); ui.onNodeWithText("Đã xem gần đây").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
+        app.prefs.setShowSeen(false); ui.runOnUiThread { mo.value = "do:home" }; ui.waitForIdle(); cho("Mới lưu"); ui.onNodeWithText("Đã xem gần đây").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
     }
     @Test fun goiYKhiSoanChamMoiNhan() {
         val id = runBlocking { r.newDraft() }
@@ -174,7 +174,7 @@ class TienIchTest {
         duLieu(); val man = mutableStateOf<String?>(null)
         ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(true)) { NhoTheme { Main(app, man) } } }
         listOf("settings" to "Cài đặt", "backup" to "Khôi phục từ tệp", "unread" to "Tệp chưa đọc xong", "drafts" to "Bản nháp").forEach { (m, t) ->
-            man.value = m; cho(t)
+            ui.runOnUiThread { man.value = m }; cho(t)
             val px = ui.onAllNodesWithText(t)[0].captureToImage().toPixelMap().buffer
             val sang = px.map { c -> (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000 }
             assertTrue("$m: chữ và nền quá gần nhau, ${sang.min()} tới ${sang.max()}", sang.max() - sang.min() > 110)

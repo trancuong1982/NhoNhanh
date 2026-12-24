@@ -56,7 +56,7 @@ class CaBienTest {
         val khac = runBlocking { ghi("Ghi nhớ được nhắc", "nội dung nhắc") }; val nhap = runBlocking { r.newDraft() }; val mo = mutableStateOf<String?>("edit:$nhap:")
         ui.setContent { NhoTheme { Main(app, mo) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("viết dở lúc máy chậm"); ui.waitForIdle(); dong()
-        ui.onNodeWithText("Lưu").performClick(); nghi(300); mo.value = "note:$khac"; nghi(800); r.unseal()
+        ui.onNodeWithText("Lưu").performClick(); nghi(300); ui.runOnUiThread { mo.value = "note:$khac" }; nghi(800); r.unseal()
         cho("nội dung nhắc"); nghi(2500); ui.waitForIdle()
         assertTrue("màn vừa mở từ thông báo đã bị đóng nhầm", co("nội dung nhắc")); assertEquals("viết dở lúc máy chậm", runBlocking { r.dao.get(nhap)!!.note.run { if (state == "saved") body else "chưa lưu" } })
         assertEquals("chỉ một bản", 2, runBlocking { r.dao.active().first().size })
