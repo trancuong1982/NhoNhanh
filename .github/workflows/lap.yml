@@ -8,13 +8,7 @@ jobs:
   lap:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.9' }
       - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: bash tools/lap.sh }
+          M=https://dl.google.com/android/maven2/androidx/compose/ui; V=$(curl -s https://dl.google.com/android/maven2/androidx/compose/compose-bom/2024.10.01/compose-bom-2024.10.01.pom | grep -A1 '>ui-test-android<' | grep -o '[0-9]*\.[0-9]*\.[0-9]*' | head -1); echo "TH phien ban $V"
+          for a in ui-test-android ui-test-junit4-android; do curl -s -o $a.jar $M/$a/$V/$a-$V-sources.jar; mkdir $a; unzip -q $a.jar -d $a; done
+          for f in $(find . -name 'ComposeUiTest.android.kt' -o -name 'AbstractMainTestClock*.kt' -o -name 'MainTestClockImpl*.kt' -o -name 'ApplyingContinuationInterceptor*.kt' -o -name 'FrameDeferringContinuationInterceptor*.kt' -o -name 'ComposeIdlingResource*.kt'); do echo "TH ### $f"; sed 's/^/TH|/' $f; done
