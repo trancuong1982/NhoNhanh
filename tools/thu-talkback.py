@@ -29,7 +29,7 @@ def cham(c, lan=1):
     for k in range(lan):
         so[0] += 1
         for ten, l in ((f"x{k}", [(3, 47, 0), (3, 57, so[0]), (3, 53, x), (3, 54, y), (3, 58, 1024), (1, 330, 1), (0, 0, 0)]), (f"n{k}", [(3, 47, 0), (3, 58, 0), (3, 57, -1), (1, 330, 0), (0, 0, 0)])):
-            open("/tmp/" + ten, "wb").write(goi(l)); adb("push", "/tmp/" + ten, "/data/local/tmp/" + ten); lenh.append(f"cat /data/local/tmp/{ten} > {DEV}; sleep 0.06")
+            open("/tmp/" + ten, "wb").write(goi(l)); adb("push", "/tmp/" + ten, "/data/local/tmp/" + ten); lenh.append(f"cat /data/local/tmp/{ten} > {DEV}; sleep {0.01 if ten[0] == 'x' else 0.07}")
     sh("su 0 sh -c '" + "; ".join(lenh) + "'")
 def bat():
     for _ in range(20):
