@@ -62,7 +62,7 @@ class ShareActivity : ComponentActivity() {
                             onClose = { finish() })
                     }
                 }
-                Changing(app)
+                if (step == Step.OPEN) Changing(app)   // các màn thông báo đã tự nói rõ, không phủ hộp chờ lên
             }
         }
     }

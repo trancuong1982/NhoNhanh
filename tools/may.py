@@ -1,6 +1,6 @@
 """Bấm màn hình thật qua adb, dùng chung cho các bài thử APK đã ký."""
-import subprocess, sys, time, re, html
-P = "vn.tomtom.nhonhanh.thu"
+import os, subprocess, sys, time, re, html
+P = os.environ.get("NN_MA_APP", "vn.tomtom.nhonhanh.thu")
 def adb(*x, ok=True):
     r = subprocess.run(["adb", *x], capture_output=True, text=True, timeout=180)
     if ok and r.returncode: raise SystemExit(f"LOI adb {x}: {r.stdout}{r.stderr}")

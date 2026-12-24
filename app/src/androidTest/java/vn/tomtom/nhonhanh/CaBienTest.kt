@@ -38,10 +38,12 @@ class CaBienTest {
     private fun co(s: String) = ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun cho(s: String, ms: Long = 15_000) = try { ui.waitUntil(ms) { co(s) } } catch (e: Throwable) {
         throw AssertionError("chờ '$s' không thấy; đang có: " + ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }) }
-    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); Thread.sleep(20) } }
+    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); runCatching { ui.waitForIdle() }; Thread.sleep(20) } }
+    /** Đợi mà vẫn cho giao diện chạy: đồng hồ của khung thử Compose chỉ đi khi có lệnh đồng bộ. */
+    private fun nghi(ms: Long) { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { runCatching { ui.waitForIdle() }; Thread.sleep(40) } }
     private suspend fun ghi(t: String, b: String = "") = r.newDraft().also { r.save(it, t, b) }
     private fun tep(ten: String, k: Int) = FileProvider.getUriForFile(app, "${app.packageName}.files", File(File(app.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(ByteArray(3000) { (it * k).toByte() }) })
-    @Before fun sach() = runBlocking { r.unseal(); (r.dao.active().first() + r.dao.drafts().first() + r.dao.trash().first()).forEach { r.purge(it.note.id) }; RecordService.dir(app).listFiles()?.forEach { it.delete() }; app.rec.value = Rec(); app.prefs.setSearches(emptyList()) }
+    @Before fun sach() = runBlocking { r.unseal(); (r.dao.active().first() + r.dao.drafts().first() + r.dao.trash().first()).forEach { r.purge(it.note.id) }; RecordService.dir(app).listFiles()?.forEach { it.delete() }; app.rec.value = Rec(); app.saves.value = emptyMap(); app.prefs.setSearches(emptyList()) }
     @After fun don() { TimeZone.setDefault(mui); r.unseal(); sach() }
     private fun dong() = assertTrue("không đóng được van", r.seal(10_000))
 
@@ -52,8 +54,8 @@ class CaBienTest {
         val khac = runBlocking { ghi("Ghi nhớ được nhắc", "nội dung nhắc") }; val nhap = runBlocking { r.newDraft() }; val mo = mutableStateOf<String?>("edit:$nhap:")
         ui.setContent { NhoTheme { Main(app, mo) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("viết dở lúc máy chậm"); ui.waitForIdle(); dong()
-        ui.onNodeWithText("Lưu").performClick(); Thread.sleep(300); mo.value = "note:$khac"; Thread.sleep(800); r.unseal()
-        cho("nội dung nhắc"); Thread.sleep(2500); ui.waitForIdle()
+        ui.onNodeWithText("Lưu").performClick(); nghi(300); mo.value = "note:$khac"; nghi(800); r.unseal()
+        cho("nội dung nhắc"); nghi(2500); ui.waitForIdle()
         assertTrue("màn vừa mở từ thông báo đã bị đóng nhầm", co("nội dung nhắc")); assertEquals("viết dở lúc máy chậm", runBlocking { r.dao.get(nhap)!!.note.run { if (state == "saved") body else "chưa lưu" } })
         assertEquals("chỉ một bản", 2, runBlocking { r.dao.active().first().size })
     }
@@ -61,8 +63,8 @@ class CaBienTest {
     @Test fun dangLuuThiKhongBoTepDuoc() {
         val nhap = runBlocking { r.newDraft().also { r.attach(it, tep("tai lieu.bin", 7)).getOrThrow() } }
         ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("edit:$nhap:") }) } }; cho("tai lieu.bin"); dong()
-        ui.onNodeWithText("Lưu").performClick(); Thread.sleep(200); ui.onNodeWithContentDescription("Bỏ tệp tai lieu.bin", useUnmergedTree = true).performClick(); Thread.sleep(200); r.unseal()
-        den("lưu xong") { runBlocking { r.dao.get(nhap)?.note?.state == "saved" } }; Thread.sleep(1500)
+        ui.onNodeWithText("Lưu").performClick(); nghi(200); ui.onNodeWithContentDescription("Bỏ tệp tai lieu.bin", useUnmergedTree = true).performClick(); nghi(200); r.unseal()
+        den("lưu xong") { runBlocking { r.dao.get(nhap)?.note?.state == "saved" } }; nghi(1500)
         assertEquals("mất tệp vì bấm Bỏ lúc đang lưu", 1, runBlocking { r.dao.get(nhap)!!.files.size })
     }
     /** Màn hình bị ẩn lúc van đang đóng: luồng chính không được đứng chờ cơ sở dữ liệu. */
@@ -75,13 +77,13 @@ class CaBienTest {
         assertTrue("luồng chính đứng $nhip ms", nhip < 2500); den("chữ vào nháp") { runBlocking { r.dao.get(nhap)!!.note.body == "chữ gõ sát lúc khóa màn hình" } }; assertTrue(t > 0)
         sh("am start -n ${app.packageName}/androidx.activity.ComponentActivity")
     }
-    private fun mic() { ins.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO); if (android.os.Build.VERSION.SDK_INT >= 33) ins.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.POST_NOTIFICATIONS) }
+    private fun mic() { sh("pm grant ${app.packageName} ${Manifest.permission.RECORD_AUDIO}"); if (android.os.Build.VERSION.SDK_INT >= 33) sh("pm grant ${app.packageName} ${Manifest.permission.POST_NOTIFICATIONS}") }
     private fun pha(p: RecPhase) = den("$p, đang ${app.rec.value}") { app.rec.value.phase == p }
     /** Bấm ghi mới lúc bản trước còn đang cất. Không bản nào được mất hay lẫn ID. */
     @Test fun ghiMoiLucDangCatBanTruocKhongMatBan() {
         mic(); val a = "a-${System.nanoTime()}"; val b = "b-${System.nanoTime()}"; ui.setContent { }
-        RecordService.send(app, RecordService.START, a); pha(RecPhase.RECORDING); Thread.sleep(1500); dong(); RecordService.send(app, RecordService.STOP); pha(RecPhase.SAVING); Thread.sleep(300)
-        RecordService.send(app, RecordService.START, b); Thread.sleep(1800); val daGhiB = File(RecordService.dir(app), "$b.aac").length(); r.unseal(); Thread.sleep(4000)
+        RecordService.send(app, RecordService.START, a); pha(RecPhase.RECORDING); nghi(1500); dong(); RecordService.send(app, RecordService.STOP); pha(RecPhase.SAVING); nghi(300)
+        RecordService.send(app, RecordService.START, b); nghi(1800); val daGhiB = File(RecordService.dir(app), "$b.aac").length(); r.unseal(); nghi(4000)
         val coB = runBlocking { r.dao.session(b) != null } || File(RecordService.dir(app), "$b.aac").exists()
         android.util.Log.i("NNDO", "GHI MOI LUC DANG CAT: ban B da ghi $daGhiB byte, con: $coB")
         assertTrue("bản A phải vào ghi nhớ đúng một lần", runBlocking { r.dao.get(a)?.files?.size == 1 }); assertTrue("bản B đã ghi $daGhiB byte rồi mất", daGhiB == 0L || coB)
@@ -89,11 +91,11 @@ class CaBienTest {
     /** Cất hỏng vì thiếu chỗ, bấm Thử lại khi máy vẫn thiếu chỗ: tệp gốc không được bị ghi đè. */
     @Test fun thuLaiKhiVanThieuChoGiuNguyenBanGoc() {
         mic(); val a = "c-${System.nanoTime()}"; val goc = File(RecordService.dir(app), "$a.aac"); val cu = r.files.free
-        ui.setContent { NhoTheme { RecordScreen(app, a, {}, {}) } }; pha(RecPhase.RECORDING); Thread.sleep(2500)
+        ui.setContent { NhoTheme { RecordScreen(app, a, {}, {}) } }; pha(RecPhase.RECORDING); nghi(2500)
         try {
-            r.files.free = { 1000 }; ui.onNodeWithText("Dừng").performClick(); pha(RecPhase.FAILED); val ma = Book.sha(goc); cho("Thử lại"); ui.onNodeWithText("Thử lại").performClick(); Thread.sleep(3500)
+            r.files.free = { 1000 }; ui.onNodeWithText("Dừng").performClick(); pha(RecPhase.FAILED); val ma = Book.sha(goc); cho("Thử lại"); ui.onNodeWithText("Thử lại").performClick(); nghi(3500)
             assertEquals("bản gốc bị ghi đè khi bấm Thử lại", ma, Book.sha(goc))
-        } finally { r.files.free = cu; if (app.rec.value.phase == RecPhase.RECORDING) { RecordService.send(app, RecordService.STOP); Thread.sleep(2000) } }
+        } finally { r.files.free = cu; if (app.rec.value.phase == RecPhase.RECORDING) { RecordService.send(app, RecordService.STOP); nghi(2000) } }
         app.retryRaw(); den("cất được khi đã đủ chỗ") { runBlocking { r.dao.get(a)?.files?.size == 1 } }; assertFalse(goc.exists())
     }
 
@@ -110,7 +112,7 @@ class CaBienTest {
         for (x in listOf("Asia/Ho_Chi_Minh", "Asia/Seoul", "America/Los_Angeles")) {
             TimeZone.setDefault(TimeZone.getTimeZone(x)); z = x; ui.waitForIdle()
             ui.onNode(hasSetTextAction()).performTextClearance(); ui.onNode(hasSetTextAction()).performTextInput("ngay truoc ${x.takeLast(5)}"); cho("Bộ lọc"); ui.onAllNodesWithText("Bộ lọc", substring = true)[0].performClick(); cho("Ngày lưu"); ui.onNodeWithText("7 ngày").performScrollTo().performClick(); ui.onNodeWithText("Xem kết quả").performClick()
-            cho("sáu ngày trước ${x.takeLast(5)}"); Thread.sleep(500); assertFalse("$x: lấy cả ghi nhớ của bảy ngày trước", co("bảy ngày trước ${x.takeLast(5)}"))
+            cho("7 ngày"); nghi(1500); cho("sáu ngày trước ${x.takeLast(5)}"); assertFalse("$x: lấy cả ghi nhớ của bảy ngày trước", co("bảy ngày trước ${x.takeLast(5)}"))
         }
     }
 
@@ -119,14 +121,14 @@ class CaBienTest {
     @Test fun chamKetQuaCuLucDangTimTuMoi() {
         runBlocking { ghi("Báo giá lốp xe"); ghi("Hộ chiếu của mẹ") }; val mo = ArrayList<String>()
         ui.setContent { NhoTheme { Find(app) { mo += it } } }; ui.onNode(hasSetTextAction()).performTextInput("bao gia"); cho("1 kết quả"); dong()
-        ui.onNode(hasSetTextAction()).performTextReplacement("ho chieu"); Thread.sleep(400); if (co("Báo giá lốp xe")) ui.onAllNodesWithText("Báo giá lốp xe", substring = true)[0].performClick(); Thread.sleep(300)
+        ui.onNode(hasSetTextAction()).performTextReplacement("ho chieu"); nghi(400); if (co("Báo giá lốp xe")) ui.onAllNodesWithText("Báo giá lốp xe", substring = true)[0].performClick(); nghi(300)
         val luc = mo.toList(); val nho = app.prefs.searches.value; r.unseal(); assertTrue("mở kết quả cũ $luc, ghi nhầm từ khóa $nho", luc.isEmpty() && nho.isEmpty())
         cho("Hộ chiếu của mẹ"); ui.onAllNodesWithText("Hộ chiếu của mẹ", substring = true)[0].performClick(); ui.waitForIdle(); assertEquals(1, mo.size); assertEquals(listOf("ho chieu"), app.prefs.searches.value)
     }
     @Test fun goXoaDoiLocLienTucKhongDung() {
         runBlocking { val n = r.dao.collections().first(); List(30) { ghi("Báo giá số $it") }.forEachIndexed { i, x -> r.move(listOf(x), n[i % 3].id) } }; var mo = 0
         ui.setContent { NhoTheme { Find(app) { mo++ } } }
-        repeat(25) { i -> ui.onNode(hasSetTextAction()).performTextReplacement(listOf("bao", "bao gia", "", "so 1", "khong co")[i % 5]); Thread.sleep((i % 4) * 60L); ui.onAllNodesWithText("Báo giá số", substring = true).fetchSemanticsNodes().let { if (it.isNotEmpty()) runCatching { ui.onAllNodesWithText("Báo giá số", substring = true)[0].performClick() } } }
+        repeat(25) { i -> ui.onNode(hasSetTextAction()).performTextReplacement(listOf("bao", "bao gia", "", "so 1", "khong co")[i % 5]); nghi((i % 4) * 60L); ui.onAllNodesWithText("Báo giá số", substring = true).fetchSemanticsNodes().let { if (it.isNotEmpty()) runCatching { ui.onAllNodesWithText("Báo giá số", substring = true)[0].performClick() } } }
         ui.onNode(hasSetTextAction()).performTextReplacement("so 17"); cho("1 kết quả"); assertTrue(co("Báo giá số 17"))
     }
 
@@ -157,13 +159,13 @@ class CaBienTest {
     @Test fun trangThaiDangLuuHienRoVaRoiManDuoc() {
         val nhap = runBlocking { r.newDraft() }; ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("edit:$nhap:") }) } }; cho("Nội dung, mô tả"); ui.onNode(hasSetTextAction()).performTextInput("lưu khi máy chậm"); ui.waitForIdle(); dong()
         ui.onNodeWithText("Lưu").performClick(); cho("Đang lưu…"); ui.onNodeWithText("Đang lưu…").assertIsNotEnabled(); cho("Máy đang ghi chậm"); ui.onNodeWithContentDescription("Đóng").performClick(); ui.waitForIdle(); assertFalse(co("Đang lưu…")); r.unseal()
-        cho("Đã lưu ghi nhớ đang viết"); assertTrue("đang ở Tổng quan thì vẫn ở Tổng quan", co("Bạn muốn tìm lại điều gì?")); assertEquals(1, runBlocking { r.dao.active().first().size })
+        cho("Đã lưu ghi nhớ đang viết"); den("lưu xong") { runBlocking { r.dao.active().first().size == 1 } }; assertTrue("đang ở Tổng quan thì vẫn ở Tổng quan", co("Bạn muốn tìm lại điều gì?")); assertEquals(1, runBlocking { r.dao.active().first().size })
     }
     @Test fun nutDungCuaPhienCuKhongDungPhienMoi() {
         mic(); val a = "p1-${System.nanoTime()}"; val b = "p2-${System.nanoTime()}"; ui.setContent { }
         RecordService.send(app, RecordService.START, a); pha(RecPhase.RECORDING); val nm = app.getSystemService(android.app.NotificationManager::class.java); den("thông báo") { nm.activeNotifications.any { it.id == 2 } }; val nutCu = nm.activeNotifications.first { it.id == 2 }.notification.actions[0].actionIntent
-        Thread.sleep(1200); RecordService.send(app, RecordService.STOP, a); pha(RecPhase.DONE); RecordService.send(app, RecordService.START, b); den("phiên mới") { app.rec.value.run { phase == RecPhase.RECORDING && noteId == b } }
-        nutCu.send(); Thread.sleep(1000); assertEquals(RecPhase.RECORDING, app.rec.value.phase); RecordService.send(app, RecordService.STOP, b); pha(RecPhase.DONE)
+        nghi(1200); RecordService.send(app, RecordService.STOP, a); pha(RecPhase.DONE); RecordService.send(app, RecordService.START, b); den("phiên mới") { app.rec.value.run { phase == RecPhase.RECORDING && noteId == b } }
+        nutCu.send(); nghi(1000); assertEquals(RecPhase.RECORDING, app.rec.value.phase); RecordService.send(app, RecordService.STOP, b); pha(RecPhase.DONE)
         runBlocking { listOf(a, b).forEach { i -> val f = r.dao.get(i)!!.files.single(); assertEquals(f.sha256, Book.sha(r.files.file(f.sha256))) }; assertNotEquals(r.dao.get(a)!!.files[0].sha256, r.dao.get(b)!!.files[0].sha256) }
     }
     @Test fun nutThemTepDeTimTuNutGhiNho() {

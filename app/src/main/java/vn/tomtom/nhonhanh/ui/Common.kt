@@ -169,7 +169,10 @@ fun Confirm(title: String, text: String, yes: String, onNo: () -> Unit, onYes: (
     onDismissRequest = onNo, title = { Text(title) }, text = { Text(text) },
     confirmButton = { TextButton(onYes) { Text(yes) } }, dismissButton = { TextButton(onNo) { Text("Không") } })
 
-fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()
+fun toast(c: Context, s: String) {
+    val main = android.os.Looper.getMainLooper()
+    if (android.os.Looper.myLooper() == main) Toast.makeText(c, s, Toast.LENGTH_LONG).show() else android.os.Handler(main).post { Toast.makeText(c, s, Toast.LENGTH_LONG).show() }
+}
 
 fun openLink(c: Context, url: String) = try {
     c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

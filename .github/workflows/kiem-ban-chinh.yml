@@ -1,0 +1,45 @@
+name: Kiểm APK bản chính
+# Build và ký bằng khóa chính rồi thử trên máy ảo. KHÔNG tải APK lên đâu, không tạo bản nháp, không phát hành.
+on:
+  push:
+    branches: ['kiem-chinh']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  kiem:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build, ký và đối chiếu vân tay
+        env:
+          B64: ${{ secrets.NN_CHINH_KEYSTORE_B64 }}
+          MK: ${{ secrets.NN_CHINH_PASS }}
+        run: |
+          umask 077; K=$RUNNER_TEMP/chinh.p12; trap 'rm -f $K' EXIT
+          [ -n "$B64" ] && [ -n "$MK" ] || { echo "::error::Chưa có khóa chính trong Secrets"; exit 1; }
+          echo "$B64" | base64 -d > $K
+          export NN_CHINH_KEYSTORE=$K NN_CHINH_PASS="$MK" NN_CHINH_ALIAS=$(keytool -list -keystore $K -storepass:env MK -storetype PKCS12 | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          mkdir ra; O=app/build/outputs/apk/release/app-release.apk
+          gradle assembleRelease --no-daemon -q && cp $O ra/1.apk
+          GITHUB_RUN_NUMBER=$((GITHUB_RUN_NUMBER+1)) gradle assembleRelease --no-daemon -q && cp $O ra/2.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          for i in 1 2; do
+            C=$(${BT}apksigner verify --print-certs ra/$i.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); [ "$C" = "$(cat tools/van-tay-chinh.txt)" ] || { echo "::error::Sai khóa: $C"; exit 1; }
+            B=$(${BT}aapt2 dump badging ra/$i.apk); echo "$B" | head -1
+            echo "$B" | grep -q "name='vn.tomtom.nhonhanh' " || { echo "::error::Sai mã app"; exit 1; }
+            echo "$B" | grep -q application-debuggable && { echo "::error::Bản chính không được là debug"; exit 1; }
+            echo "$B" | grep '^uses-permission' | sed "s/.*name='//;s/'.*//" | grep -v DYNAMIC_RECEIVER | sort | diff - tools/quyen.txt || { echo "::error::Quyền của app đã đổi"; exit 1; }
+          done; echo "KQ khoa chinh, ma app, quyen: DAT"
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          python3 -m pip install -q --break-system-packages pillow && python3 -c "from PIL import Image,ImageDraw,ImageFont as F; i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),'Serial ABX 778899',fill='black',font=F.load_default(80)); i.save('/tmp/chu.png'); i.save('/tmp/ho_so.pdf')"
+      - name: Thử chính APK bản chính
+        uses: reactivecircus/android-emulator-runner@v2
+        env: { NN_MA_APP: vn.tomtom.nhonhanh }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk }
