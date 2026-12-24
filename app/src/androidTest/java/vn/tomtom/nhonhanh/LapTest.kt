@@ -19,7 +19,8 @@ class LapTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app get() = ins.targetContext.applicationContext as App
     private fun tim(n: AccessibilityNodeInfo?, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? { if (n == null) return null; if (f(n)) return n; for (i in 0 until n.childCount) tim(n.getChild(i), f)?.let { return it }; return null }
-    private fun cho(ten: String, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 20_000) { tim(ins.uiAutomation.tren(), f)?.let { return it }; Thread.sleep(30) }; throw AssertionError("chờ $ten không thấy") }
+    private fun cho(ten: String, f: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 20_000) { tim(ins.uiAutomation.tren(), f)?.let { return it }; Thread.sleep(30) }; throw AssertionError("chờ $ten không thấy; trên cùng ${chu(ins.uiAutomation.rootInActiveWindow).take(14)}; cửa sổ ${ins.uiAutomation.rootInActiveWindow?.packageName}; nháp ${runBlocking { app.repo.dao.drafts().first().map { it.note.body } }}; luồng chính ${android.os.Looper.getMainLooper().thread.stackTrace.take(9).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }}") }
+    private fun chu(n: AccessibilityNodeInfo?): List<String> = if (n == null) emptyList() else listOfNotNull((n.text ?: n.contentDescription)?.toString()) + (0 until n.childCount).flatMap { chu(n.getChild(it)) }
     private fun y(u: String) = Intent(Intent.ACTION_VIEW, Uri.parse(u), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     @Test fun goDoRoiBiKeoSangManKhac() {
