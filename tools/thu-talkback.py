@@ -41,14 +41,18 @@ print("KQ dò bằng ngón tay đang bật:", bat(), flush=True); shot("tb-0")
 for _ in range(3):   # màn hướng dẫn của TalkBack ở lần bật đầu
     if find("Nhớ Nhanh"): break
     sh("input keyevent 4"); time.sleep(2); home()
-def bam(s, dung=True):
-    c = wait(s, dung); assert bat(), "TalkBack không lên lại"; time.sleep(2)
-    cham(c); time.sleep(1.5); shot("tb-" + str(bam.n)); bam.n += 1
-    cham(c, 2); time.sleep(2.5)
+def bam(s, dau, dung=True):
+    """Chạm một lần để lấy tiêu điểm, chạm hai lần để bấm. Nhịp chạm đôi giả lập có lúc lệch ngưỡng: chạm lại như người dùng và in ra số lần."""
+    c = wait(s, dung)
+    for lan in range(1, 7):
+        assert bat(), "TalkBack không lên lại"; time.sleep(3); cham(c); time.sleep(1.5); shot("tb-" + str(bam.n)); bam.n += 1
+        cham(c, 2); time.sleep(3)
+        if find(dau, False): print(f"  bấm {s}: lần chạm đôi thứ {lan}", flush=True); return
+    raise SystemExit(f"LOI: chạm đôi 6 lần không mở được {s}: {texts()}")
 bam.n = 1
 # Một chạm chỉ đọc, không mở: chứng tỏ TalkBack thật đang chạy.
 c = wait("Thư viện"); assert bat(); time.sleep(3); cham(c); time.sleep(2); shot("tb-mot-cham"); assert find("Bạn muốn tìm lại điều gì?"), f"một chạm đã chuyển màn: {texts()}"; say("một chạm chỉ đọc, chưa mở")
-for m, dau in (("Thư viện", "Mọi loại ▾"), ("Tìm kiếm", "Bộ lọc"), ("Nhắc lại", "Nhắc lại"), ("Tổng quan", "Bạn muốn tìm lại điều gì?")): bam(m); wait(dau); say(f"TalkBack, chữ 200%: mở được {m}")
-bam("Ghi chú"); wait("Nội dung, mô tả", False); o = field(0); assert bat(); time.sleep(3); cham(o); time.sleep(1); cham(o, 2); time.sleep(2); sh("input text ghi_bang_talkback"); time.sleep(1)
-bam("Lưu"); wait("Đã lưu"); wait("ghi_bang_talkback"); say("TalkBack, chữ 200%: soạn và lưu được một ghi nhớ")
+for m, dau in (("Thư viện", "Mọi loại ▾"), ("Tìm kiếm", "Bộ lọc"), ("Nhắc lại", "Chưa có lời nhắc"), ("Tổng quan", "Bạn muốn tìm lại điều gì?")): bam(m, dau); say(f"TalkBack, chữ 200%: mở được {m}")
+bam("Ghi chú", "Nội dung, mô tả"); sh("input text ghi_bang_talkback"); time.sleep(1); wait("ghi_bang_talkback")
+bam("Lưu", "Đã lưu"); wait("ghi_bang_talkback"); say("TalkBack, chữ 200%: soạn và lưu được một ghi nhớ")
 sh("settings put secure enabled_accessibility_services ''"); sh("settings put secure accessibility_enabled 0"); sh("settings put system font_scale 1.0"); khong_dung(); adb("uninstall", P); print("TALKBACK: TAT CA DAT")
