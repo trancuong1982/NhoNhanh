@@ -164,4 +164,23 @@ class ManHinhTest {
         }
         assertTrue(runBlocking { app.repo.dao.active().first().single() }.files.single().isAudio)
     }
+
+    @Test fun lapBamNgay() {
+        sh("pm grant ${app.packageName} android.permission.RECORD_AUDIO"); sh("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        for (i in 1..60) { val k = runCatching { mot2(i) }.getOrElse { "LOI ${it.message?.take(160)}" }; android.util.Log.i("NNDO", "LAPBN $i $k"); xoaSach() }
+    }
+    private fun mot2(i: Int): String { var kq = "?"
+        ActivityScenario.launch(MainActivity::class.java).use { sc ->
+            cho("Ghi âm"); ui.onNodeWithText("Ghi âm").performClick(); ui.waitUntil(10_000) { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 300 }
+            ui.onNodeWithText("Dừng").performClick(); cho("Nội dung, mô tả")
+            // Nghe mọi cú chạm tới cửa sổ thật, kèm vị trí nút lúc đó.
+            val nhat = java.util.Collections.synchronizedList(ArrayList<String>()); val t0 = System.currentTimeMillis()
+            fun nut(): String = runCatching { ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.let { "${it.top.toInt()}-${it.bottom.toInt()}" } }.getOrDefault("?")
+            sc.onActivity { a -> val g = a.window.callback; a.window.callback = object : android.view.Window.Callback by g { override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { nhat += "+${System.currentTimeMillis() - t0} cham${e.action} y=${e.y.toInt()} cao=${a.window.decorView.rootWindowInsets?.systemWindowInsetBottom}"; return g.dispatchTouchEvent(e) } } }
+            ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng $i"); val a = nut(); if (i % 4 != 0) Thread.sleep((i % 4) * 90L); val b = nut(); nhat += "+${System.currentTimeMillis() - t0} bam"; ui.onNodeWithText("Lưu").performClick(); nhat += "+${System.currentTimeMillis() - t0} bam xong"; val c = nut()
+            val ok = runCatching { ui.waitUntil(5_000) { ui.onAllNodesWithText("Đã lưu").fetchSemanticsNodes().isNotEmpty() } }.isSuccess
+            kq = "${if (ok) "DAT" else "MAT"} nut $a > $b > $c > ${nut()} $nhat"
+        }
+        return kq
+    }
 }
