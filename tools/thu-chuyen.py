@@ -38,20 +38,30 @@ chuan_bi(); sh("mkdir -p /sdcard/nnky"); sh(f"rm -f {TAI}/NhoNhanh-*")
 for f in TEP: adb("push", f"/tmp/{f}", f"{TAI}/{f}")
 sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
 adb("install", sys.argv[1]); dung(THU); note("so_ban_thu")
-for f in TEP: home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
-# Để app mở trong lúc máy đọc chữ. Tắt hẳn app hai lần đúng lúc đang đọc một trang thì app đánh dấu trang đó lỗi, theo thiết kế.
-t = time.time(); tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4")
-while not (find("trang 4", False) or find("Trang 4", False)):
-    if time.time() - t > 240:
-        shot("loi"); n = texts(); tap("Xem tệp chưa đọc xong"); time.sleep(2); shot("loi-2"); raise SystemExit(f"LOI: chưa đọc được trang 4: {n} | {texts()}")
-    time.sleep(3)
-print(f"KQ đọc xong chữ PDF 4 trang scan: {time.time() - t:.0f} giây sau khi lưu", flush=True)
+def them(f): home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
+for f in ("chu.png", "ghi_am.wav", "bon_trang.pdf"): them(f); time.sleep(10)
+def doi_trang_4():
+    t = time.time()
+    if not find("Tìm kiếm"): home()
+    tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4")
+    while not (find("trang 4", False) or find("Trang 4", False)):
+        if time.time() - t > 120:
+            shot("loi"); n = texts(); tap("Xem tệp chưa đọc xong"); time.sleep(2); shot("loi-2"); raise SystemExit(f"LOI: chưa đọc được trang 4: {n} | {texts()}")
+        time.sleep(3)
+# Bản thử thu.101 còn lỗi: tắt hẳn app giữa lúc đọc PDF thì lần mở sau không đọc tiếp. Ở đây để nó mở tới khi đọc xong.
+doi_trang_4()
 mo_du("thu"); du(); say("bản thử: tìm và mở được ảnh, PDF trang 4, phát được ghi âm; tệp khớp từng byte")
 ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf" in json.loads(d[9:9+n]); say("bản thử: sao lưu có mật khẩu, tệp đã mã hóa")
 
 adb("install", sys.argv[2]); l = sh("pm list packages"); assert f"package:{THU}\n" in l and f"package:{CHINH}\n" in l; dung(CHINH)
 note("so_rieng_ban_chinh"); say("bản chính cài song song với bản thử")
 home(); wait("so_rieng_ban_chinh"); assert not find("so_ban_thu")
+for giay in (0, 1, 2):   # tắt hẳn app ở ba thời điểm trong lúc đọc PDF, mở lại phải tự đọc tiếp
+    home(); them_tep(); tai_xuong("bon_trang.pdf"); wait("Bỏ tệp bon_trang.pdf"); tap("Lưu"); time.sleep(giay); home(); doi_trang_4()
+    n = [x for x in texts() if "chưa đọc" in x or "đọc lỗi" in x]; assert not n, n
+    say(f"bản chính: tắt app khoảng {giay} giây sau khi lưu PDF, mở lại tự đọc tiếp đủ 4 trang")
+    home(); tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4"); time.sleep(1); shot(f"doc-tiep-{giay}")
+    if giay < 2: adb("uninstall", CHINH); adb("install", sys.argv[2]); note("so_rieng_ban_chinh")
 backup_screen(); pick_(); typ(0, "saibet123"); tap("Tiếp tục"); wait("Sai mật khẩu", False, 60); shot("chinh-0-sai-mat-khau"); tap("Đóng"); home(); wait("so_rieng_ban_chinh"); assert not find("so_ban_thu"); say("bản chính: sai mật khẩu bị từ chối, sổ không đổi")
 backup_screen(); pick_(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); tap("Đóng")
 home(); tap("Thư viện"); wait("so_ban_thu"); assert not find("so_rieng_ban_chinh"); mo_du("chinh"); du(); say("bản chính: đúng mật khẩu, mở và phát đủ ảnh, PDF trang 4, ghi âm; tệp khớp từng byte")

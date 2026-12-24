@@ -210,4 +210,27 @@ class CaBienTest {
         app.swapNews.value = "Đã khôi phục: 4 ghi nhớ."; ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }); SwapNews(app) } }; cho("Dữ liệu của app")
         try { sh("input keyevent 4"); sh("input keyevent 4"); nghi(800); assertTrue("bấm Quay lại làm mất kết quả", co("Đã khôi phục: 4 ghi nhớ.")); ui.onNodeWithText("Đóng").performClick(); nghi(300); assertNull(app.swapNews.value) } finally { app.swapNews.value = null }
     }
+
+    /** App bị tắt đúng lúc đang đọc chữ, không còn tệp nào khác chờ đọc. Mở lại thì phải đọc tiếp, không đứng mãi ở "Đang đọc". */
+    @Test fun batTatGiuaLucDocChuThiMoLaiDocTiep() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App; val r = app.repo; val k = System.nanoTime()
+        val f = java.io.File(java.io.File(app.cacheDir, "cam").apply { mkdirs() }, "do$k.pdf")
+        android.graphics.pdf.PdfDocument().run {
+            repeat(4) { i -> val p = startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(600, 300, i + 1).create())
+                val b = android.graphics.Bitmap.createBitmap(1200, 600, android.graphics.Bitmap.Config.ARGB_8888)   // trang scan: chữ nằm trong ảnh
+                android.graphics.Canvas(b).apply { drawColor(-1); drawText("SERIAL ${i + 1}${i + 1}0${i + 1}${i + 1}", 60f, 300f, android.graphics.Paint().apply { textSize = 130f }) }
+                p.canvas.drawBitmap(b, null, android.graphics.Rect(0, 0, 600, 300), null); finishPage(p) }
+            f.outputStream().use { writeTo(it) }; close()
+        }
+        val id = r.newDraft(); r.attach(id, androidx.core.content.FileProvider.getUriForFile(app, "${app.packageName}.files", f)).getOrThrow(); r.save(id, "", "đọc dở $k")
+        suspend fun xong() = withTimeoutOrNull(60_000) { while (r.dao.get(id)!!.files.single().textState != TextState.DONE) delay(100); true } ?: false
+        app.read(); assertTrue(xong()); val a = r.dao.get(id)!!.files.single()
+        // Đúng những gì còn trong sổ khi tiến trình chết lúc đọc trang 2: trang 1 xong, trang 2 đang đọc, hai trang sau chờ.
+        r.dao.running(a.id)
+        for (p in 1..3) r.dao.put(r.dao.piece(a.id, p)!!.copy(machineText = null, state = if (p == 1) PageState.READING else PageState.WAITING, tries = if (p == 1) 1 else 0))
+        assertNull("không còn tệp nào khác chờ đọc", r.dao.nextPending())
+        app.read(); assertTrue("đứng mãi ở Đang đọc", xong())
+        assertEquals(List(4) { PageState.DONE }, r.dao.pagesOf(a.id).sortedBy { it.page }.map { it.state })
+        r.purge(id)
+    }
 }

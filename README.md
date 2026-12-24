@@ -12,6 +12,7 @@ Chức năng như bản 0.4.0-rc1 bên dưới, cộng các ca biên đã sửa:
 - Đổi sổ: chia sẻ trong lúc đổi bị từ chối rõ ràng, chia sẻ lúc đang kiểm tệp thì đợi; kết quả còn hiện tới khi bấm Đóng
 - Bộ lọc 7, 30 ngày, 1 năm tính theo ngày và múi giờ của máy, gồm hôm nay
 - Kết quả tìm kiếm gắn với đúng từ khóa và bộ lọc; bản sao của ghi nhớ thiếu tệp vẫn báo thiếu
+- Đọc chữ: app bị tắt giữa lúc đọc ảnh hoặc PDF thì lần mở sau tự đọc tiếp
 - Bốn nút mặc định: Chụp ảnh, Chọn ảnh, Ghi chú, Ghi âm. Thêm tệp nằm trong màn soạn
 
 ## Bản 0.4.0-rc1
