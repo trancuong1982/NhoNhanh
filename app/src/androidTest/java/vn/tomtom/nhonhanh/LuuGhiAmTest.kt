@@ -24,7 +24,7 @@ class LuuGhiAmTest {
     private val app = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { String(it.readBytes()) }
     private fun co(s: String) = runCatching { ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
-    private fun den(gi: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > 20_000) fail("chờ mãi: $gi; phiên ${app.rec.value}; lưu ${app.saves.value}"); runCatching { ui.waitForIdle() }; Thread.sleep(40) } }
+    private fun den(gi: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > 20_000) fail("chờ mãi: $gi; phiên ${app.rec.value}; lưu ${app.saves.value}"); runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(40) } }
     private fun y(u: String) = Intent(Intent.ACTION_VIEW, Uri.parse(u), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     @Before fun sach() { app.repo.unseal(); runBlocking { (app.repo.dao.active().first() + app.repo.dao.drafts().first()).forEach { app.repo.purge(it.note.id) } }; app.rec.value = Rec(); app.saves.value = emptyMap() }
     @After fun don() { app.repo.unseal(); sh("settings put system font_scale 1.0"); sh("input keyevent 224"); sh("wm dismiss-keyguard"); sach() }
@@ -37,6 +37,8 @@ class LuuGhiAmTest {
         for ((ten, viec) in chen) ActivityScenario.launch(MainActivity::class.java).use {
             den("$ten: Tổng quan") { co("Ghi âm") }; ui.onAllNodesWithText("Ghi âm")[0].performClick(); den("$ten: đang ghi") { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 1200 }
             val id = app.rec.value.noteId!!; ui.onNodeWithText("Dừng").performClick(); den("$ten: màn soạn") { co("Nội dung, mô tả") }; ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("bản ghi $ten"); ui.waitForIdle()
+            // Khung thử tính tọa độ trước rồi mới chạm, nên phải đợi bàn phím trồi lên xong như mắt người thấy nút đứng yên. Ca bấm lúc nút đang chạy có bài thử riêng trong CaBienTest.
+            fun y() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.top; val dau = y(); var truoc = -1f; var yen = 0; while (yen < 8) { Thread.sleep(60); ui.waitForIdle(); val m = y(); if (m == truoc) yen++ else yen = 0; truoc = m }; android.util.Log.i("NNDO", "NUT LUU chay tu $dau toi $truoc sau khi go chu ($ten)")
             assertTrue(app.repo.seal(10_000)); val nut = ui.onNodeWithText("Lưu"); nut.performClick(); if (ten.startsWith("bấm Lưu")) repeat(4) { runCatching { ui.onNodeWithText("Đang lưu…").performClick() } }
             den("$ten: việc lưu đã nhận") { app.saves.value[id]?.state == SaveState.SAVING }; viec(); Thread.sleep(1200); app.repo.unseal()
             den("$ten: đã lưu") { runBlocking { app.repo.dao.get(id)?.note?.state == "saved" } }; den("$ten: có nơi nhận kết quả") { app.saves.value.isEmpty() }; Thread.sleep(700); ui.waitForIdle()

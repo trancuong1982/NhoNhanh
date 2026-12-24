@@ -221,7 +221,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                     if (pending > 0) Text(if (waiting) "Đã lưu chữ, đang chép nốt $pending tệp. Đừng đóng app." else "Đang chép ${intake.size - pending}/${intake.size} tệp", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     error?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
                     if (saving && slow && !waiting) Text("Máy đang ghi chậm. Nội dung đã được giữ" + if (shared) "." else ", có thể quay lại, lưu xong app sẽ báo.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp)) {
+                    Button({ save() }, Modifier.steady(loaded && !lock) { save() }.fillMaxWidth().heightIn(min = 56.dp).semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp)) {
                         Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)
                     }
                 }
