@@ -39,11 +39,13 @@ for f in TEP: adb("push", f"/tmp/{f}", f"{TAI}/{f}")
 sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
 adb("install", sys.argv[1]); dung(THU); note("so_ban_thu")
 for f in TEP: home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
-t = time.time()
-while True:   # máy đọc xong chữ của trang 4 rồi mới sao lưu
-    time.sleep(8); tim("440044")
-    if find("trang 4", False) or find("Trang 4", False): break
-    if time.time() - t > 240: shot("loi"); raise SystemExit(f"LOI: chưa đọc được trang 4: {texts()}")
+# Để app mở trong lúc máy đọc chữ. Tắt hẳn app hai lần đúng lúc đang đọc một trang thì app đánh dấu trang đó lỗi, theo thiết kế.
+t = time.time(); tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4")
+while not (find("trang 4", False) or find("Trang 4", False)):
+    if time.time() - t > 240:
+        shot("loi"); n = texts(); tap("Xem tệp chưa đọc xong"); time.sleep(2); shot("loi-2"); raise SystemExit(f"LOI: chưa đọc được trang 4: {n} | {texts()}")
+    time.sleep(3)
+print(f"KQ đọc xong chữ PDF 4 trang scan: {time.time() - t:.0f} giây sau khi lưu", flush=True)
 mo_du("thu"); du(); say("bản thử: tìm và mở được ảnh, PDF trang 4, phát được ghi âm; tệp khớp từng byte")
 ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf" in json.loads(d[9:9+n]); say("bản thử: sao lưu có mật khẩu, tệp đã mã hóa")
 
