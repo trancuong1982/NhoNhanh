@@ -58,6 +58,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     var purge by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(state == null) { if (state == null) { delay(1500); gone = true } }
@@ -72,6 +73,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
 
     if (moving) MoveDialog(collections, { moving = false }) { to -> moving = false; scope.launch { repo.move(listOf(id), to) } }
     if (tagging) TagDialog(app, { tagging = false }) { t -> tagging = false; app.scope.launch { repo.addTags(listOf(id), t) } }
+    if (copying) CopyDialog(app, id, { copying = false }) { c -> toast(ctx, "Đang mở bản sao. Sửa ở đây không đổi bản cũ."); go("note:$c") }
     if (planning) PlanDialog(app, f) { planning = false }
     if (sharing) ShareDialog(f, { sharing = false }) { text, files ->
         sharing = false
@@ -94,7 +96,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Đổi nhóm") }, { menu = false; moving = true })
                             DropdownMenuItem({ Text("Thêm tag") }, { menu = false; tagging = true })
-                            DropdownMenuItem({ Text("Tạo bản sao") }, { menu = false; scope.launch { repo.duplicate(id)?.let { toast(ctx, "Đang mở bản sao. Sửa ở đây không đổi bản cũ."); go("note:$it") } } })
+                            DropdownMenuItem({ Text("Tạo bản sao") }, { menu = false; copying = true })
                             DropdownMenuItem({ Text(if (n.isPrivate) "Cho hiện tên trong thông báo" else "Ẩn tên trong thông báo") }, { menu = false; scope.launch { repo.edit(id) { it.copy(isPrivate = !it.isPrivate) } } })
                             DropdownMenuItem({ Text(if (n.archived) "Bỏ lưu trữ" else "Lưu trữ") }, { menu = false; scope.launch { repo.archive(listOf(id), !n.archived) } })
                             DropdownMenuItem({ Text("Chuyển vào thùng rác") }, { menu = false; app.scope.launch { repo.trash(listOf(id)) }; say(Say("Đã chuyển vào thùng rác", "Hoàn tác" to { app.scope.launch { repo.restore(id) } })); back() })

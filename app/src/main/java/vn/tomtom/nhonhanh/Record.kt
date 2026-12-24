@@ -29,31 +29,40 @@ class RecordService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val app get() = application as App
     private val state get() = app.rec
-    private var rec: MediaRecorder? = null
-    private var file: File? = null
-    private var gone = 0L
-    private var from = 0L
+    /** Một phiên ghi. Mọi thứ của phiên nằm chung một chỗ, nên phiên này không thể dùng nhầm tệp hay ID của phiên khác. */
+    private class Session(val id: String, val rec: MediaRecorder, val file: File) { var gone = 0L; var from = 0L }
+    private var cur: Session? = null
+    /** Phiên vừa dừng, đang cất vào ghi nhớ. Chưa cất xong thì chưa nhận phiên mới. */
+    private var saving: String? = null
+    private var last = 0
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        when (i?.action) {
-            START -> start(i.getStringExtra("id")!!)
-            PAUSE -> pause(null)
-            RESUME -> resume()
-            STOP -> finish(null)
-            else -> stopSelf()
+        last = startId
+        val id = i?.getStringExtra("id") ?: i?.data?.lastPathSegment
+        when {
+            i?.action == START && id != null -> start(id)
+            cur == null -> if (saving == null) quit()
+            // Nút của phiên cũ, ví dụ thông báo bấm muộn, không được đụng tới phiên đang ghi.
+            id != null && id != cur!!.id -> {}
+            i?.action == PAUSE -> pause(null)
+            i?.action == RESUME -> resume()
+            i?.action == STOP -> finish(null)
         }
         return START_NOT_STICKY
     }
 
     private fun start(id: String) {
-        if (rec != null) return
+        if (cur != null || saving != null) { runCatching { front(cur?.id ?: saving!!) }; return }
+        var rec: MediaRecorder? = null; var made: File? = null
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("ghiam", "Đang ghi âm", NotificationManager.IMPORTANCE_LOW))
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(2, notice(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(2, notice())
+            front(id)
             if (app.changing.value) throw IllegalStateException("Máy đang thay dữ liệu của Nhớ Nhanh. Đợi xong rồi ghi lại")
             val f = File(dir(this), "$id.aac")
+            // Bản gốc của lần ghi trước còn nằm đây nghĩa là chưa cất được. Không bao giờ ghi đè lên nó.
+            if (f.length() > 0) throw IllegalStateException("Máy còn giữ bản ghi gốc chưa cất được. Dọn bớt dung lượng rồi bấm Thử lại")
             if (f.parentFile!!.usableSpace < MIN_FREE) throw IllegalStateException("Máy không đủ dung lượng trống để ghi âm")
             @Suppress("DEPRECATION") val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -62,29 +71,31 @@ class RecordService : Service() {
             r.setAudioChannels(1); r.setAudioSamplingRate(44100); r.setAudioEncodingBitRate(96000)
             r.setOutputFile(f.path)
             r.setOnErrorListener { _, _, _ -> finish("Micro gặp lỗi, đã lưu phần ghi được") }
-            rec = r; file = f
+            rec = r; made = f
             r.prepare(); r.start()
-            from = SystemClock.elapsedRealtime(); gone = 0
+            val s = Session(id, r, f); s.from = SystemClock.elapsedRealtime(); cur = s
             state.value = Rec(RecPhase.RECORDING, id)
-            scope.launch { tick() }
+            scope.launch { tick(s) }
         } catch (e: Exception) {
-            runCatching { rec?.release() }; rec = null
-            file?.delete()
+            runCatching { rec?.release() }
+            made?.delete()
             state.value = Rec(RecPhase.FAILED, id, message = if (e is IllegalStateException && e.message?.startsWith("Máy") == true) e.message else "Không mở được micro. App khác có thể đang dùng, hoặc quyền micro đã tắt.")
             quit()
         }
     }
 
-    private fun elapsed() = gone + if (state.value.phase == RecPhase.RECORDING) SystemClock.elapsedRealtime() - from else 0
+    private fun front(id: String) = if (Build.VERSION.SDK_INT >= 30) startForeground(2, notice(id), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(2, notice(id))
 
-    private suspend fun tick() {
+    private fun elapsed(s: Session) = s.gone + if (state.value.phase == RecPhase.RECORDING) SystemClock.elapsedRealtime() - s.from else 0
+
+    private suspend fun tick(s: Session) {
         val audio = getSystemService(AudioManager::class.java)
-        while (rec != null) {
+        while (cur === s) {
             if (state.value.phase == RecPhase.RECORDING) {
-                val a = runCatching { rec!!.maxAmplitude }.getOrDefault(0)
-                state.value = state.value.copy(ms = elapsed(), levels = (state.value.levels + a).takeLast(40))
+                val a = runCatching { s.rec.maxAmplitude }.getOrDefault(0)
+                state.value = state.value.copy(ms = elapsed(s), levels = (state.value.levels + a).takeLast(40))
                 if (app.inCall(audio)) pause("Tạm dừng vì có cuộc gọi. Bấm Ghi tiếp khi xong.")
-                if (file!!.parentFile!!.usableSpace < MIN_FREE / 2) { finish("Máy gần hết dung lượng, đã dừng và lưu phần ghi được"); return }
+                if (s.file.parentFile!!.usableSpace < MIN_FREE / 2) { finish("Máy gần hết dung lượng, đã dừng và lưu phần ghi được"); return }
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { finish("Quyền micro đã tắt, đã lưu phần ghi được"); return }
             }
             delay(100)
@@ -92,38 +103,41 @@ class RecordService : Service() {
     }
 
     private fun pause(why: String?) {
+        val s = cur ?: return
         if (state.value.phase != RecPhase.RECORDING) return
-        val t = elapsed()
-        runCatching { rec?.pause() }.onSuccess { gone = t; state.value = state.value.copy(phase = RecPhase.PAUSED, ms = t, message = why); renotify() }
+        val t = elapsed(s)
+        runCatching { s.rec.pause() }.onSuccess { s.gone = t; state.value = state.value.copy(phase = RecPhase.PAUSED, ms = t, message = why); renotify() }
     }
 
     private fun resume() {
+        val s = cur ?: return
         if (state.value.phase != RecPhase.PAUSED) return
-        runCatching { rec?.resume() }.onSuccess { from = SystemClock.elapsedRealtime(); state.value = state.value.copy(phase = RecPhase.RECORDING, message = null); renotify() }
+        runCatching { s.rec.resume() }.onSuccess { s.from = SystemClock.elapsedRealtime(); state.value = state.value.copy(phase = RecPhase.RECORDING, message = null); renotify() }
     }
 
     private fun finish(why: String?) {
-        val r = rec ?: return quit()
-        val f = file!!
-        val id = state.value.noteId!!
-        val ms = elapsed()
-        rec = null
+        val s = cur ?: return
+        val f = s.file; val id = s.id
+        val ms = elapsed(s)
+        cur = null; saving = id
         state.value = state.value.copy(phase = RecPhase.SAVING, ms = ms)
-        runCatching { r.stop() }; runCatching { r.release() }
-        app.scope.launch {
-            val ok = keep(app, id, f)
+        runCatching { s.rec.stop() }; runCatching { s.rec.release() }
+        app.scope.launch { val ok = runCatching { keep(app, id, f) }.getOrDefault(false); withContext(Dispatchers.Main) {
+            saving = null
             state.value = Rec(if (ok) RecPhase.DONE else RecPhase.FAILED, id, ms, message = why ?: if (ok) null else if (f.exists()) "Chưa hoàn tất: máy thiếu dung lượng hoặc lỗi bộ nhớ. Bản ghi gốc vẫn còn, bấm Thử lại sau khi dọn máy." else "Chưa ghi được âm thanh nào")
             app.countRaw()
-            withContext(Dispatchers.Main) { quit() }
-        }
+            quit()
+        } }
     }
 
-    private fun quit() { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
-    override fun onDestroy() { if (rec != null) finish(null); scope.cancel(); super.onDestroy() }
+    // stopSelf(last): nếu vừa có lệnh mới xếp hàng thì dịch vụ ở lại nhận lệnh đó, không bị tắt ngang.
+    private fun quit() { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(last) }
+    override fun onDestroy() { finish(null); scope.cancel(); super.onDestroy() }
 
-    private fun renotify() = getSystemService(NotificationManager::class.java).notify(2, notice())
-    private fun notice(): Notification {
-        val stop = PendingIntent.getService(this, 1, Intent(this, RecordService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+    private fun renotify() { cur?.let { getSystemService(NotificationManager::class.java).notify(2, notice(it.id)) } }
+    private fun notice(id: String): Notification {
+        // ID phiên nằm trong địa chỉ của nút, nên nút Dừng chỉ dừng đúng phiên nó thuộc về.
+        val stop = PendingIntent.getService(this, 1, Intent(this, RecordService::class.java).setAction(STOP).setData(android.net.Uri.parse("nhonhanh://ghiam/$id")), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, "ghiam").setSmallIcon(R.drawable.ic_stat).setContentTitle(if (state.value.phase == RecPhase.PAUSED) "Đã tạm dừng ghi âm" else "Đang ghi âm")
             .setOngoing(true).setContentIntent(open).addAction(Notification.Action.Builder(null, "Dừng", stop).build()).build()
@@ -139,8 +153,12 @@ class RecordService : Service() {
             if (action == START) c.startForegroundService(i) else c.startService(i)
         }
 
-        /** Đưa bản ghi vào ghi nhớ. Tệp thô chỉ bị xóa sau khi bản trong ghi nhớ đã nằm an toàn. */
-        suspend fun keep(app: App, id: String, raw: File): Boolean = withContext(Dispatchers.IO) {
+        private val keeping = kotlinx.coroutines.sync.Mutex()
+        /** Đưa bản ghi vào ghi nhớ. Tệp thô chỉ bị xóa sau khi bản trong ghi nhớ đã nằm an toàn. Mỗi lúc chỉ cất một bản. */
+        suspend fun keep(app: App, id: String, raw: File): Boolean = withContext(Dispatchers.IO) { keeping.lock(); try { put(app, id, raw) } finally { keeping.unlock() } }
+        private suspend fun put(app: App, id: String, raw: File): Boolean = withContext(Dispatchers.IO) {
+            require(raw.name == "$id.aac") { "Tệp ghi âm không thuộc phiên này" }
+            if (!raw.exists()) return@withContext app.repo.dao.session(id) != null
             if (raw.length() < 200) { raw.delete(); return@withContext false }
             // Phiên này đã nằm trong ghi nhớ: app chết trước khi kịp xóa tệp thô. Chỉ dọn tệp, không thêm lần nữa.
             app.repo.dao.session(id)?.let { s ->

@@ -91,7 +91,8 @@ class Remind(private val app: App) {
 class RemindReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val app = c.applicationContext as App
-        if (app.broken != null) return
+        // Đang đổi sổ: không xếp hàng chờ van. Lần nhắc này không mất, app tự rà lại hết lịch nhắc ngay sau khi đổi xong hoặc khi không đổi nữa.
+        if (app.broken != null || app.changing.value) return
         val id = i.data?.lastPathSegment
         val turn = i.data?.getQueryParameter("lan")?.toLongOrNull()
         val done = goAsync()

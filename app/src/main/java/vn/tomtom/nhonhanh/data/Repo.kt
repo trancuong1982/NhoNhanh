@@ -218,12 +218,13 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         } finally { i.tmp.delete() }
     } }
 
-    /** Chỉ dùng trong nháp. */
-    suspend fun detach(a: Attachment) = withContext(Dispatchers.IO) {
+    /** Chỉ dùng trong nháp. Ghi nhớ vừa được lưu xong thì không bỏ nữa, trả về false. */
+    suspend fun detach(a: Attachment): Boolean = withContext(Dispatchers.IO) {
         blobLock.withLock {
-            check(dao.get(a.noteId)?.note?.state != "saved") { "Chỉ bỏ tệp trong nháp" }
+            if (dao.get(a.noteId)?.note?.state != "draft") return@withLock false
             dao.deleteFile(a.id)
             dropUnused(listOf(a.sha256))
+            true
         }
     }
 
@@ -357,10 +358,13 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     /**
      * Tạo bản sao độc lập: chữ, tag, nhóm và chữ đã đọc được chép riêng; tệp vật lý dùng chung theo mã băm.
      * Giữ blobLock để không ai dọn mất tệp giữa chừng. Lời nhắc, ghim, yêu thích không chép theo.
+     * Gốc còn thiếu tệp thì danh sách tệp thiếu cũng được chép, nên bản sao vẫn báo thiếu và chọn lại được riêng. Đang chép dở thì chưa sao, trả về null.
      */
     suspend fun duplicate(id: String): String? {
         val out = editing { blobLock.withLock { db.withTransaction {
             val f = dao.get(id)?.takeIf { it.note.state == "saved" } ?: return@withTransaction null
+            val intake = dao.intakeOf(id)
+            if (intake.any { it.state == Intake.WAITING }) return@withTransaction null
             val c = uid(); val t = now()
             dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, createdAt = t, updatedAt = t))
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
@@ -369,6 +373,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 dao.insert(a.copy(id = n, noteId = c, originId = null, attempts = 0, textState = if (a.textState == TextState.RUNNING) TextState.PENDING else a.textState))
                 dao.pagesOf(a.id).forEach { p -> dao.put(p.copy(attachmentId = n, tries = 0, state = if (p.state == PageState.READING) PageState.WAITING else p.state)) }
             }
+            dao.addIntake(intake.map { it.copy(id = uid(), noteId = c) })
             index(c)
             c
         } } }

@@ -4,7 +4,17 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập, không có quyền Internet.
 
-## Bản 0.4.0-rc1 (đang thử)
+## Bản 0.4.0-rc2 (đang thử)
+
+Không thêm chức năng, chỉ sửa ca biên:
+- Lưu: mỗi lần bấm là một lần lưu riêng, giữ đúng nội dung lúc bấm; lưu xong không đóng nhầm màn khác
+- Ghi âm: mỗi phiên có tệp và ID riêng; không ghi đè bản gốc chưa cất được
+- Đổi sổ: chia sẻ trong lúc đổi bị từ chối rõ ràng, chia sẻ lúc đang kiểm tệp thì đợi; kết quả còn hiện tới khi bấm Đóng
+- Bộ lọc 7, 30 ngày, 1 năm tính theo ngày và múi giờ của máy, gồm hôm nay
+- Kết quả tìm kiếm gắn với đúng từ khóa và bộ lọc; bản sao của ghi nhớ thiếu tệp vẫn báo thiếu
+- Bốn nút mặc định: Chụp ảnh, Chọn ảnh, Ghi chú, Ghi âm. Thêm tệp nằm trong màn soạn
+
+## Bản 0.4.0-rc1
 
 - Lưu ghi chú, checklist, ảnh, link, PDF, âm thanh và tệp bất kỳ; nhận chia sẻ từ app khác. Tệp chép dở được ghi sổ, thiếu tệp nào báo rõ tệp đó
 - Đọc chữ tiếng Việt trong ảnh và từng trang PDF ngay trên máy; tách bản gốc, chữ máy đọc, chữ đã sửa

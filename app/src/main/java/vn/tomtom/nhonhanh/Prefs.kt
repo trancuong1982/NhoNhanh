@@ -50,6 +50,6 @@ class Prefs(c: Context) {
 
     companion object {
         val ACTIONS = listOf("cam", "pic", "note", "talk", "rec", "file", "paste")
-        val QUICK = listOf("cam", "note", "rec", "file")
+        val QUICK = listOf("cam", "pic", "note", "rec")
     }
 }

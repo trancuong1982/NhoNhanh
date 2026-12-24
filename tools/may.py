@@ -1,6 +1,6 @@
 """Bấm màn hình thật qua adb, dùng chung cho các bài thử APK đã ký."""
-import subprocess, sys, time, re, html
-P = "vn.tomtom.nhonhanh.thu"
+import os, subprocess, sys, time, re, html
+P = os.environ.get("NN_MA_APP", "vn.tomtom.nhonhanh.thu")
 def adb(*x, ok=True):
     r = subprocess.run(["adb", *x], capture_output=True, text=True, timeout=180)
     if ok and r.returncode: raise SystemExit(f"LOI adb {x}: {r.stdout}{r.stderr}")
@@ -67,6 +67,8 @@ def tai_xuong(ten):
     shot("loi"); raise SystemExit(f"LOI: trình chọn tệp không có {ten}: {texts()}")
 def them_tep():
     """Mở thực đơn Thêm tệp. Máy ảo vừa mở app có lúc nuốt cú chạm đầu: chạm lại và in ra để biết."""
+    if not find("Thêm tệp"):   # từ 0.4.0-rc2 nút này nằm trong màn soạn, mở bằng nút Ghi nhớ
+        tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1.5); tap("Thêm tệp"); return
     for i in range(3):
         tap("Thêm tệp"); time.sleep(1.5)
         if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return

@@ -6,11 +6,20 @@ import android.net.Uri
 import kotlinx.coroutines.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import vn.tomtom.nhonhanh.data.Backup
 import vn.tomtom.nhonhanh.data.Db
 import vn.tomtom.nhonhanh.data.Place
 import vn.tomtom.nhonhanh.data.FileStore
 import vn.tomtom.nhonhanh.data.Repo
+
+enum class SaveState { SAVING, DONE, EMPTY, FAILED }
+
+/** Một lần bấm Lưu: mang số riêng và giữ đúng nội dung tại lúc bấm. Sống ngoài màn hình nên màn nào đang mở cũng không ảnh hưởng. */
+data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null) {
+    val busy get() = state == SaveState.SAVING || state == SaveState.DONE
+}
 
 class App : Application() {
     /** Việc lưu chạy ở đây để không bị hủy khi màn hình đóng. */
@@ -21,11 +30,17 @@ class App : Application() {
 
     /** Kết quả lần đổi sổ vừa rồi, sau khi đã băm lại toàn bộ tệp. */
     val swapNews = MutableStateFlow<String?>(null)
+    /** Vừa đổi sổ xong nhưng còn đang băm lại từng tệp. Nội dung chia sẻ tới lúc này phải đợi. */
+    val settling = MutableStateFlow(false)
+    /** Mã của sổ đang dùng. Màn hình giữ lại từ sổ khác thì không được dùng tiếp. */
+    var book = ""
+        internal set
     private suspend fun confirm() {
-        val (ok, text) = backup.swap.result() ?: return
-        if (!ok) { swapNews.value = text; return }
-        val bad = repo.dao.allSha().count { s -> repo.files.file(s).let { !it.exists() || vn.tomtom.nhonhanh.data.Book.sha(it) != s } }
-        swapNews.value = text + if (bad == 0) " Đã kiểm lại từng tệp, tất cả khớp." else " Có $bad tệp thiếu hoặc không khớp mã băm. Có thể vào Sao lưu và khôi phục để quay lại sổ trước."
+        val n = backup.swap.news() ?: return
+        if (!n.ok) { swapNews.value = n.text; return }
+        // Đã kiểm ở lần mở trước mà người dùng chưa bấm Đóng: báo lại đúng kết quả đó, không băm lại.
+        val bad = n.bad ?: repo.dao.allSha().count { s -> repo.files.file(s).let { !it.exists() || vn.tomtom.nhonhanh.data.Book.sha(it) != s } && repo.dao.refs(s) > 0 }.also { backup.swap.verified(it); mark("da-kiem-tung-tep") }
+        swapNews.value = n.text + if (bad == 0) " Đã kiểm lại từng tệp, tất cả khớp." else " Có $bad tệp thiếu hoặc không khớp mã băm. Có thể vào Sao lưu và khôi phục để quay lại sổ trước."
     }
 
     /** Lý do chưa được sao lưu hay đổi sổ lúc này; null là được. */
@@ -44,20 +59,52 @@ class App : Application() {
     val changing = MutableStateFlow(false)
     /** Màn hình đang có chữ chưa lưu đăng ký ở đây. Chỉ dùng trên luồng chính. */
     val flushers = LinkedHashSet<() -> Unit>()
+    private val writes = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
+    /** Ghi chữ đang gõ vào nháp. Đổi sổ sẽ đợi hết các việc này rồi mới đóng van. */
+    fun write(f: suspend () -> Unit): Job = scope.launch(start = CoroutineStart.LAZY) { f() }.also { j -> writes += j; j.invokeOnCompletion { writes -= j }; j.start() }
+
+    /** Mốc của một lần đổi sổ. Chỉ ghi tên mốc, không ghi nội dung. Bài thử gắn vào đây để chen thao tác đúng chỗ. */
+    var at: (String) -> Unit = {}
+    fun mark(s: String) { android.util.Log.i("NhoNhanh", "DOI SO $s"); at(s) }
+
+    // ---- Lưu ----
+
+    val saves = MutableStateFlow<Map<String, SaveOp>>(emptyMap())
+    private val count = java.util.concurrent.atomic.AtomicLong()
+    /** Trả về false nếu nháp này đang được lưu: bấm đôi không tạo lần lưu thứ hai. */
+    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false): Boolean {
+        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared); var mine = false
+        saves.update { m -> mine = m[draft]?.busy != true; if (mine) m + (draft to op) else m }
+        if (!mine) return false
+        scope.launch {
+            // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
+            val r = runCatching { repo.typing(draft, title, body, tags); repo.save(draft, title, body, tags) }
+            val id = r.getOrNull()
+            saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = if (r.isFailure) SaveState.FAILED else if (id == null) SaveState.EMPTY else SaveState.DONE, saved = id)) else m }
+        }
+        return true
+    }
+    /** Nhận kết quả của một lần lưu. Chỉ một nơi nhận được, nên không báo hay chuyển màn hai lần. */
+    fun take(op: SaveOp): Boolean { var got = false; saves.update { m -> got = m[op.draft]?.no == op.no; if (got) m - op.draft else m }; return got }
+
     private val importing = java.util.concurrent.atomic.AtomicInteger()
 
     /** Đưa cả app về trạng thái đứng yên. Xong bước này không còn thao tác nào ghi được vào sổ cho tới khi gọi resume. */
     suspend fun quiet() {
         delay(150)   // cho hộp chờ kịp phủ lên màn hình
+        mark("cat-chu-dang-go")
         withContext(Dispatchers.Main) { flushers.toList().forEach { it() } }
+        withTimeoutOrNull(20_000) { writes.toList().joinAll(); saves.first { m -> m.values.none { it.state == SaveState.SAVING } } } ?: throw vn.tomtom.nhonhanh.data.BackupError("App đang ghi dở một việc lớn. Đợi một lát rồi thử lại")
         fun recording() = rec.value.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
         busy(false)?.let { throw vn.tomtom.nhonhanh.data.BackupError(it) }
+        mark("truoc-dong-van")
         if (!repo.seal(20_000)) throw vn.tomtom.nhonhanh.data.BackupError("App đang ghi dở một việc lớn. Đợi một lát rồi thử lại")
+        mark("da-dong-van")
         // Có việc chen vào giữa hai lần kiểm thì thôi, không đổi: tệp vừa nhận mà chưa chép xong sẽ mất quyền đọc khi app mở lại.
         if (importing.get() > 0 || repo.waitingNow() > 0) throw vn.tomtom.nhonhanh.data.BackupError("Đang chép tệp vào ghi nhớ. Đợi chép xong rồi thử lại")
         if (recording()) throw vn.tomtom.nhonhanh.data.BackupError("Đang ghi âm. Hãy bấm Dừng rồi thử lại")
     }
-    fun resume() { repo.unseal(); changing.value = false }
+    fun resume() { repo.unseal(); changing.value = false; scope.launch { runCatching { remind.syncAll() }; Widgets.refresh(this@App, 0) } }
 
     private val db by lazy { Db.open(this, valve = vn.tomtom.nhonhanh.data.Valve()) }
     val repo: Repo by lazy { Repo(db, FileStore(this), { remind.sync(it) }, { read() }) }
@@ -81,7 +128,13 @@ class App : Application() {
         val id = rec.value.noteId
         val had = id != null && java.io.File(RecordService.dir(this), "$id.aac").exists()
         if (rec.value.phase == RecPhase.FAILED) rec.value = Rec()
-        scope.launch { RecordService.recover(this@App); val ok = had && repo.dao.session(id!!) != null; withContext(Dispatchers.Main) { done(ok) } }
+        scope.launch { runCatching { RecordService.recover(this@App) }; val ok = had && runCatching { repo.dao.session(id!!) != null }.getOrDefault(false); withContext(Dispatchers.Main) { done(ok) } }
+    }
+
+    /** Thử lại mà vẫn chưa cất được: giữ nguyên bản gốc và báo lại. false nếu không còn bản gốc nào. */
+    fun failedAgain(id: String): Boolean {
+        if (!java.io.File(RecordService.dir(this), "$id.aac").exists()) return false
+        rec.value = Rec(RecPhase.FAILED, id, message = "Vẫn chưa cất được, có thể máy còn thiếu dung lượng. Bản ghi gốc vẫn còn, bấm Thử lại sau khi dọn máy."); return true
     }
 
     /** Tách ra để bài thử giả lập được cuộc gọi. */
@@ -93,9 +146,11 @@ class App : Application() {
         // Phải xong trước khi bất cứ ai mở cơ sở dữ liệu.
         if (BuildConfig.DEBUG) backup.swap.hook = { at -> java.io.File(filesDir, "ngat-o").let { if (it.exists() && it.readText() == at) { it.delete(); android.os.Process.killProcess(android.os.Process.myPid()); Thread.sleep(5000) } } }
         broken = runCatching { backup.swap.resume() }.getOrElse { "Chưa mở được dữ liệu (${it.message})." }
+        book = runCatching { backup.swap.current }.getOrDefault("goc")
         registerActivityLifecycleCallbacks(lock)
         if (broken != null) return
-        scope.launch(Dispatchers.IO) { runCatching { backup.swap.tidy() }; confirm() }
+        backup.swap.news()?.let { if (it.ok && it.bad == null) { settling.value = true; mark("so-moi-vao-cho") } }
+        scope.launch(Dispatchers.IO) { runCatching { backup.swap.tidy() }; try { confirm() } catch (e: Exception) { swapNews.value = "Đã thay dữ liệu nhưng chưa kiểm lại được từng tệp. App sẽ kiểm lại ở lần mở sau." } finally { settling.value = false } }
         remind.channel()
         scope.launch { runCatching { db.invalidationTracker.addObserver(watch) } }
         scope.launch {
