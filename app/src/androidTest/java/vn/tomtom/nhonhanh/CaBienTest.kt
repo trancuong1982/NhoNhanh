@@ -5,7 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.content.FileProvider
@@ -38,9 +40,9 @@ class CaBienTest {
     private fun co(s: String) = ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun cho(s: String, ms: Long = 15_000) = try { ui.waitUntil(ms) { co(s) } } catch (e: Throwable) {
         throw AssertionError("chờ '$s' không thấy; đang có: " + ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }) }
-    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); runCatching { ui.waitForIdle() }; Thread.sleep(20) } }
+    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(20) } }
     /** Đợi mà vẫn cho giao diện chạy: đồng hồ của khung thử Compose chỉ đi khi có lệnh đồng bộ. */
-    private fun nghi(ms: Long) { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { runCatching { ui.waitForIdle() }; Thread.sleep(40) } }
+    private fun nghi(ms: Long) { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(40) } }
     private suspend fun ghi(t: String, b: String = "") = r.newDraft().also { r.save(it, t, b) }
     private fun tep(ten: String, k: Int) = FileProvider.getUriForFile(app, "${app.packageName}.files", File(File(app.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(ByteArray(3000) { (it * k).toByte() }) })
     @Before fun sach() = runBlocking { r.unseal(); (r.dao.active().first() + r.dao.drafts().first() + r.dao.trash().first()).forEach { r.purge(it.note.id) }; RecordService.dir(app).listFiles()?.forEach { it.delete() }; app.rec.value = Rec(); app.prefs.setSearches(emptyList()) }
@@ -58,6 +60,18 @@ class CaBienTest {
         cho("nội dung nhắc"); nghi(2500); ui.waitForIdle()
         assertTrue("màn vừa mở từ thông báo đã bị đóng nhầm", co("nội dung nhắc")); assertEquals("viết dở lúc máy chậm", runBlocking { r.dao.get(nhap)!!.note.run { if (state == "saved") body else "chưa lưu" } })
         assertEquals("chỉ một bản", 2, runBlocking { r.dao.active().first().size })
+    }
+    /** Ngón tay chạm trúng nút Lưu, nút chạy lên theo bàn phím, ngón tay nhấc ra ở đúng chỗ cũ. Vẫn phải là một cú bấm. */
+    @Test fun nutLuuChayTheoBanPhimVanNhanCuBam() {
+        val nhap = runBlocking { r.newDraft(body = "bấm lúc bàn phím đang trồi lên") }; var cao by mutableIntStateOf(0)
+        ui.setContent { NhoTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(bottom = cao.dp)) { Editor(app, nhap, onSaved = {}, onClose = {}) } } }; cho("bấm lúc bàn phím"); nghi(300)
+        ui.onNodeWithText("Lưu").performTouchInput { down(center) }; nghi(60); cao = 220; nghi(120); ui.onNodeWithText("Lưu").performTouchInput { up() }; nghi(1500)
+        assertEquals("cú bấm Lưu bị mất", "saved", runBlocking { r.dao.get(nhap)!!.note.state }); assertEquals(1, runBlocking { r.dao.active().first().size })
+    }
+    /** Đặt tay rồi trượt đi nơi khác là đổi ý: không được lưu. */
+    @Test fun truotTayKhoiNutLuuThiKhongLuu() {
+        val nhap = runBlocking { r.newDraft(body = "đổi ý") }; ui.setContent { NhoTheme { Editor(app, nhap, onSaved = {}, onClose = {}) } }; cho("đổi ý"); nghi(300)
+        ui.onNodeWithText("Lưu").performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -400f)); up() }; nghi(1000); assertEquals("draft", runBlocking { r.dao.get(nhap)!!.note.state })
     }
     /** Đang lưu mà bấm Bỏ tệp: tệp phải còn, app không được dừng. */
     @Test fun dangLuuThiKhongBoTepDuoc() {
