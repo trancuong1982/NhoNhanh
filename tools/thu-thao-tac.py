@@ -12,8 +12,7 @@ def cham(s, dung=True, sec=15):
 def het(viec, toi_da):
     global dem; print(f"KQ {viec}: {dem} thao tác, mục tiêu tối đa {toi_da}", flush=True); assert dem <= toi_da, viec; dem = 0
 
-# Người hay lưu ảnh màn hình đặt nút Chọn ảnh lên Tổng quan (làm một lần, không tính).
-home(); tap("Cài đặt"); scroll_to("Đổi nút ghi nhanh"); tap("Đổi nút ghi nhanh"); wait("Nút ghi nhanh"); tap("Ghi âm", False); tap("Chọn ảnh", False); tap("Lưu"); time.sleep(1)
+# Vừa cài xong, chưa chỉnh gì: nút Chọn ảnh phải có sẵn.
 home(); cham("Chọn ảnh"); time.sleep(4); shot("tt-1-chon-anh")
 a = [c for t, d, k, c, _ in nodes() if "Photo taken" in d or "photo taken" in d.lower()]
 assert a, [(t, d) for t, d, *_ in nodes()]
@@ -25,4 +24,12 @@ c = min((c for t, d, k, c, _ in nodes() if c[1] > y + 60 and ("ảnh" in t.lower
 # Bàn phím thật đang mở thì nút Lưu vẫn nằm trên bàn phím và bấm được ngay.
 home(); cham("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(2); assert "mInputShown=true" in sh("dumpsys input_method"), "bấm Ghi chú mà bàn phím chưa mở"
 sh("input text ghi_nhanh_khi_ban_phim_mo"); dem += 1; time.sleep(1); shot("tt-4-ban-phim"); assert "mInputShown=true" in sh("dumpsys input_method"); cham("Lưu"); wait("Đã lưu"); wait("Ghi tiếp"); het("ghi một ghi chú chữ", 3)
+# Cỡ chữ 200% thật của máy: bốn mục dưới cùng, nút Lưu và nút Thêm tệp vẫn thấy và bấm được. In cây trợ năng, là thứ TalkBack đọc.
+sh("settings put system font_scale 2.0"); time.sleep(3)
+for m in ("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại"):
+    home(); tap(m); time.sleep(1.5); shot("chu200-" + str(("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại").index(m))); n = texts()
+    assert all(x in n for x in ("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại")), n
+home(); print("KQ thứ tự đọc ở Tổng quan, chữ 200%:", texts()[:14], flush=True)
+tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1.5); shot("chu200-soan"); tap("Lưu"); wait("Chưa có gì để lưu"); sh("settings put system font_scale 1.0"); time.sleep(2)
+print("KQ TalkBack có sẵn trên máy ảo:", "talkback" in sh("pm list packages").lower() or "marvin" in sh("pm list packages"), flush=True)
 khong_dung(); adb("uninstall", P); print("THAO TAC: TAT CA DAT")

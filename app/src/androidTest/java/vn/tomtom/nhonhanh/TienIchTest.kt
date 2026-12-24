@@ -145,7 +145,9 @@ class TienIchTest {
         val nhan = listOf("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại").mapNotNull { t -> ui.onAllNodes(hasText(t) and hasClickAction()).fetchSemanticsNodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Selected) != null } }
         nhan.forEach { n ->
             val kq = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); ui.runOnUiThread { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(kq) }
-            kq.forEach { l -> assertEquals("$co: nhãn xuống dòng", 1, l.lineCount); assertTrue("$co: '${l.layoutInput.text}' rộng ${l.getLineRight(0)}px, ô ${n.size.width}px", l.getLineRight(0) - l.getLineLeft(0) <= n.size.width + 1) }
+            // Chữ máy lớn thì nhãn vẫn lớn đúng cỡ, được xuống hai dòng nhưng chỉ ngắt ở chỗ cách từ.
+            kq.forEach { l -> assertEquals("$co: nhãn bị thu nhỏ", co.chu, l.layoutInput.density.fontScale); assertTrue("$co: nhãn ${l.lineCount} dòng", l.lineCount <= if (co.chu <= 1.15f) 1 else 2); assertFalse("$co: nhãn bị cắt", l.hasVisualOverflow)
+                for (i in 0 until l.lineCount) { assertTrue("$co: '${l.layoutInput.text}' rộng ${l.getLineRight(i) - l.getLineLeft(i)}px, ô ${n.size.width}px", l.getLineRight(i) - l.getLineLeft(i) <= n.size.width + 1); val e = l.getLineEnd(i); assertTrue("$co: ngắt giữa từ '${l.layoutInput.text}'", e == l.layoutInput.text.length || l.layoutInput.text[e - 1] == ' ') } }
         }
         assertTrue(rong > 0)
     }

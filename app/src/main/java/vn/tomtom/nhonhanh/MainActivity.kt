@@ -16,7 +16,8 @@ import vn.tomtom.nhonhanh.ui.NhoTheme
 class MainActivity : ComponentActivity() {
     /** Ghi nhớ cần mở, do bấm vào thông báo nhắc. */
     private val open = mutableStateOf<String?>(null)
-    private fun take(i: Intent?) { i?.data?.takeIf { it.scheme == "nhonhanh" }?.let { u -> u.lastPathSegment?.let { open.value = if (u.host == "lam") "do:$it" else "note:$it" } } }
+    // Địa chỉ mở từ widget hoặc thông báo. Đang đổi sổ thì bỏ qua: ghi nhớ đó thuộc sổ sắp được cất đi.
+    private fun take(i: Intent?) { i?.data?.takeIf { it.scheme == "nhonhanh" && !(application as App).changing.value }?.let { u -> u.lastPathSegment?.let { open.value = if (u.host == "lam") "do:$it" else "note:$it" } } }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); take(i) }
 
     override fun onCreate(state: Bundle?) {

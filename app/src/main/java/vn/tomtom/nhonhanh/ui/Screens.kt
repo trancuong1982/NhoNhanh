@@ -5,6 +5,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,15 +21,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.BuildConfig
+import vn.tomtom.nhonhanh.SaveState
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 import vn.tomtom.nhonhanh.data.Collection
@@ -36,13 +43,19 @@ class Say(val text: String, vararg val acts: Pair<String, () -> Unit>)
 
 @Composable
 fun Main(app: App, open: MutableState<String?>) {
-    val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>({ it.toList() }, { it.toMutableStateList() })) { mutableStateListOf("home") }
+    val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>({ listOf(app.book) + it }, { l ->
+        // Android dựng lại màn cũ sau khi đã đổi sổ: các màn đó thuộc sổ trước, nên bắt đầu lại từ Tổng quan.
+        if (l.size > 1 && l[0] == app.book) l.drop(1).toMutableStateList() else mutableStateListOf("home") })) { mutableStateListOf("home") }
+    val ctx = LocalContext.current
     var say by remember { mutableStateOf<Say?>(null) }
     val scope = rememberCoroutineScope()
     fun go(r: String) { if (stack.last() != r) stack.add(r) }
     // Giữ bộ lọc, chỗ cuộn của từng màn khi mở chi tiết rồi quay lại.
     val holder = rememberSaveableStateHolder()
     fun back() { if (stack.size > 1) holder.removeState(stack.removeAt(stack.lastIndex)) }
+    /** Đóng đúng màn route. Nếu người dùng đã sang màn khác thì chỉ gỡ route khỏi đường quay lại, không đóng màn đang xem. */
+    fun leave(route: String) { if (stack.last() == route) back() else if (stack.remove(route)) holder.removeState(route) }
+    fun swap(route: String, to: String) { val i = stack.indexOf(route); if (i < 0) return; if (to in stack) leave(route) else { holder.removeState(route); stack[i] = to } }
     // Mở Tìm kiếm luôn bắt đầu trống, từ khóa cũ nằm sẵn trong Tìm gần đây. Quay lại từ một kết quả thì giữ nguyên.
     fun tab(r: String) { if (r == "find") holder.removeState(r); stack.clear(); stack.add("home"); if (r != "home") stack.add(r) }
     // Chạm nhanh nhiều lần (nút hoặc widget) chỉ mở một ghi nhớ mới.
@@ -69,28 +82,35 @@ fun Main(app: App, open: MutableState<String?>) {
 
     val r = stack.last()
     val arg = r.split(':')
+    // Lưu xong khi người dùng đã sang màn khác: báo kết quả, không đóng và không mở màn nào.
+    val saves by app.saves.collectAsState()
+    LaunchedEffect(saves, r) {
+        for (o in saves.values) {
+            val mine = "edit:${o.draft}:"
+            if (o.shared || o.state == SaveState.SAVING || r.startsWith(mine) || !app.take(o)) continue
+            if (o.state != SaveState.FAILED) stack.filter { it.startsWith(mine) }.forEach { leave(it) }
+            if (o.state == SaveState.EMPTY) continue
+            val ok = o.state == SaveState.DONE
+            say = if (ok) Say("Đã lưu ghi nhớ đang viết", "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags); Unit })
+            if (arg[0] !in TABS) toast(ctx, say!!.text)
+        }
+    }
     // key(r): không cho màn mới dùng lại khung của màn cũ. Nếu dùng lại, Scaffold bị tháo trước khi trạng thái kịp lưu, và Quay lại sẽ mất từ khóa, bộ lọc, chỗ cuộn.
     // Nền và màu chữ mặc định đặt một chỗ cho mọi màn, nếu không chữ sẽ đen trên nền tối.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
-        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> back(); if (stack.last() != "note:$id") say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) }, onClose = { back() }) }
+        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> leave(r); if (stack.last() != "note:$id") say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, "Đã lưu") }, onClose = { leave(r) }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
         "note" -> key(r) { Detail(app, arg[1], ::go, ::back) { say = it } }
         "view" -> key(r) { Viewer(app, arg[1], arg[2], arg[3].toInt(), arg[4].toInt(), android.net.Uri.decode(arg[5]), ::back) }
-        "rec" -> key(r) { RecordScreen(app, arg[1], { back(); go("edit:${arg[1]}:") }, ::back) }
+        "rec" -> key(r) { RecordScreen(app, arg[1], { swap(r, "edit:${arg[1]}:") }, { leave(r) }) }
         "unread" -> Unread(app, ::go, ::back)
         "drafts" -> Drafts(app, ::go, ::back)
         "settings" -> Settings(app, ::go, ::back)
         "backup" -> BackupScreen(app, ::back)
         else -> Scaffold(
             bottomBar = {
-                // Nhãn thanh dưới phóng tối đa 115% để bốn mục luôn nằm gọn; nội dung vẫn theo đúng cỡ chữ của máy.
-                val d = androidx.compose.ui.platform.LocalDensity.current
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, d.fontScale.coerceAtMost(1.15f))) { NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại")).forEach { (k, i, l) ->
-                        NavigationBarItem(arg[0] == k, { if (r != k) tab(k) }, { Icon(i, null) }, label = { Text(l, maxLines = 1, softWrap = false) })
-                    }
-                } }
+                Tabs(arg[0]) { k -> if (r != k) tab(k) }
             },
             floatingActionButton = {
                 if (r != "find" && r != "due") ExtendedFloatingActionButton({ create("note") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
@@ -119,6 +139,29 @@ fun Main(app: App, open: MutableState<String?>) {
             }
         }
     } } } }
+}
+
+private val TABS = listOf("home", "lib", "find", "due")
+
+/** Thanh bốn mục. Chữ của máy lớn thì nhãn vẫn lớn đúng cỡ và tự xuống hai dòng, thanh cao lên; không thu nhỏ chữ. */
+@Composable
+private fun Tabs(at: String, open: (String) -> Unit) {
+    val l = listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại"))
+    if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Icon(i, null) }, label = { Text(t, maxLines = 1, softWrap = false) }) } }
+        return
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).height(IntrinsicSize.Min).selectableGroup()) {
+            l.forEach { (k, i, t) ->
+                val on = at == k
+                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 1.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                    Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Icon(i, null, Modifier.padding(horizontal = 16.dp, vertical = 3.dp).size(24.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Text(t, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 fun unreadText(l: List<Unfinished>): String {

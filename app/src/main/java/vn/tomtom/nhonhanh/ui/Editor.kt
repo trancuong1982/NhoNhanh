@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
+import vn.tomtom.nhonhanh.SaveState
 import vn.tomtom.nhonhanh.data.Intake
 import vn.tomtom.nhonhanh.core.Checks
 import vn.tomtom.nhonhanh.core.Suggest
@@ -45,7 +49,7 @@ import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, onSaved: (String) -> Unit, onClose: () -> Unit) {
+fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, note: String? = null, onSaved: (String) -> Unit, onClose: () -> Unit) {
     val repo = app.repo
     // Nhận từ app khác khi đang bật khóa: chỉ cho thêm mới, không để lộ gì của sổ cũ.
     val bare = shared && app.lock.on
@@ -67,7 +71,13 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     var kept by remember(id) { mutableStateOf(Triple("", "", "")) }
     var talking by remember { mutableStateOf(false) }
     val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
-    var saving by remember(id) { mutableStateOf(false) }
+    // Việc lưu thuộc về nháp, không thuộc về màn hình: dựng lại màn hay mở màn khác vẫn thấy đúng trạng thái.
+    val op = app.saves.collectAsState().value[id]
+    val saving = op?.busy == true
+    var closing by remember(id) { mutableStateOf(false) }
+    val lock = saving || closing || app.changing.collectAsState().value
+    var error by remember(id) { mutableStateOf<String?>(null) }
+    var slow by remember(id) { mutableStateOf(false) }
     var details by rememberSaveable(id) { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf<String?>(null) }
@@ -103,6 +113,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
 
     LaunchedEffect(id) {
         val f = withTimeoutOrNull(5000) { repo.dao.watch(id).filterNotNull().first() }
+        if (app.saves.value[id]?.busy == true) return@LaunchedEffect    // vừa lưu xong, để phần nhận kết quả bên dưới xử lý
         if (f == null || f.note.state != "draft") { onClose(); return@LaunchedEffect }
         isNew = f.note.parentId == null
         title = f.note.title
@@ -118,56 +129,70 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
     }
 
     // Lưu nháp liên tục khi gõ, và ghi ngay khi app bị ẩn hoặc máy bị khóa.
-    LaunchedEffect(title, body, tags, loaded, saving) {
+    LaunchedEffect(title, body, tags, loaded, lock) {
         val v = Triple(title, body, tags)
-        if (loaded && !saving && v != kept) { delay(400); repo.typing(id, title, body, tags); kept = v }
+        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.first, v.second, v.third); kept = v }
+    }
+    /**
+     * Cất ngay chữ chưa kịp vào nháp. Gọi trên luồng chính nên chỉ đợi tối đa một giây; việc ghi vẫn chạy tiếp ngoài màn hình.
+     * Đang đổi sổ thì không đợi: phần đổi sổ sẽ đợi việc ghi này xong rồi mới đóng van.
+     */
+    fun keep() {
+        if (!loaded || closing || app.saves.value[id]?.busy == true) return
+        val v = Triple(title, body, tags); val old = kept
+        if (v == old) return
+        kept = v
+        val j = app.write { runCatching { repo.typing(id, v.first, v.second, v.third) }.onFailure { kept = old } }
+        if (!app.changing.value) runBlocking { withTimeoutOrNull(1000) { j.join() } }
     }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, id) {
         val o = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_PAUSE && loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
+            if (e == Lifecycle.Event.ON_PAUSE) keep()
         }
         owner.lifecycle.addObserver(o)
         // Trước khi thay sổ, app gọi hàm này để chữ đang gõ nằm trọn trong sổ cũ.
-        val flush = { if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) } }
+        val flush = { keep() }
         app.flushers += flush
         onDispose {
             app.flushers -= flush
             owner.lifecycle.removeObserver(o)
             // Rời màn hình bằng bất cứ đường nào (kể cả bấm thông báo) thì chữ vừa gõ cũng đã nằm trong nháp.
-            if (loaded && !saving && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
+            keep()
         }
     }
 
-    fun save() {
-        if (saving) return
-        saving = true
-        app.scope.launch {
-            val ok = runCatching { repo.save(id, title, body, tags) }
-            // Nhận từ app khác: quyền đọc tệp mất khi màn này đóng, nên chờ chép xong rồi mới rời đi.
-            val saved = ok.getOrNull()
-            if (saved != null) withContext(Dispatchers.Main) { waiting = true }
-            val left = if (saved == null) emptyList() else repo.dao.watchIntake(saved).first { l -> !shared || l.none { it.state == Intake.WAITING } }
-            withContext(Dispatchers.Main) {
-                if (saved != null) {
-                    val bad = left.count { it.state == Intake.FAILED }
-                    if (bad > 0) toast(ctx, "Đã lưu, nhưng $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
-                    else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh")
-                }
-                saved?.let(onSaved) ?: run {
-                    saving = false
-                    toast(ctx, if (ok.isSuccess) "Chưa có gì để lưu" else "Chưa lưu được, nội dung vẫn còn trong nháp")
-                }
+    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared) } }
+    LaunchedEffect(op?.no) { slow = false; if (op != null) { delay(3000); slow = true } }
+    // Nhận kết quả của đúng lần lưu này. Màn đã đổi thì hàm này không còn chạy, và Main nhận thay mà không đóng màn nào.
+    LaunchedEffect(op?.no, op?.state) {
+        val o = op ?: return@LaunchedEffect
+        when (o.state) {
+            SaveState.SAVING -> {}
+            SaveState.DONE -> {
+                // Nhận từ app khác: quyền đọc tệp mất khi màn này đóng, nên chờ chép xong rồi mới rời đi.
+                waiting = true
+                val left = if (shared) repo.dao.watchIntake(o.saved!!).first { l -> l.none { it.state == Intake.WAITING } } else emptyList()
+                if (!app.take(o)) return@LaunchedEffect
+                closing = true
+                val bad = left.count { it.state == Intake.FAILED }
+                if (bad > 0) toast(ctx, "Đã lưu, nhưng $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
+                else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh")
+                onSaved(o.saved!!)
             }
+            SaveState.EMPTY -> if (app.take(o)) error = "Chưa có gì để lưu"
+            SaveState.FAILED -> if (app.take(o)) error = "Chưa lưu được. Nội dung vẫn còn ở đây, hãy kiểm tra dung lượng máy rồi bấm Lưu lại."
         }
     }
     fun leave() {
-        if (saving) return
+        // Đang lưu mà muốn đi: việc lưu vẫn chạy tiếp và app sẽ báo kết quả. Riêng nhận từ app khác phải ở lại cho tới khi chép xong tệp.
+        if (saving) { if (!shared) onClose(); return }
+        if (closing) return
         if (!loaded) { onClose(); return }
         ui.launch {
             repo.typing(id, title, body, tags)
             if (repo.changed(id)) asking = true
-            else { saving = true; app.scope.launch { repo.discard(id) }; onClose() }
+            else { closing = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
     }
     BackHandler { leave() }
@@ -179,7 +204,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
         confirmButton = { TextButton({
             asking = false; onClose()
         }) { Text("Lưu nháp") } },
-        dismissButton = { TextButton({ asking = false; saving = true; app.scope.launch { repo.discard(id) }; onClose() }) { Text("Bỏ") } })
+        dismissButton = { TextButton({ asking = false; closing = true; app.scope.launch { repo.discard(id) }; onClose() }) { Text("Bỏ") } })
 
     if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
@@ -194,14 +219,17 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.imePadding().navigationBarsPadding().padding(16.dp, 12.dp)) {
                     if (pending > 0) Text(if (waiting) "Đã lưu chữ, đang chép nốt $pending tệp. Đừng đóng app." else "Đang chép ${intake.size - pending}/${intake.size} tệp", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = loaded && !saving, shape = RoundedCornerShape(14.dp)) {
-                        Text("Lưu", style = MaterialTheme.typography.titleMedium)
+                    error?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
+                    if (saving && slow && !waiting) Text("Máy đang ghi chậm. Nội dung đã được giữ" + if (shared) "." else ", có thể quay lại, lưu xong app sẽ báo.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp)) {
+                        Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
         },
     ) { pad ->
         if (loaded) Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
+            if (note != null) Notice(note)
             if (shared && full?.note?.source?.isNotEmpty() == true) Text("Nhận từ ${full!!.note.source}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             val files = full?.files.orEmpty()
             if (files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
@@ -209,7 +237,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
                     Column(Modifier.width(112.dp)) {
                         Box {
                             Thumb(app, a, iconOf(a), Modifier.size(112.dp))
-                            FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp)) {
+                            FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp), enabled = !lock) {
                                 Icon(Ic.close, "Bỏ tệp ${a.name}", Modifier.size(18.dp))
                             }
                         }
@@ -219,18 +247,18 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             }
             Missing(app, id, intake)
             if (!bare) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
-            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(body, { if (!lock) body = it }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = lock, label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
             // Bấm Ghi chú là gõ được ngay, không phải chạm thêm vào ô.
             LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp)) })
-                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) })
-                AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) })
-                AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) })
-                AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) })
-                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) })
+                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Thêm tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) }, enabled = !lock)
             }
-            if (!bare && isNew) Hints(app, full, title, body, collections) { g, t ->
+            if (!bare && isNew && !lock) Hints(app, full, title, body, collections) { g, t ->
                 if (g != null) ui.launch { repo.move(listOf(id), g) }
                 if (t != null) tags = if (tags.isBlank()) t else tags.trimEnd(' ', ',') + ", " + t
             }
@@ -238,15 +266,15 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, on
             if (!details && !bare && chosen.isNotEmpty()) Text(chosen.joinToString(". "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton({ details = !details }) { Text(if (details) "Ẩn chi tiết" else "Thêm chi tiết: tiêu đề, nhóm, tag") }
             if (details) {
-                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
-                OutlinedTextField(tags, { tags = it }, Modifier.fillMaxWidth(), label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
+                OutlinedTextField(title, { if (!lock) title = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
+                OutlinedTextField(tags, { if (!lock) tags = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
                 if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else Text("Nhóm", style = MaterialTheme.typography.titleSmall)
                 if (!bare) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val cur = full?.note?.collectionId
-                    FilterChip(cur == null, { ui.launch { repo.move(listOf(id), null) } }, { Text("Hộp đến") })
+                    FilterChip(cur == null, { ui.launch { repo.move(listOf(id), null) } }, { Text("Hộp đến") }, enabled = !lock)
                     collections.filter { !it.hidden || it.id == cur }.forEach { c ->
-                        FilterChip(cur == c.id, { ui.launch { repo.move(listOf(id), c.id) } }, { Text(c.name) })
+                        FilterChip(cur == c.id, { ui.launch { repo.move(listOf(id), c.id) } }, { Text(c.name) }, enabled = !lock)
                     }
                 }
             }

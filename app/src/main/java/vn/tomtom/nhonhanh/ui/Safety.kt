@@ -185,8 +185,11 @@ class BackupJob(private val app: App) {
         state.value = Bk.Busy("Đang chuẩn bị đổi dữ liệu", 0f)
         app.scope.launch(Dispatchers.IO) {
             try {
+                app.mark("xac-nhan")
+                val go = if (m != null) ({ app.backup.commit(m) }) else app.backup.readyUndo()
                 app.quiet()
-                if (m != null) app.backup.commit(m) else app.backup.undo()
+                go()
+                app.mark("da-ghi-nhat-ky")
             } catch (e: Throwable) {
                 trace(e)
                 if (m != null) runCatching { app.backup.cancel() }
@@ -195,6 +198,7 @@ class BackupJob(private val app: App) {
                 return@launch
             }
             // Nhật ký đã ghi: chỉ còn một đường là mở lại app.
+            app.mark("mo-lai")
             app.restart()
         }
     }

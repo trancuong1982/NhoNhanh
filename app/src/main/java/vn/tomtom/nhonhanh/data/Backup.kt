@@ -186,12 +186,14 @@ class Backup(private val c: Context, private val place: Place, private val free:
     val canUndo get() = swap.previous != null
 
     /** Quay lại sổ trước lần đổi gần nhất. Làm lần nữa là đổi ngược lại. */
-    fun undo() {
+    fun undo() = readyUndo()()
+    /** Kiểm sổ trước ngay lúc app còn chạy bình thường; hàm trả về chỉ còn ghi nhật ký, để lúc van đóng thật ngắn. */
+    fun readyUndo(): () -> Unit {
         val d = swap.previous ?: throw BackupError("Không còn dữ liệu trước đó")
         Book.fold(File(d, Swap.DB))
         val r = Book.check(File(d, Swap.DB), File(d, "files"))
         if (r.problems.isNotEmpty()) throw BackupError("Dữ liệu trước đó bị hỏng nên không quay lại được. Dữ liệu hiện tại vẫn nguyên.")
-        swap.begin(d, r.counts + ("lost" to r.lost.size), "undo")
+        return { swap.begin(d, r.counts + ("lost" to r.lost.size), "undo") }
     }
 
     companion object {

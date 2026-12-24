@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.Checks
@@ -35,6 +36,7 @@ import vn.tomtom.nhonhanh.core.Term
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.Attachment
 import vn.tomtom.nhonhanh.data.Full
+import vn.tomtom.nhonhanh.data.Intake
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -191,4 +193,17 @@ suspend fun share(app: App, c: Context, text: String, files: List<Attachment>) {
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     c.startActivity(Intent.createChooser(i, "Chia sẻ ghi nhớ"))
+}
+
+/**
+ * Tạo bản sao. Đủ tệp thì làm ngay, không hỏi. Gốc còn thiếu tệp thì nói rõ thiếu mấy tệp và hỏi trước; đang chép dở thì đợi chép xong.
+ */
+@Composable
+fun CopyDialog(app: App, id: String, close: () -> Unit, done: (String) -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var lack by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    fun make() { scope.launch { val c = app.repo.duplicate(id); close(); if (c != null) done(c) else toast(ctx, "Đang chép tệp vào ghi nhớ này. Đợi chép xong rồi tạo bản sao.") } }
+    LaunchedEffect(id) { val l = app.repo.dao.intakeOf(id); val n = l.count { it.state == Intake.FAILED }; if (n == 0) make() else lack = n to l.size }
+    lack?.let { (n, all) -> Confirm("Bản sao cũng sẽ thiếu $n tệp", "Ghi nhớ này mới có ${all - n} trên $all tệp. Nên chọn lại $n tệp còn thiếu trước. Nếu vẫn tạo, bản sao sẽ báo còn thiếu như bản gốc.", "Vẫn tạo bản sao", close) { lack = null; make() } }
 }

@@ -15,6 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -25,11 +29,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import vn.tomtom.nhonhanh.App
+import vn.tomtom.nhonhanh.core.Days
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 import java.time.*
 
-private const val DAY = 86_400_000L
+/** Kết quả gắn chặt với từ khóa và bộ lọc đã sinh ra nó. */
+private class Answer(val q: String, val filter: Filter, val found: Found)
+
+/** Ngày hôm nay và múi giờ của máy. Tự đổi khi qua nửa đêm hoặc khi người dùng đổi múi giờ, kể cả lúc màn đang mở. */
+@Composable
+private fun today(): Pair<LocalDate, ZoneId> {
+    val ctx = LocalContext.current
+    fun read() = LocalDate.now() to ZoneId.systemDefault()
+    var v by remember { mutableStateOf(read()) }
+    DisposableEffect(ctx) {
+        val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: android.content.Intent) { v = read() } }
+        androidx.core.content.ContextCompat.registerReceiver(ctx, r, android.content.IntentFilter().apply { listOf(android.content.Intent.ACTION_TIME_TICK, android.content.Intent.ACTION_TIME_CHANGED, android.content.Intent.ACTION_TIMEZONE_CHANGED).forEach { addAction(it) } }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { ctx.unregisterReceiver(r) }
+    }
+    val o = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(o) {
+        val l = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) v = read() }
+        o.lifecycle.addObserver(l); onDispose { o.lifecycle.removeObserver(l) }
+    }
+    return v
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -37,8 +62,8 @@ fun Find(app: App, go: (String) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(Kind.ALL) }
     var days by rememberSaveable { mutableIntStateOf(0) }                 // 0: mọi lúc, -1: khoảng tự chọn
-    var from by rememberSaveable { mutableStateOf<Long?>(null) }
-    var to by rememberSaveable { mutableStateOf<Long?>(null) }            // đầu ngày kế tiếp, không gồm
+    var from by rememberSaveable { mutableStateOf<Long?>(null) }          // ngày (số thứ tự ngày), không phải thời khắc, nên đổi múi giờ vẫn đúng ngày đã chọn
+    var to by rememberSaveable { mutableStateOf<Long?>(null) }            // gồm cả ngày này
     var newest by rememberSaveable { mutableStateOf(false) }
     var marked by rememberSaveable { mutableStateOf(false) }
     var reminded by rememberSaveable { mutableStateOf(false) }
@@ -47,7 +72,7 @@ fun Find(app: App, go: (String) -> Unit) {
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     var limit by rememberSaveable(q) { mutableIntStateOf(Repo.PAGE) }
     var more by rememberSaveable { mutableStateOf(false) }
-    var found by remember { mutableStateOf<Found?>(null) }
+    var found by remember { mutableStateOf<Answer?>(null) }
     val scroll = rememberLazyListState()
     val ctx = LocalContext.current
     val keys = LocalSoftwareKeyboardController.current
@@ -59,16 +84,20 @@ fun Find(app: App, go: (String) -> Unit) {
     val terms = remember(q) { T.terms(q) }
     fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null }
     LaunchedEffect(Unit) { if (q.isEmpty() && found == null) focus.requestFocus() }
-    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from; else -> System.currentTimeMillis() / DAY * DAY - days * DAY }, marked, reminded, newest, if (days == -1) to else null, tag?.let { T.index(it) }, source)
+    val (day0, zone) = today()
+    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source)
     LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }) {
         if (terms.isEmpty() && !filter.narrows) { found = null; return@LaunchedEffect }
         if (found != null) delay(120)
-        found = app.repo.search(q, filter, limit)
+        found = Answer(q, filter, app.repo.search(q, filter, limit))
     }
-    fun open(x: Hit) {
-        app.prefs.searched(q)
+    /** Chỉ mở khi kết quả còn thuộc đúng từ khóa và bộ lọc đang hiện; xét lại ngay lúc chạm. */
+    val ask by rememberUpdatedState(filter)
+    fun open(from: Answer, x: Hit) {
+        if (from.q != q || from.filter != ask) return
+        app.prefs.searched(from.q)
         val at = x.full.files.firstOrNull { it.id == x.fileId }
-        if (at != null && !at.isAudio) go("view:${x.full.note.id}:${at.id}:${x.page}:0:${android.net.Uri.encode(q)}") else go("note:${x.full.note.id}")
+        if (at != null && !at.isAudio) go("view:${x.full.note.id}:${at.id}:${x.page}:0:${android.net.Uri.encode(from.q)}") else go("note:${x.full.note.id}")
     }
     // Mỗi điều kiện đang bật là một chip, chạm để bỏ riêng điều kiện đó.
     val on = listOfNotNull<Pair<String, () -> Unit>>(
@@ -86,9 +115,9 @@ fun Find(app: App, go: (String) -> Unit) {
             part("Loại nội dung") { Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
             part("Nhóm") { collections.filter { !it.hidden }.forEach { c -> FilterChip(group == c.id, { group = if (group == c.id) null else c.id }, { Text(c.name) }) } }
             if (tags.isNotEmpty()) part("Tag") { tags.take(20).forEach { t -> FilterChip(tag == t, { tag = if (tag == t) null else t }, { Text("#$t") }) } }
-            part("Ngày lưu") {
+            part("Ngày lưu, tính cả hôm nay") {
                 listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
-                FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = ms(x); to = ms(y.plusDays(1)); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
+                FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = x.toEpochDay(); to = y.toEpochDay(); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
             }
             if (sources.isNotEmpty()) part("Nguồn lưu") { sources.take(15).forEach { s -> FilterChip(source == s, { source = if (source == s) null else s }, { Text(s) }) } }
             part("Khác") {
@@ -110,24 +139,30 @@ fun Find(app: App, go: (String) -> Unit) {
             if (on.isEmpty()) listOf(Kind.IMAGE, Kind.DOC, Kind.AUDIO).forEach { k -> FilterChip(false, { kind = k }, { Text(k.label) }) }
         }
         // Giữ kết quả của lượt vẽ này: danh sách vẽ trễ hơn, lúc đó từ khóa có thể đã bị xóa.
-        val now = found
+        val idle = terms.isEmpty() && !filter.narrows
+        val ans = found.takeIf { !idle }
+        val now = ans?.found
         val h = now?.hits
+        val fresh = ans != null && ans.q == q && ans.filter == filter
+        val old = ans?.let { T.terms(it.q) }.orEmpty()
         when {
+            !idle && (now == null || (h!!.isEmpty() && !fresh)) -> Text("Đang tìm…", Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             now == null || h == null -> Start(app, collections, { q = it }) { group = it }
             h.isEmpty() -> Empty(if (unread.isEmpty()) "Không có kết quả" else "Chưa thấy trong phần đã đọc", if (unread.isEmpty()) (if (on.isEmpty()) "Thử từ khác hoặc ít từ hơn." else "Thử từ khác hoặc bỏ bớt bộ lọc.") else unreadText(unread) + " Từ cần tìm có thể nằm trong đó.") {
                 if (unread.isNotEmpty()) Button({ go("unread") }) { Text("Xem tệp chưa đọc xong") }
                 if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
             }
             else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text("${now.total} kết quả", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
+                item { Text(if (fresh) "${now.total} kết quả" else "Đang tìm…", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
-                    Panel(Modifier.fillMaxWidth().clickable { open(x) }) {
+                    // Đang tìm từ mới: kết quả cũ mờ đi và không bấm được.
+                    Panel(Modifier.fillMaxWidth().alpha(if (fresh) 1f else 0.45f).clickable(enabled = fresh) { open(ans, x) }) {
                         Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
                             Thumb(app, f.files.firstOrNull { it.id == x.fileId } ?: f.files.firstOrNull(), iconOf(f), Modifier.size(60.dp))
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                                Text(marked(f.name, terms), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                x.snippet?.let { if (it != f.name) Text(marked(it, terms), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                                Text(marked(f.name, old), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                x.snippet?.let { if (it != f.name) Text(marked(it, old), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                                 Text(listOfNotNull(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -168,8 +203,7 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
     }
 }
 
-private fun ms(d: LocalDate) = d.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-private fun dm(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalDate().let { "%d/%d/%02d".format(it.dayOfMonth, it.monthValue, it.year % 100) }
-private fun span(a: Long?, b: Long?) = if (a == null || b == null) "Chọn khoảng" else "${dm(a)} – ${dm(b - 1)}"
+private fun dm(t: Long) = LocalDate.ofEpochDay(t).let { "%d/%d/%02d".format(it.dayOfMonth, it.monthValue, it.year % 100) }
+private fun span(a: Long?, b: Long?) = if (a == null || b == null) "Chọn khoảng" else "${dm(a)} – ${dm(b)}"
 private fun pickDay(c: Context, title: String, start: LocalDate = LocalDate.now(), ok: (LocalDate) -> Unit) =
     DatePickerDialog(c, { _, y, m, d -> ok(LocalDate.of(y, m + 1, d)) }, start.year, start.monthValue - 1, start.dayOfMonth).apply { setMessage(title); datePicker.maxDate = System.currentTimeMillis() }.show()

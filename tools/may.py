@@ -67,6 +67,8 @@ def tai_xuong(ten):
     shot("loi"); raise SystemExit(f"LOI: trình chọn tệp không có {ten}: {texts()}")
 def them_tep():
     """Mở thực đơn Thêm tệp. Máy ảo vừa mở app có lúc nuốt cú chạm đầu: chạm lại và in ra để biết."""
+    if not find("Thêm tệp"):   # từ 0.4.0-rc2 nút này nằm trong màn soạn, mở bằng nút Ghi nhớ
+        tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1.5); tap("Thêm tệp"); return
     for i in range(3):
         tap("Thêm tệp"); time.sleep(1.5)
         if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return

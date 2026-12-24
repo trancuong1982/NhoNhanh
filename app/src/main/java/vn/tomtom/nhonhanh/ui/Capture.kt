@@ -39,11 +39,22 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
         if (r[MIC] == true) RecordService.send(ctx, RecordService.START, id) else denied = true
     }
     val busy = !mine && s.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
-    LaunchedEffect(Unit) {
-        if (asked || mine || busy) return@LaunchedEffect
-        asked = true
+    val hold = !mine && s.phase == RecPhase.SAVING          // bản trước đang được cất, chỉ mất chốc lát
+    val back0 = remember { asked }                          // màn này được dựng lại, không phải vừa bấm Ghi âm
+    var idle by remember { mutableStateOf(false) }
+    fun begin() {
+        asked = true; idle = false
         if (ctx.checkSelfPermission(MIC) == PackageManager.PERMISSION_GRANTED) RecordService.send(ctx, RecordService.START, id)
         else ask.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(MIC, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(MIC))
+    }
+    var refused by remember { mutableStateOf(false) }       // lúc vào đang có bản khác ghi dở: đợi người dùng bấm, không tự ghi về sau
+    LaunchedEffect(hold) { if (asked || mine || refused) return@LaunchedEffect; if (!busy) begin() else if (!hold) refused = true }
+    // Phiên này đã xong trong lúc người dùng ở màn khác, hoặc lệnh ghi không được nhận: không để màn đứng mãi ở "Đang mở micro".
+    LaunchedEffect(mine, busy) {
+        idle = false
+        if (mine || busy || !asked) return@LaunchedEffect
+        repeat(15) { if (back0 && app.repo.dao.session(id) != null) { done(); return@LaunchedEffect }; kotlinx.coroutines.delay(200) }
+        idle = true
     }
     LaunchedEffect(s.phase, mine) { if (mine && s.phase == RecPhase.DONE) { s.message?.let { toast(ctx, it) }; done() } }
     val live = mine && s.phase in setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
@@ -62,10 +73,15 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
                     Text("Cần quyền micro để ghi âm. Quyền này chỉ dùng khi bấm Ghi âm hoặc Nói.", textAlign = TextAlign.Center)
                     Button({ ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))) }) { Text("Mở cài đặt quyền") }
                 }
+                hold -> Text("Đang cất bản ghi trước. Xong là ghi được ngay.", textAlign = TextAlign.Center)
                 busy -> Text("Đang có một bản ghi âm khác. Dừng bản đó trong thông báo rồi ghi tiếp.", textAlign = TextAlign.Center)
                 mine && s.phase == RecPhase.FAILED -> {
                     Text(s.message ?: "Không ghi âm được", textAlign = TextAlign.Center)
-                    Button({ app.retryRaw { ok -> if (ok) done() else RecordService.send(ctx, RecordService.START, id) } }) { Text("Thử lại") }
+                    Button({ app.retryRaw { ok -> if (ok) done() else if (!app.failedAgain(id)) RecordService.send(ctx, RecordService.START, id) } }) { Text("Thử lại") }
+                }
+                !mine && (idle || refused && !asked) -> {
+                    Text("Chưa ghi âm.", textAlign = TextAlign.Center)
+                    Button({ begin() }) { Text("Bắt đầu ghi") }
                 }
                 else -> {
                     val on = mine && s.phase == RecPhase.RECORDING
@@ -85,10 +101,10 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
         if (live) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             val m = Modifier.weight(1f).heightIn(min = 60.dp)
             val on = s.phase == RecPhase.RECORDING
-            FilledTonalButton({ RecordService.send(ctx, if (on) RecordService.PAUSE else RecordService.RESUME) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp)) {
+            FilledTonalButton({ RecordService.send(ctx, if (on) RecordService.PAUSE else RecordService.RESUME, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp)) {
                 Icon(if (on) Ic.pause else Ic.mic, null); Spacer(Modifier.width(6.dp)); Text(if (on) "Tạm dừng" else "Ghi tiếp")
             }
-            Button({ RecordService.send(ctx, RecordService.STOP) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp),
+            Button({ RecordService.send(ctx, RecordService.STOP, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
                 Icon(Ic.stop, null); Spacer(Modifier.width(6.dp)); Text("Dừng")
             }

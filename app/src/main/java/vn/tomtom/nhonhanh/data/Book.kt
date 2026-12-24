@@ -81,6 +81,7 @@ class Swap(private val p: Place) {
     private val log = File(p.work, "nhat-ky.json")
     private val prev = File(p.work, "so-truoc.json")
     private val said = File(p.work, "ket-qua.json")
+    private val now = File(p.work, "so-dang-dung.json")
 
     /** Chỉ dùng để thử: được gọi trước từng thao tác với tên của nó. */
     var hook: (String) -> Unit = {}
@@ -97,8 +98,13 @@ class Swap(private val p: Place) {
     /** Sổ trước lần đổi gần nhất, dùng cho Quay lại. */
     val previous: File? get() = read(prev)?.optString("dir")?.let { File(p.work, it) }?.takeIf { File(it, DB).isFile }
     val previousNotes get() = read(prev)?.optInt("notes") ?: 0
-    fun result(): Pair<Boolean, String>? = read(said)?.let { it.optBoolean("ok") to it.optString("text") }
-    fun say(ok: Boolean, text: String) = write(said, JSONObject().put("ok", ok).put("text", text))
+    /** Kết quả một lần đổi. bad null: chưa băm lại từng tệp. Còn giữ cho tới khi người dùng bấm Đóng. */
+    class News(val id: String, val ok: Boolean, val text: String, val bad: Int?)
+    fun news(): News? = read(said)?.let { News(it.optString("id"), it.optBoolean("ok"), it.optString("text"), if (it.has("bad")) it.getInt("bad") else null) }
+    fun result(): Pair<Boolean, String>? = news()?.let { it.ok to it.text }
+    fun verified(bad: Int) { read(said)?.let { write(said, it.put("bad", bad)) } }
+    /** Mã sổ đang dùng, đổi sau mỗi lần đổi sổ thành công. */
+    val current: String get() = read(now)?.optString("id") ?: "goc"
     fun clearResult() { said.delete() }
 
     /** Ghi nhật ký cho một lần đổi. src phải là sổ đã kiểm, nằm trong work. */
@@ -152,7 +158,7 @@ class Swap(private val p: Place) {
             val had = j.optJSONArray("had")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
             back(src, out, had)
             hook("ghi-ket-qua")
-            write(said, JSONObject().put("ok", false).put("text", "Chưa đổi được dữ liệu" + j.optString("why").let { if (it.isEmpty()) "." else ": $it." } + " App đã trả lại đúng dữ liệu đang dùng trước đó."))
+            write(said, JSONObject().put("id", j.optString("id")).put("ok", false).put("text", "Chưa đổi được dữ liệu" + j.optString("why").let { if (it.isEmpty()) "." else ": $it." } + " App đã trả lại đúng dữ liệu đang dùng trước đó."))
             log.delete(); null
         } catch (e: Exception) { if (e is Halt) throw e; "Chưa sắp xếp xong dữ liệu (${e.message}). Dữ liệu vẫn còn trong máy, chưa mục nào bị xóa." }
     }
@@ -162,7 +168,8 @@ class Swap(private val p: Place) {
         hook("ghi-so-truoc")
         if (File(out, DB).exists()) write(prev, JSONObject().put("dir", out.name).put("notes", j.optInt("notes"))) else prev.delete()
         hook("ghi-ket-qua")
-        write(said, JSONObject().put("ok", true).put("text", (if (j.getString("kind") == "undo") "Đã quay lại sổ trước" else "Đã khôi phục") + ": ${r.counts["notes"]} ghi nhớ, ${r.counts["attachments"]} tệp đính kèm."))
+        write(now, JSONObject().put("id", j.getString("id")))
+        write(said, JSONObject().put("id", j.getString("id")).put("ok", true).put("text", (if (j.getString("kind") == "undo") "Đã quay lại sổ trước" else "Đã khôi phục") + ": ${r.counts["notes"]} ghi nhớ, ${r.counts["attachments"]} tệp đính kèm." + j.optInt("notes", -1).let { if (it >= 0) " Sổ trước đó có $it ghi nhớ, vẫn giữ để quay lại." else "" }))
         j.put("step", "done"); hook("ghi-done"); log.delete()
         if (old != null && old != out.name) File(p.work, old).deleteRecursively()
         File(p.work, j.getString("src")).deleteRecursively()

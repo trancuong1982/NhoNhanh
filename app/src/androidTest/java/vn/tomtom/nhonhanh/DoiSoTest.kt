@@ -63,8 +63,10 @@ class DoiSoTest {
             val nk = File(that.work, "nhat-ky.json").readText(); bam(null); Thread.sleep(300); assertEquals(nk, File(that.work, "nhat-ky.json").readText())
             val xong = synchronized(baoXong) { baoXong.toList() }
             // Chạy nốt đúng những gì app làm ở lần mở kế tiếp, trên bản chép nguyên trạng đĩa.
-            val p = chep(); val b = Backup(app, p); assertNull(b.swap.resume()); assertTrue(b.swap.result()!!.first); assertEquals(listOf("chỉ có trong sổ B"), chu(p))
-            b.undo(); assertNull(Backup(app, p).swap.resume()); val a = chu(p)
+            val p = chep(); val b = Backup(app, p); val ma0 = b.swap.current; assertNull(b.swap.resume()); assertTrue(b.swap.result()!!.first); assertEquals(listOf("chỉ có trong sổ B"), chu(p))
+            // Kết quả gắn với đúng phiên, có số liệu sổ trước, và còn nguyên qua các lần mở app cho tới khi người dùng bấm Đóng.
+            val tin = b.swap.news()!!; val ma1 = b.swap.current; assertNotEquals(ma0, ma1); assertEquals(ma1, tin.id); assertNull("chưa băm lại thì không được nói đã kiểm", tin.bad); assertTrue(tin.text, "Sổ trước đó có" in tin.text); b.swap.verified(0); assertEquals(0, Backup(app, p).swap.news()!!.bad); assertEquals(ma1, Backup(app, p).swap.news()!!.id)
+            b.undo(); assertEquals("chưa đổi xong thì mã sổ chưa đổi", ma1, b.swap.current); assertNull(Backup(app, p).swap.resume()); assertNotEquals(ma1, b.swap.current); val a = chu(p)
             assertTrue("mất chữ đang gõ: $a", "chữ gõ sát lúc thay sổ" in a); assertTrue("đã báo lưu mà không có trong sổ cũ", a.containsAll(xong)); assertFalse("nhận chia sẻ khi đang thay sổ", a.any { "chia sẻ lúc đang" in it }); assertTrue("ghi nhớ sổ A có nhắc" in a)
             android.util.Log.i("NNDO", "CHEN NGANG: ${xong.size} viec bao xong truoc luc chot, deu con du")
             dung = true; File(that.work, "nhat-ky.json").delete(); app.resume(); luong.forEach { it.join(10_000) }; assertTrue(luong.none { it.isAlive })
@@ -80,6 +82,41 @@ class DoiSoTest {
         if (khoiDong.count == 0L) assertEquals(0, app.repo.waitingNow()) else { assertFalse(app.changing.value); assertFalse(File(that.work, "nhat-ky.json").exists()) }
         File(that.work, "nhat-ky.json").delete(); app.resume()
         doi("tệp vào đủ") { runBlocking { app.repo.dao.get(id)?.files?.size == 1 } }
+    }
+
+    /** Chen chia sẻ, widget, thông báo và nút của lời nhắc đúng từng mốc của một lần đổi sổ. */
+    @Test fun chenDungTungMocDoiSo() {
+        val nhac = runBlocking { app.repo.save(app.repo.newDraft(), "", "ghi nhớ sổ A")!! }; val h = android.os.Handler(android.os.Looper.getMainLooper())
+        for (moc in listOf("xac-nhan", "cat-chu-dang-go", "truoc-dong-van", "da-dong-van", "da-ghi-nhat-ky", "mo-lai")) {
+            val thuTu = Collections.synchronizedList(ArrayList<String>()); val xong = CountDownLatch(1); app.restart = { xong.countDown() }; var dung = 0L; var thay = false
+            val m = app.backup.prepare(soB().inputStream(), null)
+            app.at = { s -> thuTu += s; if (s == moc) {
+                app.startActivity(chia("chen ở mốc $moc").addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); app.sendBroadcast(Intent(app, RemindReceiver::class.java).setAction(Remind.SEEN).setData(Uri.parse("nhonhanh://nhac/$nhac"))); Widgets.refresh(app, 0)
+                app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nhonhanh://nhac/$nhac"), app, WidgetSetup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 6000 && !thay) { val a = System.currentTimeMillis(); val n = CountDownLatch(1); h.post { n.countDown() }; n.await(10, TimeUnit.SECONDS); dung = maxOf(dung, System.currentTimeMillis() - a); thay = chuTren(ins.uiAutomation.tren()).any { "Chưa nhận nội dung này" in it }; Thread.sleep(40) }
+            } }
+            try {
+                bam(m); assertTrue("$moc: không tới bước mở lại, ${app.backupJob.state.value}, thứ tự $thuTu", xong.await(60, TimeUnit.SECONDS)); assertTrue("$moc: chia sẻ không được báo từ chối", thay); assertTrue("$moc: luồng chính đứng $dung ms", dung < 3000)
+                assertEquals(listOf("xac-nhan", "cat-chu-dang-go", "truoc-dong-van", "da-dong-van", "da-ghi-nhat-ky", "mo-lai"), thuTu.filter { !it.startsWith("chia-se") }); assertEquals(1, thuTu.count { it == "chia-se-refused" })
+                val p = chep(); val b = Backup(app, p); assertNull(b.swap.resume()); assertEquals(listOf("chỉ có trong sổ B"), chu(p)); b.undo(); assertNull(Backup(app, p).swap.resume()); assertEquals("$moc: sổ cũ lẫn nội dung chen", listOf("ghi nhớ sổ A"), chu(p))
+                android.util.Log.i("NNDO", "MOC $moc: $thuTu, luong chinh cham nhat ${dung}ms")
+            } finally { app.at = {}; ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); File(that.work, "nhat-ky.json").delete(); app.resume(); app.backup.cancel(); Thread.sleep(300) }
+        }
+    }
+    private fun thay(s: String) = doi("thấy '$s'") { chuTren(ins.uiAutomation.tren()).any { s in it } }
+    /** Tiến trình mới đã lên nhưng còn đang băm từng tệp: chia sẻ phải đợi, xong mới nhận, và nói rõ là vào dữ liệu mới. */
+    @Test fun chiaSeLucDangKiemTungTepThiDoi() {
+        app.settling.value = true
+        try { ActivityScenario.launch<ShareActivity>(chia("chia sẻ lúc đang kiểm")).use {
+            thay("Đang kiểm dữ liệu vừa thay"); Thread.sleep(500); assertTrue(runBlocking { app.repo.dao.drafts().first() }.isEmpty()); app.swapNews.value = "Đã khôi phục"; app.settling.value = false
+            thay("được lưu vào dữ liệu mới"); doi("nhận") { runBlocking { app.repo.dao.drafts().first() }.map { it.note.body } == listOf("chia sẻ lúc đang kiểm") }; assertNotNull("kết quả khôi phục bị mất vì màn chia sẻ", app.swapNews.value)
+        } } finally { app.settling.value = false; app.swapNews.value = null }
+    }
+    /** Android dựng lại màn chia sẻ cũ sau khi sổ đã đổi: không dùng tiếp nháp của sổ trước, không tự nhận lại. */
+    @Test fun manChiaSeCuaSoTruocKhongDungTiep() {
+        val cuBook = app.book; val cb = object : android.app.Application.ActivityLifecycleCallbacks { override fun onActivityDestroyed(a: android.app.Activity) { app.book = "so-khac" }
+            override fun onActivityCreated(a: android.app.Activity, b: Bundle?) {} ; override fun onActivityStarted(a: android.app.Activity) {} ; override fun onActivityResumed(a: android.app.Activity) {} ; override fun onActivityPaused(a: android.app.Activity) {} ; override fun onActivityStopped(a: android.app.Activity) {} ; override fun onActivitySaveInstanceState(a: android.app.Activity, b: Bundle) {} }
+        try { ActivityScenario.launch<ShareActivity>(chia("thuộc sổ trước")).use { s -> thay("thuộc sổ trước"); app.registerActivityLifecycleCallbacks(cb); s.recreate(); app.unregisterActivityLifecycleCallbacks(cb); thay("Dữ liệu vừa được thay"); assertEquals(1, runBlocking { app.repo.dao.drafts().first() }.size) } } finally { app.unregisterActivityLifecycleCallbacks(cb); app.book = cuBook }
     }
 
     @Test fun dangGhiAmThiTuChoiVaMoiThuChayTiep() {

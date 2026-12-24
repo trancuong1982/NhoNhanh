@@ -55,6 +55,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     var moving by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var purge by remember { mutableStateOf<List<String>?>(null) }
+    var copying by remember { mutableStateOf<String?>(null) }
     val collections by remember { repo.dao.collections() }.collectAsState(emptyList())
     val names = remember(collections) { collections.associate { it.id to it.name } }
     val src by remember(place) { when (place) { "archived" -> repo.dao.archived(); "trash" -> repo.dao.trash(); else -> repo.dao.active() } }.collectAsState(null)
@@ -75,6 +76,8 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     purge?.let { ids -> Confirm("Xóa vĩnh viễn ${ids.size} ghi nhớ?", "Tệp chỉ có trong các ghi nhớ này cũng bị xóa. Không khôi phục được.", "Xóa vĩnh viễn", { purge = null }) {
         purge = null; sel = emptySet(); app.scope.launch { ids.forEach { repo.purge(it) } }
     } }
+
+    copying?.let { i -> CopyDialog(app, i, { copying = null }) { c -> sel = emptySet(); undo("Đã tạo bản sao") { repo.purge(c) } } }
 
     Column {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -108,7 +111,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
                     val off = list.filter { it.note.id in sel }.all { it.note.pinned }
                     FilledTonalButton({ act { ids -> val x = list.filter { it.note.id in ids && it.note.pinned == off }.map { it.note.id }; repo.pin(x, !off); undo(if (off) "Đã bỏ ghim ${n(x)}" else "Đã ghim ${n(x)}") { repo.pin(x, off) } } }) { Text(if (off) "Bỏ ghim" else "Ghim") }
                 }
-                if (sel.size == 1) FilledTonalButton({ act { ids -> repo.duplicate(ids[0])?.let { c -> undo("Đã tạo bản sao") { repo.purge(c) } } } }) { Text("Tạo bản sao") }
+                if (sel.size == 1) FilledTonalButton({ copying = sel.first() }) { Text("Tạo bản sao") }
                 val arc = place != "archived"
                 FilledTonalButton({ act { ids -> repo.archive(ids, arc); undo(if (arc) "Đã lưu trữ ${n(ids)}" else "Đã bỏ lưu trữ ${n(ids)}") { repo.archive(ids, !arc) } } }) { Text(if (arc) "Lưu trữ" else "Bỏ lưu trữ") }
                 FilledTonalButton({ act { ids -> repo.trash(ids); undo("Đã chuyển ${n(ids)} vào thùng rác") { ids.forEach { repo.restore(it) } } } }) { Text("Chuyển vào thùng rác") }
