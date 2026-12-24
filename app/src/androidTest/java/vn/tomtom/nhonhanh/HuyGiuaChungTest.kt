@@ -14,7 +14,7 @@ class HuyGiuaChungTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
     private fun luong() = Thread.getAllStackTraces().filter { (t, s) -> t.name.startsWith("nn-db") || t.name.startsWith("DefaultDispatcher") && s.any { "nhonhanh" in it.className || "room" in it.className } }.entries.joinToString("\n") { (t, s) -> "TH ${t.name} ${t.state}: " + s.take(14).joinToString(" < ") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber } }
 
-    @Test fun ghiNhapBiHuyKhongLamKetLenhSau() = runBlocking {
+    @Test fun ghiNhapBiHuyKhongLamKetLenhSau(): Unit = runBlocking {
         val r = app.repo; val id = r.newDraft(); val rnd = Random(7); var lau = 0L; val n = InstrumentationRegistry.getArguments().getString("dai")?.toInt() ?: 1500
         try {
             repeat(n) { i ->
@@ -28,5 +28,6 @@ class HuyGiuaChungTest {
             }
         } finally { withTimeoutOrNull(3000) { r.discard(id) } }
         android.util.Log.i("NNDO", "HUY GIUA CHUNG $n lan: khong ket, cham nhat ${lau}ms")
+        Unit
     }
 }
