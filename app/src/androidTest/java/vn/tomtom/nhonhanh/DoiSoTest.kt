@@ -93,8 +93,10 @@ class DoiSoTest {
             val thuTu = Collections.synchronizedList(ArrayList<String>()); val xong = CountDownLatch(1); app.restart = { xong.countDown() }; var dung = 0L; var thay = false
             val m = app.backup.prepare(soB().inputStream(), null)
             app.at = { s -> thuTu += s; if (s == moc) {
-                app.startActivity(chia("chen ở mốc $moc").addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); app.sendBroadcast(Intent(app, RemindReceiver::class.java).setAction(Remind.SEEN).setData(Uri.parse("nhonhanh://nhac/$nhac"))); Widgets.refresh(app, 0)
+                // Màn cấu hình widget và lệnh mở ghi nhớ trước, chia sẻ sau cùng, để màn chia sẻ là màn người dùng đang nhìn.
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nhonhanh://nhac/$nhac"), app, WidgetSetup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nhonhanh://nhac/$nhac"), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)); Thread.sleep(400)
+                app.startActivity(chia("chen ở mốc $moc").addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); app.sendBroadcast(Intent(app, RemindReceiver::class.java).setAction(Remind.SEEN).setData(Uri.parse("nhonhanh://nhac/$nhac"))); Widgets.refresh(app, 0)
                 val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 15_000 && !thay) { val a = System.currentTimeMillis(); val n = CountDownLatch(1); h.post { n.countDown() }; n.await(10, TimeUnit.SECONDS); dung = maxOf(dung, System.currentTimeMillis() - a); thay = chuTren(ins.uiAutomation.tren()).any { "Chưa nhận nội dung này" in it }; Thread.sleep(40) }
             } }
             try {
