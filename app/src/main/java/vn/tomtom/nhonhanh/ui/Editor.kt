@@ -158,7 +158,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             app.flushers -= flush
             owner.lifecycle.removeObserver(o)
             // Rời màn hình bằng bất cứ đường nào (kể cả bấm thông báo) thì chữ vừa gõ cũng đã nằm trong nháp.
-            keep()
+            if (loaded && !closing && app.saves.value[id]?.busy != true && Triple(title, body, tags) != kept) runBlocking { repo.typing(id, title, body, tags) }
         }
     }
 
