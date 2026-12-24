@@ -110,7 +110,7 @@ class CaBienTest {
             r.files.free = { 1000 }; ui.onNodeWithText("Dừng").performClick(); pha(RecPhase.FAILED); val ma = Book.sha(goc); cho("Thử lại"); ui.onNodeWithText("Thử lại").performClick(); nghi(3500)
             assertEquals("bản gốc bị ghi đè khi bấm Thử lại", ma, Book.sha(goc))
         } finally { r.files.free = cu; if (app.rec.value.phase == RecPhase.RECORDING) { RecordService.send(app, RecordService.STOP); nghi(2000) } }
-        app.retryRaw(); den("cất được khi đã đủ chỗ") { runBlocking { r.dao.get(a)?.files?.size == 1 } }; assertFalse(goc.exists())
+        app.retryRaw(); den("cất được khi đã đủ chỗ") { runBlocking { r.dao.get(a)?.files?.size == 1 } }; den("tệp gốc được dọn sau khi đã nằm an toàn trong ghi nhớ") { !goc.exists() }
     }
 
     // ---- 3. Bộ lọc ngày ----
