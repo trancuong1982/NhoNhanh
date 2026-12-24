@@ -38,7 +38,8 @@ class LuuGhiAmTest {
             den("$ten: Tổng quan") { co("Ghi âm") }; ui.onAllNodesWithText("Ghi âm")[0].performClick(); den("$ten: đang ghi") { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 1200 }
             val id = app.rec.value.noteId!!; ui.onNodeWithText("Dừng").performClick(); den("$ten: màn soạn") { co("Nội dung, mô tả") }; ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("bản ghi $ten"); ui.waitForIdle()
             // Khung thử tính tọa độ trước rồi mới chạm, nên phải đợi bàn phím trồi lên xong như mắt người thấy nút đứng yên. Ca bấm lúc nút đang chạy có bài thử riêng trong CaBienTest.
-            fun y() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.top; val dau = y(); var truoc = -1f; var yen = 0; while (yen < 8) { Thread.sleep(60); ui.waitForIdle(); val m = y(); if (m == truoc) yen++ else yen = 0; truoc = m }; android.util.Log.i("NNDO", "NUT LUU chay tu $dau toi $truoc sau khi go chu ($ten)")
+            fun y() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.top
+            val dau = y(); var truoc = -1f; var yen = 0; while (yen < 8) { Thread.sleep(60); ui.waitForIdle(); val m = y(); if (m == truoc) yen++ else yen = 0; truoc = m }; android.util.Log.i("NNDO", "NUT LUU chay tu $dau toi $truoc sau khi go chu ($ten)")
             assertTrue(app.repo.seal(10_000)); val nut = ui.onNodeWithText("Lưu"); nut.performClick(); if (ten.startsWith("bấm Lưu")) repeat(4) { runCatching { ui.onNodeWithText("Đang lưu…").performClick() } }
             den("$ten: việc lưu đã nhận") { app.saves.value[id]?.state == SaveState.SAVING }; viec(); Thread.sleep(1200); app.repo.unseal()
             den("$ten: đã lưu") { runBlocking { app.repo.dao.get(id)?.note?.state == "saved" } }; den("$ten: có nơi nhận kết quả") { app.saves.value.isEmpty() }; Thread.sleep(700); ui.waitForIdle()
