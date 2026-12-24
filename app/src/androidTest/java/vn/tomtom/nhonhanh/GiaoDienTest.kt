@@ -48,7 +48,7 @@ class GiaoDienTest {
     }
     private fun khung(noi: @Composable () -> Unit): (Co) -> Unit {
         var co by mutableStateOf(moi[0])
-        ui.setContent {
+        ui.moManThat {
             DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { NhoTheme(noi) }
         }
         return { co = it; ui.waitForIdle() }
@@ -66,7 +66,7 @@ class GiaoDienTest {
     @Test fun manSaoLuuOMoiCo() { val dat = khung { BackupScreen(app) {} }; moi.forEach { co -> dat(co); ui.onNodeWithText("Khôi phục từ tệp").performScrollTo(); kiem(co, "Khôi phục từ tệp"); if (co == Co(384, 1f, false)) chup("22-sao-luu") } }
     @Test fun checklistMotDongBamDuoc() {
         val id = runBlocking { app.repo.newDraft().also { app.repo.save(it, "", "☐ Mua sữa") } }
-        ui.setContent { NhoTheme { Detail(app, id, {}, {}) } }
+        ui.moManThat { NhoTheme { Detail(app, id, {}, {}) } }
         ui.waitUntil(5000) { ui.onAllNodes(isToggleableOrCheckbox()).fetchSemanticsNodes().isNotEmpty() }
         ui.onNode(isToggleableOrCheckbox()).performClick(); ui.waitUntil(5000) { runBlocking { app.repo.dao.get(id)!!.note.body == "☑ Mua sữa" } }
         ui.waitForIdle(); ui.onNode(isToggleableOrCheckbox()).assertIsDisplayed().performClick(); ui.waitUntil(5000) { runBlocking { app.repo.dao.get(id)!!.note.body == "☐ Mua sữa" } }
@@ -78,18 +78,17 @@ class GiaoDienTest {
     @Test fun moThongBaoKhiDangGoKhongMatChu() {
         val (a, id) = runBlocking { app.repo.newDraft().also { app.repo.save(it, "", "ghi nhớ được nhắc") } to app.repo.newDraft() }
         val mo = mutableStateOf<String?>("edit:$id:")
-        ui.setContent { NhoTheme { Main(app, mo) } }
+        ui.moManThat { NhoTheme { Main(app, mo) } }
         ui.waitUntil(10_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        ui.mainClock.autoAdvance = false
-        ui.onNode(hasSetTextAction()).performTextInput("chữ vừa gõ xong"); ui.runOnUiThread { mo.value = "note:$a" }; repeat(6) { ui.mainClock.advanceTimeByFrame() }
+        ui.onNode(hasSetTextAction()).performTextInput("chữ vừa gõ xong"); ui.runOnUiThread { mo.value = "note:$a" }
+        ui.waitUntil(5000) { ui.onAllNodesWithText("ghi nhớ được nhắc").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("chữ vừa gõ xong", runBlocking { app.repo.dao.get(id)!!.note.body })
-        ui.mainClock.autoAdvance = true; ui.waitUntil(5000) { ui.onAllNodesWithText("ghi nhớ được nhắc").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription("Quay lại").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("chữ vừa gõ xong").fetchSemanticsNodes().isNotEmpty() }
         runBlocking { app.repo.purge(a); app.repo.discard(id) }
     }
     @Test fun daGhimXemTatCaVaGiuBoLoc() {
         val ids = runBlocking { List(5) { i -> app.repo.newDraft().also { app.repo.save(it, "Ghim $i", "x"); app.repo.edit(it) { n -> n.copy(pinned = true) } } } + app.repo.newDraft().also { app.repo.save(it, "Không ghim", "y") } }
-        ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("do:pin") }) } }
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("do:pin") }) } }
         ui.waitUntil(8000) { ui.onAllNodesWithText("Ghim 4").fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Không ghim").assertDoesNotExist()
         ui.onNodeWithText("Ghim 4").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("Chia sẻ").fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithContentDescription("Quay lại").performClick()
         ui.waitUntil(5000) { ui.onAllNodesWithText("Ghim 3").fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Không ghim").assertDoesNotExist(); chup("23-da-ghim")
@@ -97,7 +96,7 @@ class GiaoDienTest {
     }
     @Test fun khoaCheNoiDung() {
         app.lock.locked.value = true
-        try { ui.setContent { NhoTheme { Gate(app, auto = false) { androidx.compose.material3.Text("bí mật") } } }; ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.runOnIdle { app.lock.unlocked() }; ui.onNodeWithText("bí mật").assertIsDisplayed() } finally { app.lock.unlocked() }
+        try { ui.moManThat { NhoTheme { Gate(app, auto = false) { androidx.compose.material3.Text("bí mật") } } }; ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.runOnIdle { app.lock.unlocked() }; ui.onNodeWithText("bí mật").assertIsDisplayed() } finally { app.lock.unlocked() }
     }
 
     private fun chu(v: View): List<String> = if (v is ViewGroup) (0 until v.childCount).flatMap { chu(v.getChildAt(it)) } else listOfNotNull((v as? TextView)?.takeIf { it.visibility == View.VISIBLE }?.text?.toString())
@@ -141,20 +140,20 @@ class GiaoDienTest {
     }
     @Test fun khoaMaMayKhongCoKhoaManHinhThiKhongMo() {
         org.junit.Assume.assumeFalse(app.lock.available()); app.lock.locked.value = true
-        try { ui.setContent { NhoTheme { Gate(app) { androidx.compose.material3.Text("bí mật") } } }; Thread.sleep(1500); ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.onNodeWithText("Mở cài đặt bảo mật").assertIsDisplayed(); assertTrue(app.lock.locked.value) } finally { app.lock.unlocked() }
+        try { ui.moManThat { NhoTheme { Gate(app) { androidx.compose.material3.Text("bí mật") } } }; Thread.sleep(1500); ui.onNodeWithText("bí mật").assertDoesNotExist(); ui.onNodeWithText("Mở cài đặt bảo mật").assertIsDisplayed(); assertTrue(app.lock.locked.value) } finally { app.lock.unlocked() }
     }
     @Test fun chiaSeKhiKhoaKhongLoNhomCu() {
         val g = runBlocking { app.repo.addCollection("Nhóm rất riêng", 99); app.repo.newDraft(title = "mới", body = "nội dung nhận được") }; ui.runOnUiThread { app.lock.set(true) }
-        try { ui.setContent { NhoTheme { Editor(app, g, shared = true, onSaved = {}, onClose = {}) } }; ui.waitUntil(8000) { ui.onAllNodesWithText("đang bật khóa", substring = true).fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Nhóm rất riêng").assertDoesNotExist() }
+        try { ui.moManThat { NhoTheme { Editor(app, g, shared = true, onSaved = {}, onClose = {}) } }; ui.waitUntil(8000) { ui.onAllNodesWithText("đang bật khóa", substring = true).fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Nhóm rất riêng").assertDoesNotExist() }
         finally { ui.runOnUiThread { app.lock.set(false) }; runBlocking { app.repo.discard(g); app.repo.dao.collections().let { f -> runBlocking { f.first() } }.filter { it.name == "Nhóm rất riêng" }.forEach { app.repo.removeCollection(it.id, null) } } }
     }
     @Test fun ngangManHinhNutVanBam() {
         val id = runBlocking { app.repo.newDraft(body = "ngang") }
-        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(740.dp, 360.dp)) then DeviceConfigurationOverride.FontScale(1.3f)) { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } } }
+        ui.moManThat { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(740.dp, 360.dp)) then DeviceConfigurationOverride.FontScale(1.3f)) { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } } }
         ui.waitUntil(8000) { ui.onAllNodesWithText("Lưu").fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Lưu").assertIsDisplayed().assertHeightIsAtLeast(48.dp); runBlocking { app.repo.discard(id) }
     }
     @Test fun moGhiNhoDaXoaKhongMoNham() {
-        ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("note:khong-ton-tai") }) } }
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("note:khong-ton-tai") }) } }
         ui.waitUntil(8000) { ui.onAllNodesWithText("Không còn ghi nhớ này").fetchSemanticsNodes().isNotEmpty() }
     }
 }

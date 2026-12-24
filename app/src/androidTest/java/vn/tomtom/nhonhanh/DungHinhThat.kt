@@ -1,10 +1,16 @@
 package vn.tomtom.nhonhanh
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.WindowRecomposerFactory
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.IdlingResource
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -20,7 +26,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
     private val dang = CopyOnWriteArrayList<Recomposer>()
     // Lệnh đồng bộ của khung thử vẫn đợi được: còn việc vẽ thì chưa coi là yên.
-    private val yen = object : IdlingResource { override val isIdleNow get() = dang.none { it.currentState.value > Recomposer.State.Inactive && it.hasPendingWork } }
+    // Hiệu ứng lặp hoặc màn đang bị ẩn có thể còn việc mãi, nên chỉ đợi tối đa nửa giây.
+    private var ban = 0L
+    private val yen = object : IdlingResource { override val isIdleNow: Boolean get() {
+        if (dang.none { it.currentState.value > Recomposer.State.Inactive && it.hasPendingWork }) { ban = 0; return true }
+        val t = android.os.SystemClock.uptimeMillis(); if (ban == 0L) ban = t; return t - ban > 500
+    } }
     override fun apply(base: Statement, d: Description) = object : Statement() {
         // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
         override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
@@ -28,3 +39,9 @@ class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
         }
     }
 }
+
+/** setContent của khung thử luôn ép dùng bộ dựng hình giả của nó. Hàm này đặt giao diện đúng như MainActivity làm. */
+fun <A : ComponentActivity> AndroidComposeTestRule<*, A>.moManThat(content: @Composable () -> Unit) { runOnUiThread { activity.setContent(content = content) }; waitForIdle() }
+
+/** Nhấn giữ bằng thời gian thật. */
+fun SemanticsNodeInteraction.nhanGiu(ui: ComposeTestRule) { performTouchInput { down(center) }; Thread.sleep(900); ui.waitForIdle(); performTouchInput { up() } }

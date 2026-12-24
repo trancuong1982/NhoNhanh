@@ -69,7 +69,7 @@ class MatKhauTest {
     @Test fun matKhauKhongNamTrongTrangThaiLuuKhiDangChonNoiLuu() = khongLuu(true)
     /** Lưu trạng thái làm màn hình thử dừng hẳn, nên mỗi bài chỉ lưu một lần ở cuối. */
     private fun khongLuu(chon: Boolean) {
-        ui.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides chu) { NhoTheme { BackupScreen(app) {} } } }
+        ui.moManThat { CompositionLocalProvider(LocalActivityResultRegistryOwner provides chu) { NhoTheme { BackupScreen(app) {} } } }
         fun trong(x: Any?): String = when (x) { is Bundle -> x.keySet().joinToString { @Suppress("DEPRECATION") trong(it) + "=" + trong(x.get(it)) }; is SparseArray<*> -> (0 until x.size()).joinToString { trong(x.valueAt(it)) }; is Array<*> -> x.joinToString { trong(it) }; is Iterable<*> -> x.joinToString { trong(it) }; is Map<*, *> -> x.entries.joinToString { trong(it.key) + trong(it.value) }; is CharArray -> String(x); else -> x.toString() }
         fun luu(): String { var s = ""; ui.runOnUiThread { val b = Bundle(); ins.callActivityOnSaveInstanceState(ui.activity, b); s = trong(b) }; return s }
         ui.onNodeWithText("Sao lưu có mật khẩu").performClick(); go("bimat-khong-luu"); if (chon) ui.onNodeWithText("Tiếp tục").performClick(); ui.waitForIdle(); if (chon) assertTrue(ma >= 0); val s = luu(); assertTrue(s.isNotEmpty()); assertFalse("mật khẩu nằm trong trạng thái lưu", "bimat" in s)
