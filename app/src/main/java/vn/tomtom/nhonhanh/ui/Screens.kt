@@ -155,7 +155,7 @@ private fun Tabs(at: String, open: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).height(IntrinsicSize.Min).selectableGroup()) {
             l.forEach { (k, i, t) ->
                 val on = at == k
-                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 1.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                     Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Icon(i, null, Modifier.padding(horizontal = 16.dp, vertical = 3.dp).size(24.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
                     Text(t, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
