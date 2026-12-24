@@ -52,7 +52,7 @@ def bam(s, dau, dung=True):
 bam.n = 1
 # Một chạm chỉ đọc, không mở: chứng tỏ TalkBack thật đang chạy.
 c = wait("Thư viện"); assert bat(); time.sleep(3); cham(c); time.sleep(2); shot("tb-mot-cham"); assert find("Bạn muốn tìm lại điều gì?"), f"một chạm đã chuyển màn: {texts()}"; say("một chạm chỉ đọc, chưa mở")
-for m, dau in (("Thư viện", "Mọi loại ▾"), ("Tìm kiếm", "Bộ lọc"), ("Nhắc lại", "Chưa có"), ("Tổng quan", "Bạn muốn tìm lại điều gì?")): bam(m, dau); say(f"TalkBack, chữ 200%: mở được {m}")
+for m, dau in (("Thư viện", "Mọi loại ▾"), ("Tìm kiếm", "Bộ lọc"), ("Nhắc lại", "Chưa có lời nhắc"), ("Tổng quan", "Bạn muốn tìm lại điều gì?")): bam(m, dau); say(f"TalkBack, chữ 200%: mở được {m}")
 bam("Ghi chú", "Nội dung, mô tả"); sh("input text ghi_bang_talkback"); time.sleep(1); wait("ghi_bang_talkback")
 bam("Lưu", "Đã lưu"); wait("ghi_bang_talkback"); say("TalkBack, chữ 200%: soạn và lưu được một ghi nhớ")
 sh("settings put secure enabled_accessibility_services ''"); sh("settings put secure accessibility_enabled 0"); sh("settings put system font_scale 1.0"); khong_dung(); adb("uninstall", P); print("TALKBACK: TAT CA DAT")
