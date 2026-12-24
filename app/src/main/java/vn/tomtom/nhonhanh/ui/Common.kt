@@ -9,8 +9,6 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -22,11 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -216,30 +210,4 @@ fun CopyDialog(app: App, id: String, close: () -> Unit, done: (String) -> Unit) 
     fun make() { scope.launch { val c = app.repo.duplicate(id); close(); if (c != null) done(c) else toast(ctx, "Đang chép tệp vào ghi nhớ này. Đợi chép xong rồi tạo bản sao.") } }
     LaunchedEffect(id) { val l = app.repo.dao.intakeOf(id); val n = l.count { it.state == Intake.FAILED }; if (n == 0) make() else lack = n to l.size }
     lack?.let { (n, all) -> Confirm("Bản sao cũng sẽ thiếu $n tệp", "Ghi nhớ này mới có ${all - n} trên $all tệp. Nên chọn lại $n tệp còn thiếu trước. Nếu vẫn tạo, bản sao sẽ báo còn thiếu như bản gốc.", "Vẫn tạo bản sao", close) { lack = null; make() } }
-}
-
-/**
- * Giữ cú bấm khi chính nút chạy đi dưới ngón tay, ví dụ thanh Lưu đang trồi lên theo bàn phím.
- * Android hủy cú bấm nếu lúc nhấc tay nút không còn ở đó. Ngón tay không hề di chuyển thì đó vẫn là một cú bấm.
- */
-@Composable
-fun Modifier.steady(enabled: Boolean, tap: () -> Unit): Modifier {
-    val go by rememberUpdatedState(tap); val on by rememberUpdatedState(enabled)
-    var at by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
-    return onGloballyPositioned { at = it }.pointerInput(Unit) {
-        awaitEachGesture {
-            val d = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val from = at?.takeIf { it.isAttached }?.localToRoot(d.position) ?: return@awaitEachGesture
-            while (true) {
-                val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == d.id } ?: break
-                val l = at?.takeIf { it.isAttached } ?: break
-                if ((l.localToRoot(c.position) - from).getDistance() > viewConfiguration.touchSlop) break      // ngón tay đã trượt: không phải cú bấm
-                if (c.changedToUpIgnoreConsumed()) {
-                    val inside = c.position.x in 0f..size.width.toFloat() && c.position.y in 0f..size.height.toFloat()
-                    if (!inside && on) { c.consume(); go() }      // còn nằm trong nút thì nút tự nhận như thường
-                    break
-                }
-            }
-        }
-    }
 }

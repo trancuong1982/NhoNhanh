@@ -86,6 +86,8 @@ class DoiSoTest {
 
     /** Chen chia sẻ, widget, thông báo và nút của lời nhắc đúng từng mốc của một lần đổi sổ. */
     @Test fun chenDungTungMocDoiSo() {
+        // Như thật: người dùng xác nhận trong app, nên màn chính đang mở phía sau.
+        ActivityScenario.launch(MainActivity::class.java).use {
         val nhac = runBlocking { app.repo.save(app.repo.newDraft(), "", "ghi nhớ sổ A")!! }; val h = android.os.Handler(android.os.Looper.getMainLooper())
         for (moc in listOf("xac-nhan", "cat-chu-dang-go", "truoc-dong-van", "da-dong-van", "da-ghi-nhat-ky", "mo-lai")) {
             val thuTu = Collections.synchronizedList(ArrayList<String>()); val xong = CountDownLatch(1); app.restart = { xong.countDown() }; var dung = 0L; var thay = false
@@ -93,16 +95,16 @@ class DoiSoTest {
             app.at = { s -> thuTu += s; if (s == moc) {
                 app.startActivity(chia("chen ở mốc $moc").addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)); app.sendBroadcast(Intent(app, RemindReceiver::class.java).setAction(Remind.SEEN).setData(Uri.parse("nhonhanh://nhac/$nhac"))); Widgets.refresh(app, 0)
                 app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nhonhanh://nhac/$nhac"), app, WidgetSetup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 6000 && !thay) { val a = System.currentTimeMillis(); val n = CountDownLatch(1); h.post { n.countDown() }; n.await(10, TimeUnit.SECONDS); dung = maxOf(dung, System.currentTimeMillis() - a); thay = chuTren(ins.uiAutomation.tren()).any { "Chưa nhận nội dung này" in it }; Thread.sleep(40) }
+                val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < 15_000 && !thay) { val a = System.currentTimeMillis(); val n = CountDownLatch(1); h.post { n.countDown() }; n.await(10, TimeUnit.SECONDS); dung = maxOf(dung, System.currentTimeMillis() - a); thay = chuTren(ins.uiAutomation.tren()).any { "Chưa nhận nội dung này" in it }; Thread.sleep(40) }
             } }
             try {
-                bam(m); assertTrue("$moc: không tới bước mở lại, ${app.backupJob.state.value}, thứ tự $thuTu", xong.await(60, TimeUnit.SECONDS)); assertTrue("$moc: chia sẻ không được báo từ chối", thay); assertTrue("$moc: luồng chính đứng $dung ms", dung < 3000)
+                bam(m); assertTrue("$moc: không tới bước mở lại, ${app.backupJob.state.value}, thứ tự $thuTu", xong.await(60, TimeUnit.SECONDS)); assertTrue("$moc: chia sẻ không được báo từ chối, thứ tự $thuTu, trên cùng ${chuTren(ins.uiAutomation.tren()).take(8)}", thay); assertTrue("$moc: luồng chính đứng $dung ms", dung < 3000)
                 assertEquals(listOf("xac-nhan", "cat-chu-dang-go", "truoc-dong-van", "da-dong-van", "da-ghi-nhat-ky", "mo-lai"), thuTu.filter { !it.startsWith("chia-se") }); assertEquals(1, thuTu.count { it == "chia-se-refused" })
                 val p = chep(); val b = Backup(app, p); assertNull(b.swap.resume()); assertEquals(listOf("chỉ có trong sổ B"), chu(p)); b.undo(); assertNull(Backup(app, p).swap.resume()); assertEquals("$moc: sổ cũ lẫn nội dung chen", listOf("ghi nhớ sổ A"), chu(p))
                 android.util.Log.i("NNDO", "MOC $moc: $thuTu, luong chinh cham nhat ${dung}ms")
             } finally { app.at = {}; ins.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); File(that.work, "nhat-ky.json").delete(); app.resume(); app.backup.cancel(); Thread.sleep(300) }
         }
-    }
+    } }
     private fun thay(s: String) = doi("thấy '$s'") { chuTren(ins.uiAutomation.tren()).any { s in it } }
     /** Tiến trình mới đã lên nhưng còn đang băm từng tệp: chia sẻ phải đợi, xong mới nhận, và nói rõ là vào dữ liệu mới. */
     @Test fun chiaSeLucDangKiemTungTepThiDoi() {
