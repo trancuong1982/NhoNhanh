@@ -20,3 +20,4 @@ fun UiAutomation.tren(): AccessibilityNodeInfo? {
     n?.performAction(AccessibilityNodeInfo.ACTION_CLICK); Thread.sleep(500)
     return rootInActiveWindow
 }
+

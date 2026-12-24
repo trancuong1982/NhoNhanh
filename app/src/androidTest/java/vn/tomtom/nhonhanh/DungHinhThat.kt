@@ -1,0 +1,30 @@
+package vn.tomtom.nhonhanh
+
+import androidx.compose.runtime.Recomposer
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.platform.WindowRecomposerFactory
+import androidx.compose.ui.platform.WindowRecomposerPolicy
+import androidx.compose.ui.test.IdlingResource
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Cho bài thử dùng chính bộ dựng hình của app thật: mọi việc của giao diện chạy trên luồng chính, theo nhịp màn hình.
+ * Khung thử Compose 1.7 thay nó bằng một bộ dựng hình giả, trong đó việc nền chạy tiếp ngay trên luồng nền. Giao diện bị nhiều luồng cùng đụng vào,
+ * nên lâu lâu báo lỗi đa luồng hoặc bỏ sót thay đổi, là những lỗi không thể có trong app thật.
+ */
+@OptIn(InternalComposeUiApi::class)
+class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
+    private val dang = CopyOnWriteArrayList<Recomposer>()
+    // Lệnh đồng bộ của khung thử vẫn đợi được: còn việc vẽ thì chưa coi là yên.
+    private val yen = object : IdlingResource { override val isIdleNow get() = dang.none { it.currentState.value > Recomposer.State.Inactive && it.hasPendingWork } }
+    override fun apply(base: Statement, d: Description) = object : Statement() {
+        // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
+        override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
+            ui().registerIdlingResource(yen); try { base.evaluate() } finally { ui().unregisterIdlingResource(yen) }
+        }
+    }
+}

@@ -19,9 +19,11 @@ import org.junit.runner.RunWith
 import java.io.File
 
 /** Bấm giao diện thật như người dùng, chụp màn hình từng bước. Dữ liệu giả. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ManHinhTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    @get:Rule(order = 0) val ui = createEmptyComposeRule()
+    @get:Rule(order = 1) val dungHinh = DungHinhThat { ui }
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app get() = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { it.readBytes() }
