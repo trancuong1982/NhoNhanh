@@ -203,4 +203,9 @@ class CaBienTest {
             den("$t được báo là đang chọn") { var m = nut(ins.uiAutomation.tren(), t); while (m != null && !m.isSelected) m = m.parent; m != null }
         }
     }
+    /** Phím Quay lại đến muộn hoặc chạm nhầm ra ngoài không được làm mất kết quả khôi phục. */
+    @Test fun ketQuaKhoiPhucChiDongBangNutDong() {
+        app.swapNews.value = "Đã khôi phục: 4 ghi nhớ."; ui.setContent { NhoTheme { Main(app, remember { mutableStateOf(null) }); SwapNews(app) } }; cho("Dữ liệu của app")
+        try { sh("input keyevent 4"); sh("input keyevent 4"); nghi(800); assertTrue("bấm Quay lại làm mất kết quả", co("Đã khôi phục: 4 ghi nhớ.")); ui.onNodeWithText("Đóng").performClick(); nghi(300); assertNull(app.swapNews.value) } finally { app.swapNews.value = null }
+    }
 }
