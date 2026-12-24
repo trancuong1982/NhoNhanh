@@ -21,9 +21,3 @@ fun UiAutomation.tren(): AccessibilityNodeInfo? {
     return rootInActiveWindow
 }
 
-/**
- * Khung thử Compose mặc định cho việc nền chạy tiếp ngay trên luồng nền, nên giao diện bị nhiều luồng cùng đụng vào: có lúc báo lỗi đa luồng, có lúc bỏ sót thay đổi.
- * Bộ điều phối này xếp mọi việc của giao diện vào một hàng và chạy trên luồng chính, đúng như app thật.
- */
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-fun motLuong(): kotlin.coroutines.CoroutineContext = kotlinx.coroutines.test.StandardTestDispatcher()

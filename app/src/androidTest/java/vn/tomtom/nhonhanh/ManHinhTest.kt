@@ -22,7 +22,8 @@ import java.io.File
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ManHinhTest {
-    @get:Rule val ui = createEmptyComposeRule(motLuong())
+    @get:Rule(order = 0) val ui = createEmptyComposeRule()
+    @get:Rule(order = 1) val dungHinh = DungHinhThat { ui }
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app get() = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { it.readBytes() }

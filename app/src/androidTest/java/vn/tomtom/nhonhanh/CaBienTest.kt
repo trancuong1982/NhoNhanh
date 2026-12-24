@@ -32,7 +32,8 @@ import java.util.TimeZone
 @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class CaBienTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>(motLuong())
+    @get:Rule(order = 0) val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val dungHinh = DungHinhThat { ui }
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private val r get() = app.repo
