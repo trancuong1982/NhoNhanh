@@ -193,7 +193,9 @@ class CaBienTest {
     /** Đúng lệnh TalkBack gửi khi chạm hai lần: ACTION_CLICK lên nút đang có tiêu điểm. Chữ 200% nên thanh bốn mục dùng bố cục xuống dòng. */
     @Test fun bonMucBamDuocBangTroNangKhiChuLon() {
         ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) { NhoTheme { Main(app, remember { mutableStateOf(null) }) } } }; cho("Bạn muốn tìm lại")
-        fun nut(n: android.view.accessibility.AccessibilityNodeInfo?, t: String): android.view.accessibility.AccessibilityNodeInfo? { if (n == null) return null; for (i in 0 until n.childCount) nut(n.getChild(i), t)?.let { return it }; return n.takeIf { it.text?.toString() == t || it.contentDescription?.toString() == t } }
+        // Tiêu đề màn có thể trùng tên với mục, nên chỉ lấy ô nằm thấp nhất.
+        fun het(n: android.view.accessibility.AccessibilityNodeInfo?, t: String): List<android.view.accessibility.AccessibilityNodeInfo> = if (n == null) emptyList() else (0 until n.childCount).flatMap { het(n.getChild(it), t) } + (if (n.text?.toString() == t || n.contentDescription?.toString() == t) listOf(n) else emptyList())
+        fun nut(n: android.view.accessibility.AccessibilityNodeInfo?, t: String) = het(n, t).maxByOrNull { x -> android.graphics.Rect().also { x.getBoundsInScreen(it) }.bottom }
         for ((t, dau) in listOf("Thư viện" to "Mọi loại", "Nhắc lại" to "Chưa có", "Tìm kiếm" to "Bộ lọc", "Tổng quan" to "Bạn muốn tìm lại")) {
             var n: android.view.accessibility.AccessibilityNodeInfo? = null; den("nút $t") { n = nut(ins.uiAutomation.tren(), t); n != null }
             while (n != null && !n!!.isClickable && !n!!.isSelected) n = n!!.parent
