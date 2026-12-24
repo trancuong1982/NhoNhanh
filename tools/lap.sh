@@ -1,10 +1,10 @@
 #!/bin/bash
-P=vn.tomtom.nhonhanh.thu; RUN=$P.test/androidx.test.runner.AndroidJUnitRunner; adb shell settings put global window_animation_scale 0
+P=vn.tomtom.nhonhanh.thu; RUN=$P.test/androidx.test.runner.AndroidJUnitRunner; T=vn.tomtom.nhonhanh.CaBienTest
+adb shell settings put global hide_error_dialogs 1
 gradle installDebug installDebugAndroidTest --no-daemon -q || exit 1
-adb shell pm grant $P android.permission.POST_NOTIFICATIONS
-adb shell "for i in 1 2; do (timeout 1500 sh -c 'while :; do :; done' &) ; done"
-adb shell am instrument -w -e lap 120 -e class vn.tomtom.nhonhanh.LapTest $RUN > that.txt; cut -c1-300 that.txt | head -30; grep -q "OK (1 test)" that.txt && echo "KQ APP THAT 120 lan: DAT" || echo "KQ APP THAT: HONG"
-D=0; H=0
-for i in $(seq 1 90); do adb shell am instrument -w -e class vn.tomtom.nhonhanh.GiaoDienTest#moThongBaoKhiDangGoKhongMatChu $RUN > k.txt; if grep -q "OK (1 test)" k.txt; then D=$((D+1)); else H=$((H+1)); echo "HONG lan $i"; cut -c1-220 k.txt | head -14; fi; done
-echo "KQ KHUNG THU: dat $D, hong $H"
+for m in $(grep -oE '@Test fun [A-Za-z0-9]+' app/src/androidTest/java/vn/tomtom/nhonhanh/CaBienTest.kt | awk '{print $3}'); do
+  timeout 120 adb shell am instrument -w -e class $T#$m $RUN > k.txt; if grep -q "OK (1 test)" k.txt; then echo "TH $m: dat"; else echo "TH $m: HONG"; grep -E "Error|Exception|crash|INSTRUMENTATION_RESULT" k.txt | head -4 | cut -c1-420 | sed 's/^/TH    /'; fi
+done
+adb logcat -d -s NNDO | grep -E "LUONG CHINH|GHI MOI" | sed 's/.*NNDO/TH NNDO/'
+adb logcat -d -b crash | grep -E "FATAL|IllegalState|^.*Exception" | head | cut -c1-240 | sed 's/^/TH crash /'
 exit 0
