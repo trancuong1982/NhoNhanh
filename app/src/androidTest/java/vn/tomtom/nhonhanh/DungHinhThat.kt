@@ -6,7 +6,9 @@ import androidx.compose.ui.platform.WindowRecomposerFactory
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.IdlingResource
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import org.junit.rules.ExternalResource
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -15,14 +17,14 @@ import java.util.concurrent.CopyOnWriteArrayList
  * nên lâu lâu báo lỗi đa luồng hoặc bỏ sót thay đổi, là những lỗi không thể có trong app thật.
  */
 @OptIn(InternalComposeUiApi::class)
-class DungHinhThat(private val ui: () -> ComposeTestRule) : ExternalResource() {
+class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
     private val dang = CopyOnWriteArrayList<Recomposer>()
     // Lệnh đồng bộ của khung thử vẫn đợi được: còn việc vẽ thì chưa coi là yên.
     private val yen = object : IdlingResource { override val isIdleNow get() = dang.none { it.currentState.value > Recomposer.State.Inactive && it.hasPendingWork } }
-    @Suppress("DEPRECATION")
-    override fun before() {
-        WindowRecomposerPolicy.setFactory { v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }
-        ui().registerIdlingResource(yen)
+    override fun apply(base: Statement, d: Description) = object : Statement() {
+        // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
+        override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
+            ui().registerIdlingResource(yen); try { base.evaluate() } finally { ui().unregisterIdlingResource(yen) }
+        }
     }
-    override fun after() { ui().unregisterIdlingResource(yen) }
 }
