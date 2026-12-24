@@ -12,6 +12,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -32,10 +33,16 @@ class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
         if (dang.none { it.currentState.value > Recomposer.State.Inactive && it.hasPendingWork }) { ban = 0; return true }
         val t = android.os.SystemClock.uptimeMillis(); if (ban == 0L) ban = t; return t - ban > 500
     } }
+    /** Bộ dựng hình giả vẫn chạy ngầm. Lúc dọn, khung thử chạy nốt khung hình còn chờ ngay trên luồng thử; nên gỡ hết màn hình và rút khung chờ trên luồng chính trước. */
+    private fun don() {
+        val ins = InstrumentationRegistry.getInstrumentation(); ins.waitForIdleSync()
+        (ui() as? AndroidComposeTestRule<*, *>)?.let { r -> runCatching { r.runOnUiThread { r.activity.setContentView(android.view.View(r.activity)) } } }
+        ins.waitForIdleSync(); runCatching { ui().mainClock.advanceTimeBy(200) }
+    }
     override fun apply(base: Statement, d: Description) = object : Statement() {
         // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
         override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
-            ui().registerIdlingResource(yen); try { base.evaluate() } finally { ui().unregisterIdlingResource(yen) }
+            ui().registerIdlingResource(yen); try { base.evaluate() } finally { don(); ui().unregisterIdlingResource(yen) }
         }
     }
 }
