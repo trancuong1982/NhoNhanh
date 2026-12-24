@@ -134,7 +134,8 @@ class CaBienTest {
 
     @Test fun banSaoCuaGhiNhoThieuTepVanBaoThieu() = runBlocking {
         val g = r.newDraft(); r.receive(g, List(2) { tep("co $it.bin", it + 3) } + List(3) { android.net.Uri.parse("content://${app.packageName}.files/khong/co$it.bin") }); r.copyWaiting(); r.save(g, "Hồ sơ năm tệp", "")
-        fun thieu(l: List<Intake>) = l.count { it.state == Intake.FAILED }; assertEquals(2, r.dao.get(g)!!.files.size); assertEquals(3, thieu(r.dao.intakeOf(g)))
+        fun thieu(l: List<Intake>) = l.count { it.state == Intake.FAILED }
+        assertEquals(2, r.dao.get(g)!!.files.size); assertEquals(3, thieu(r.dao.intakeOf(g)))
         val s = r.duplicate(g)!!; assertEquals(2, r.dao.get(s)!!.files.size); assertEquals("bản sao không báo còn thiếu tệp", 3, thieu(r.dao.intakeOf(s))); assertEquals(5, r.dao.intakeOf(s).size)
         val truoc = r.dao.intakeOf(g); r.giveUp(s); assertEquals("bỏ phần thiếu ở bản sao mà đổi bản gốc", truoc, r.dao.intakeOf(g)); r.purge(s)
         assertEquals(truoc, r.dao.intakeOf(g)); assertEquals(2, r.dao.get(g)!!.files.size); r.dao.get(g)!!.files.forEach { assertTrue(r.files.file(it.sha256).exists()); assertEquals(it.sha256, Book.sha(r.files.file(it.sha256))) }
