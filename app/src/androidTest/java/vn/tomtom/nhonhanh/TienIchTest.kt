@@ -91,14 +91,14 @@ class TienIchTest {
     @Test fun danTuClipboardChiKhiBam() {
         ui.runOnUiThread { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "Serial ABX-778899")) }
         app.prefs.setQuick(listOf("paste", "note", "cam", "file"))
-        ui.setContent { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }; cho("Dán")
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }; cho("Dán")
         nut("Ghi chú").performClick(); cho("Nội dung, mô tả"); Thread.sleep(700); ui.onNodeWithText("Serial ABX-778899").assertDoesNotExist()
         ui.onNodeWithText("Dán").performClick(); cho("Serial ABX-778899"); ui.onNodeWithText("Lưu").performClick(); cho("Đã lưu"); cho("Ghi tiếp"); chup("30-da-luu-ghi-tiep")
         Thread.sleep(1600); nut("Dán").performClick(); cho("Nội dung, mô tả"); cho("Serial ABX-778899"); ui.onNodeWithText("Lưu").performClick(); ui.waitUntil(8000) { runBlocking { r.dao.active().first().size == 2 } }
     }
     @Test fun timRoiMoRoiQuayLaiGiuNguyenCho() {
         val nhom = runBlocking { List(60) { ghi("Báo giá số $it") }.also { l -> r.move(l, r.dao.collections().first()[0].id) }; r.dao.collections().first()[0].name }
-        ui.setContent { NhoTheme { Main(app, remember { mutableStateOf("do:find") }) } }
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("do:find") }) } }
         cho("Nhóm hay dùng"); ui.onNode(hasSetTextAction()).performTextInput("bao gia"); cho("60 kết quả")
         ui.onNodeWithText("Bộ lọc").performClick(); cho("Ngày lưu"); chup("31-bo-loc"); ui.onAllNodesWithText(nhom).onLast().performScrollTo().performClick(); ui.onNodeWithText("Xem kết quả").performClick(); cho("Bộ lọc (1)")
         ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Báo giá số 20")); ui.waitForIdle(); ui.onNodeWithText("Báo giá số 20").performClick(); cho("Chia sẻ")
@@ -107,7 +107,7 @@ class TienIchTest {
     }
     @Test fun donHopDenTrenManHinh() {
         val ids = runBlocking { List(4) { ghi("Chưa xếp $it") } }; val nhom = runBlocking { r.dao.collections().first()[1] }
-        ui.setContent { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }
         cho("Dọn Hộp đến (4)"); ui.onNodeWithText("Dọn Hộp đến (4)").performScrollTo().performClick(); cho("Nhấn giữ để chọn"); ui.onNodeWithText("Chưa xếp 2").performTouchInput { longClick() }; cho("Đã chọn 1"); chup("34-chon-nhieu")
         ui.onNodeWithText("Chọn tất cả").performClick(); cho("Đã chọn 4"); ui.onNodeWithText("Đổi nhóm").performClick(); cho("Chuyển sang nhóm"); ui.onAllNodesWithText(nhom.name).onLast().performClick()
         cho("Đã chuyển 4 ghi nhớ sang ${nhom.name}"); assertTrue(runBlocking { ids.all { r.dao.get(it)!!.note.collectionId == nhom.id } }); cho("Mọi ghi nhớ đều đã được xếp nhóm")
@@ -116,7 +116,7 @@ class TienIchTest {
     @Test fun moLaiDungTrangPdfVaDaXemGanDay() {
         val id = runBlocking { r.newDraft().also { r.attach(it, tep("hop-dong.pdf", pdf(6))).getOrThrow(); r.attach(it, tep("anh.png", anh(3))).getOrThrow(); r.save(it, "Hợp đồng thuê", ""); app.reader.drain() } }; val f = runBlocking { r.dao.get(id)!!.files[0] }
         val mo = mutableStateOf<String?>("view:$id:${f.id}:3:0:"); var hien by mutableStateOf(true)
-        ui.setContent { NhoTheme { if (hien) Main(app, mo) } }; cho("Trang 4 trên 6"); ui.waitUntil(5000) { app.prefs.place(f.id) == 3 }
+        ui.moManThat { NhoTheme { if (hien) Main(app, mo) } }; cho("Trang 4 trên 6"); ui.waitUntil(5000) { app.prefs.place(f.id) == 3 }
         hien = false; ui.waitForIdle(); ui.runOnUiThread { mo.value = "do:home" }; hien = true   // như mở lại app
         cho("Đã xem gần đây"); chup("35-tong-quan-moi"); ui.onNodeWithText("Hợp đồng thuê").performScrollTo().performClick(); cho("đang xem trang 4"); cho("PDF (1)"); chup("36-chi-tiet-theo-loai")
         ui.onNodeWithContentDescription("PDF hop-dong.pdf").performScrollTo().performClick(); cho("Trang 4 trên 6")
@@ -124,7 +124,7 @@ class TienIchTest {
     }
     @Test fun goiYKhiSoanChamMoiNhan() {
         val id = runBlocking { r.newDraft() }
-        ui.setContent { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nội dung, mô tả")
+        ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("Hóa đơn bảo hành tủ lạnh, đặt hàng ở siêu thị"); cho("Gợi ý: #Hóa đơn"); chup("37-goi-y-khi-soan")
         assertNull("chưa chạm thì không tự xếp", runBlocking { r.dao.get(id)!!.note.collectionId }); assertTrue(runBlocking { r.dao.get(id)!!.tags.isEmpty() })
         ui.onNodeWithText("Gợi ý: #Hóa đơn").performClick(); cho("Tag: Hóa đơn"); ui.onNodeWithText("Lưu").performClick(); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; assertEquals(listOf("Hóa đơn"), runBlocking { r.dao.get(id)!!.tags.map { it.name } })
@@ -154,7 +154,7 @@ class TienIchTest {
     }
     private fun moiCo(ten: String, thay: String, noi: @Composable () -> Unit) {
         var co by mutableStateOf(moi[0])
-        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { matDo = androidx.compose.ui.platform.LocalDensity.current.density; NhoTheme(noi) } }
+        ui.moManThat { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { matDo = androidx.compose.ui.platform.LocalDensity.current.density; NhoTheme(noi) } }
         moi.forEach { co = it; ui.waitForIdle(); cho(thay); kiem(it); if (it in listOf(Co(384, 1f, false), Co(360, 2f, true))) chup("$ten-${it.w}-${(it.chu * 100).toInt()}") }
     }
     private fun duLieu() = runBlocking {
@@ -173,7 +173,7 @@ class TienIchTest {
     /** Nền tối: chữ của mọi màn phải sáng hơn nền rõ rệt, đo trên điểm ảnh thật. */
     @Test fun chuKhongLanVaoNenToi() {
         duLieu(); val man = mutableStateOf<String?>(null)
-        ui.setContent { DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(true)) { NhoTheme { Main(app, man) } } }
+        ui.moManThat { DeviceConfigurationOverride(DeviceConfigurationOverride.DarkMode(true)) { NhoTheme { Main(app, man) } } }
         listOf("settings" to "Cài đặt", "backup" to "Khôi phục từ tệp", "unread" to "Tệp chưa đọc xong", "drafts" to "Bản nháp").forEach { (m, t) ->
             ui.runOnUiThread { man.value = m }; cho(t)
             val px = ui.onAllNodesWithText(t)[0].captureToImage().toPixelMap().buffer

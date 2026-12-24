@@ -1,10 +1,14 @@
 package vn.tomtom.nhonhanh
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.WindowRecomposerFactory
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.IdlingResource
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -28,3 +32,6 @@ class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
         }
     }
 }
+
+/** setContent của khung thử luôn ép dùng bộ dựng hình giả của nó. Hàm này đặt giao diện đúng như MainActivity làm. */
+fun <A : ComponentActivity> AndroidComposeTestRule<*, A>.moManThat(content: @Composable () -> Unit) { runOnUiThread { activity.setContent(content = content) }; waitForIdle() }
