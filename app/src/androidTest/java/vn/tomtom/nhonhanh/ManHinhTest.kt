@@ -164,4 +164,24 @@ class ManHinhTest {
         }
         assertTrue(runBlocking { app.repo.dao.active().first().single() }.files.single().isAudio)
     }
+
+    /** Chạm thật của hệ điều hành lên nút Lưu, bàn phím thật ẩn hoặc hiện đúng lúc ngón tay đang đặt trên nút. */
+    @Test fun bamLuuLucBanPhimDangAnHien() {
+        val hong = ArrayList<String>(); val man = ins.targetContext.resources.displayMetrics.widthPixels / 2f
+        fun cham(viec: Int, y: Float, luc: Long) { val e = android.view.MotionEvent.obtain(luc, android.os.SystemClock.uptimeMillis(), viec, man, y, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }; ins.uiAutomation.injectInputEvent(e, true); e.recycle() }
+        for (i in 0 until 12) { val an = i % 2 == 0
+            ActivityScenario.launch(MainActivity::class.java).use { sc ->
+                cho("Ghi chú"); ui.onAllNodesWithText("Ghi chú")[0].performClick(); cho("Nội dung, mô tả"); ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("chạm thật $i")
+                fun nut() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInWindow
+                fun phim(hien: Boolean) = sc.onActivity { a -> a.window.insetsController!!.let { if (hien) it.show(android.view.WindowInsets.Type.ime()) else it.hide(android.view.WindowInsets.Type.ime()) } }
+                fun yen(): Float { var c = -1f; var n = 0; while (n < 10) { Thread.sleep(50); ui.waitForIdle(); val t = nut().center.y; if (t == c) n++ else n = 0; c = t }; return c }
+                phim(an); val y = yen(); val luc = android.os.SystemClock.uptimeMillis()
+                cham(android.view.MotionEvent.ACTION_DOWN, y, luc); phim(!an); Thread.sleep(30L + i * 25); ui.waitForIdle(); val sau = nut(); cham(android.view.MotionEvent.ACTION_UP, y, luc)
+                val ok = runCatching { ui.waitUntil(4000) { runBlocking { app.repo.dao.active().first().any { it.note.body == "chạm thật $i" } } } }.isSuccess
+                android.util.Log.i("NNDO", "CHAM THAT ${if (an) "ban phim dang an" else "ban phim dang hien"}: tay o $y, nut luc nhac tay ${sau.top}..${sau.bottom}, ${if (ok) "LUU DUOC" else "MAT CU BAM"}"); if (!ok) hong += "$i"
+            }
+            xoaSach()
+        }
+        assertTrue("mất cú bấm ở các lần $hong", hong.isEmpty())
+    }
 }
