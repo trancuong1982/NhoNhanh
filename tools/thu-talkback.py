@@ -14,12 +14,13 @@ sh("settings put system font_scale 2.0"); sh(f"pm grant {sv[0].split('/')[0]} an
 sh(f"settings put secure enabled_accessibility_services {sv[0]}"); sh("settings put secure accessibility_enabled 1"); time.sleep(8)
 # "input tap" chèn sự kiện sau bộ lọc cử chỉ nên TalkBack không thấy. Ở đây phát thẳng từ tấm cảm ứng của máy ảo.
 def cam_ung():
-    dev = None; mx = my = 32767
-    for l in sh("su 0 getevent -lp").splitlines():
-        if l.startswith("add device"): cur = l.split(": ")[1].strip(); x = None
-        m = re.search(r"ABS_MT_POSITION_(X|Y).*max (\d+)", l)
-        if m and (dev in (None, cur)): dev = cur; mx, my = (int(m[2]), my) if m[1] == "X" else (mx, int(m[2]))
-    return dev, mx, my
+    # Máy ảo có nhiều tấm cảm ứng; tấm số 1 gắn với màn hình chính.
+    best = None
+    for k in sh("su 0 getevent -lp").split("add device")[1:]:
+        ten = re.search(r'name:\s+"([^"]*)"', k); x = re.search(r"ABS_MT_POSITION_X.*?max (\d+)", k); y = re.search(r"ABS_MT_POSITION_Y.*?max (\d+)", k)
+        if x and y:
+            r = (0 if ten and re.search(r"multi_touch_1$", ten[1]) else 1, k.split(":")[1].split()[0], int(x[1]), int(y[1]), ten and ten[1]); best = min(best or r, r)
+    print("KQ chọn tấm:", best, flush=True); return best[1:4]
 DEV, MX, MY = cam_ung(); W, H = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]); print("KQ tấm cảm ứng:", DEV, MX, MY, W, H, flush=True)
 so = [100]
 def cham(c, lan=1):
