@@ -4,14 +4,15 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập, không có quyền Internet.
 
-## Bản 0.4.0-rc2 (đang thử)
+## Bản 0.4.0
 
-Không thêm chức năng, chỉ sửa ca biên:
+Chức năng như bản 0.4.0-rc1 bên dưới, cộng các ca biên đã sửa:
 - Lưu: mỗi lần bấm là một lần lưu riêng, giữ đúng nội dung lúc bấm; lưu xong không đóng nhầm màn khác
 - Ghi âm: mỗi phiên có tệp và ID riêng; không ghi đè bản gốc chưa cất được
 - Đổi sổ: chia sẻ trong lúc đổi bị từ chối rõ ràng, chia sẻ lúc đang kiểm tệp thì đợi; kết quả còn hiện tới khi bấm Đóng
 - Bộ lọc 7, 30 ngày, 1 năm tính theo ngày và múi giờ của máy, gồm hôm nay
 - Kết quả tìm kiếm gắn với đúng từ khóa và bộ lọc; bản sao của ghi nhớ thiếu tệp vẫn báo thiếu
+- Đọc chữ: app bị tắt giữa lúc đọc ảnh hoặc PDF thì lần mở sau tự đọc tiếp
 - Bốn nút mặc định: Chụp ảnh, Chọn ảnh, Ghi chú, Ghi âm. Thêm tệp nằm trong màn soạn
 
 ## Bản 0.4.0-rc1
@@ -31,12 +32,18 @@ Không thêm chức năng, chỉ sửa ca biên:
 - Đã chọn sao lưu có mật khẩu thì không có đường nào tự ra tệp không mã hóa; mất mật khẩu giữa chừng thì hỏi lại
 - Trong lúc thay sổ, mọi việc ghi đều dừng cho tới khi app mở lại
 
-Khóa app chỉ che màn hình, widget và thông báo. Dữ liệu trong máy không được app mã hóa riêng; chỉ tệp sao lưu có mật khẩu là được mã hóa.
+## Giới hạn
 
-Chưa có: tự chép lời từ file ghi âm. Chưa kiểm đủ trên điện thoại thật nên chưa phải bản Stable.
+- Khóa app không đồng nghĩa dữ liệu được mã hóa: khóa chỉ che màn hình, widget và thông báo. Dữ liệu trong máy không được app mã hóa riêng; chỉ tệp sao lưu có mật khẩu là được mã hóa.
+- Chưa tự chép lời từ file ghi âm.
+- Bản sao lưu không gồm từ khóa tìm gần đây và chỗ đang xem, đang nghe.
+
+Kết quả kiểm của từng bản, gồm cả lỗi chưa rõ nguyên nhân, ghi trong trang Releases.
 
 ## Bản build
 
 Mỗi lần build đạt kiểm thử tạo một bản nháp riêng, kèm tệp JSON ghi commit và SHA-256 của đúng APK đó. Không ghi đè bản cũ. APK thử là bản thu gọn, đã ký, và chính APK đó được thử cài đè, sao lưu, gỡ, cài lại, khôi phục.
+
+Bản chính (`vn.tomtom.nhonhanh`) và bản thử (`vn.tomtom.nhonhanh.thu`) là hai app riêng, cài song song. Chuyển dữ liệu từ bản thử sang bản chính bằng sao lưu và khôi phục. versionCode của bản chính nằm ở `tools/ma-ban-chinh.txt`, mỗi lần phát hành phải tăng.
 
 Khóa ký không nằm trong kho này. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Vân tay công khai của hai khóa nằm ở `tools/van-tay-thu.txt` và `tools/van-tay-chinh.txt`; bản build trên `main` ký sai khóa thử sẽ bị chặn.

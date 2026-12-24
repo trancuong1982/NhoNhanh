@@ -160,7 +160,11 @@ class ManHinhTest {
             ui.waitUntil(10_000) { app.rec.value.phase == RecPhase.RECORDING && app.rec.value.ms > 1500 }
             sh("screencap -p /sdcard/nnshot/17-dang-ghi-am.png")
             ui.onNodeWithText("Dừng").performClick(); cho("Nội dung, mô tả"); chup("18-ghi-am-xong")
-            ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng họp đầu năm"); ui.onNodeWithText("Lưu").performClick()
+            ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng họp đầu năm")
+            // Bàn phím bật lên làm nút Lưu nhảy chỗ; đợi nút đứng yên rồi mới chạm, như mắt người. Chạm lúc nút đang chạy đã có bài chạm thật riêng.
+            fun dinh() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.top
+            var truoc = -1f; var yen = 0; while (yen < 8) { Thread.sleep(60); ui.waitForIdle(); val y = dinh(); if (y == truoc) yen++ else yen = 0; truoc = y }
+            ui.onNodeWithText("Lưu").performClick()
             cho("Đã lưu"); ui.onNodeWithText("Xem").performClick(); cho("chưa tự chép lời"); chup("19-chi-tiet-ghi-am")
             ui.onNodeWithContentDescription("Phát").performClick()
         }

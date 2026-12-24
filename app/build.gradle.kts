@@ -15,8 +15,9 @@ android {
         applicationId = "vn.tomtom.nhonhanh"
         minSdk = 26
         targetSdk = 35
-        versionCode = 300 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0)
-        versionName = "0.4.0-rc2"
+        // Bản chính dùng số cố định trong tools/ma-ban-chinh.txt (NN_VC), mỗi lần phát hành phải tăng. Bản thử theo số lần build.
+        versionCode = System.getenv("NN_VC")?.toInt() ?: (300 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0))
+        versionName = "0.4.0"
         buildConfigField("String", "COMMIT", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "local"}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

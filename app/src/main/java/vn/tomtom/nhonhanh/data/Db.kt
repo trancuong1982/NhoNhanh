@@ -233,6 +233,8 @@ interface NoteDao {
 
     // Bản sao trong nháp sửa (originId khác null) không cần đọc chữ lại.
     @Query("SELECT * FROM attachment WHERE textState='pending' AND originId IS NULL ORDER BY createdAt DESC LIMIT 1") suspend fun nextPending(): Attachment?
+    /** Gồm cả tệp đang đọc dở lúc app bị tắt: hàng 'running' chỉ được gỡ ra khi có người gọi bộ đọc. */
+    @Query("SELECT EXISTS(SELECT 1 FROM attachment WHERE textState IN ('pending','running') AND originId IS NULL)") suspend fun hasUnread(): Boolean
     @Query("UPDATE attachment SET textState='running', attempts=attempts+1 WHERE id=:id") suspend fun running(id: String)
     @Query("SELECT COUNT(*) FROM attachment a JOIN note n ON n.id=a.noteId WHERE a.textState IN ('pending','running') AND a.originId IS NULL AND n.state='saved' AND n.deletedAt IS NULL")
     fun unread(): Flow<Int>

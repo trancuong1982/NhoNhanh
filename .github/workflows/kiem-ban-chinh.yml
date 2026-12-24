@@ -1,5 +1,5 @@
 name: Kiểm APK bản chính
-# Build và ký bằng khóa chính rồi thử trên máy ảo. KHÔNG tải APK lên đâu, không tạo bản nháp, không phát hành.
+# Build và ký bằng khóa chính, thử chính APK đó trên máy ảo. Đạt hết thì tạo bản NHÁP chứa đúng APK đã thử. Không tự phát hành: chủ kho bấm Publish sau khi nghiệm thu trên điện thoại thật.
 on:
   push:
     branches: ['kiem-chinh']
@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 jobs:
-  kiem:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -24,9 +24,11 @@ jobs:
           [ -n "$B64" ] && [ -n "$MK" ] || { echo "::error::Chưa có khóa chính trong Secrets"; exit 1; }
           echo "$B64" | base64 -d > $K
           export NN_CHINH_KEYSTORE=$K NN_CHINH_PASS="$MK" NN_CHINH_ALIAS=$(keytool -list -keystore $K -storepass:env MK -storetype PKCS12 | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          VC=$(cat tools/ma-ban-chinh.txt); [ "$VC" -gt 401 ] || { echo "::error::versionCode phải lớn hơn bản đã giao"; exit 1; }
           mkdir ra; O=app/build/outputs/apk/release/app-release.apk
-          gradle assembleRelease --no-daemon -q && cp $O ra/1.apk
-          GITHUB_RUN_NUMBER=$((GITHUB_RUN_NUMBER+1)) gradle assembleRelease --no-daemon -q && cp $O ra/2.apk
+          NN_VC=$VC gradle assembleRelease --no-daemon -q && cp $O ra/1.apk
+          # Bản thứ hai chỉ để thử cài đè
+          NN_VC=$((VC+1)) gradle assembleRelease --no-daemon -q && cp $O ra/2.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
           for i in 1 2; do
             C=$(${BT}apksigner verify --print-certs ra/$i.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); [ "$C" = "$(cat tools/van-tay-chinh.txt)" ] || { echo "::error::Sai khóa: $C"; exit 1; }
@@ -35,11 +37,79 @@ jobs:
             echo "$B" | grep -q application-debuggable && { echo "::error::Bản chính không được là debug"; exit 1; }
             echo "$B" | grep '^uses-permission' | sed "s/.*name='//;s/'.*//" | grep -v DYNAMIC_RECEIVER | sort | diff - tools/quyen.txt || { echo "::error::Quyền của app đã đổi"; exit 1; }
           done; echo "KQ khoa chinh, ma app, quyen: DAT"
+          B=$(${BT}aapt2 dump badging ra/1.apk); echo "$B" | grep -q "versionCode='$VC'" || { echo "::error::Sai versionCode"; exit 1; }
+          VN=$(echo "$B" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1) VC=$VC CERT=$(cat tools/van-tay-chinh.txt) python3 - <<'PY'
+          import json,os,hashlib
+          e=os.environ; d=open('ra/1.apk','rb').read()
+          json.dump(dict(package='vn.tomtom.nhonhanh',versionName=e['VN'],versionCode=int(e['VC']),commit=e['GITHUB_SHA'],run=e['GITHUB_RUN_ID'],sha256=hashlib.sha256(d).hexdigest(),size=len(d),cert=e['CERT'],permissions=open('tools/quyen.txt').read().split()),open('ra/nguon-goc.json','w'),indent=1)
+          PY
+          cat ra/nguon-goc.json
+      - uses: actions/upload-artifact@v4
+        with: { name: ban-chinh, path: ra, retention-days: 3 }
+  lay-ban-thu:
+    # Đúng APK thu.101 đã giao cho người dùng. Bản nháp chỉ đọc được bằng quyền ghi, nên quyền đó chỉ có ở bước tải này.
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - run: |
+          gh release download thu/0.4.0-rc2-thu.101 -p '*.apk' -O thu.apk
+          echo "fe86cddeecfe62d7d8a1d34db1990b9ced0f36d148a51394c924ed960d4ddf79  thu.apk" | sha256sum -c
+      - uses: actions/upload-artifact@v4
+        with: { name: ban-thu, path: thu.apk, retention-days: 3 }
+  thu:
+    needs: [build, lay-ban-thu]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
+          - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
+          - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: ra, merge-multiple: true, pattern: 'ban-*' }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          python3 -m pip install -q --break-system-packages pillow && python3 -c "from PIL import Image,ImageDraw,ImageFont as F; i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),'Serial ABX 778899',fill='black',font=F.load_default(80)); i.save('/tmp/chu.png'); i.save('/tmp/ho_so.pdf')"
+          python3 -m pip install -q --break-system-packages pillow && python3 - <<'PY'
+          import wave,math,struct
+          from PIL import Image,ImageDraw,ImageFont as F
+          def t(s): i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),s,fill='black',font=F.load_default(80)); return i
+          i=t('Serial ABX 778899'); i.save('/tmp/chu.png'); i.save('/tmp/ho_so.pdf')
+          a=[t(s) for s in ('Trang mot 110011','Trang hai 220022','Trang ba 330033','Trang bon 440044')]; a[0].save('/tmp/bon_trang.pdf',save_all=True,append_images=a[1:])
+          w=wave.open('/tmp/ghi_am.wav','wb'); w.setparams((1,2,16000,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(n/8))) for n in range(960000))); w.close()
+          PY
       - name: Thử chính APK bản chính
         uses: reactivecircus/android-emulator-runner@v2
         env: { NN_MA_APP: vn.tomtom.nhonhanh }
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk }
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_4
+          script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'anh-${{ matrix.ten }}', path: nnky }
+  nhap:
+    needs: thu
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: ban-chinh, path: ra }
+      - name: Tạo bản nháp chứa đúng APK đã thử
+        run: |
+          git merge-base --is-ancestor $GITHUB_SHA origin/main || { echo "::error::Commit chưa nằm trên main"; exit 1; }
+          H=$(python3 -c "import json;print(json.load(open('ra/nguon-goc.json'))['sha256'])"); echo "$H  ra/1.apk" | sha256sum -c
+          VN=$(python3 -c "import json;print(json.load(open('ra/nguon-goc.json'))['versionName'])"); T="v$VN"
+          if gh release view "$T" >/dev/null 2>&1; then echo "::error::$T đã có, không ghi đè"; exit 1; fi
+          cp ra/1.apk "NhoNhanh-$VN.apk"; cp ra/nguon-goc.json "NhoNhanh-$VN.json"
+          { cat tools/ghi-chu-ban-chinh.md; printf '\n- versionCode: %s\n- Commit: %s\n- SHA-256 của APK: %s\n- Vân tay chứng thư ký: %s\n' "$(cat tools/ma-ban-chinh.txt)" "$GITHUB_SHA" "$H" "$(cat tools/van-tay-chinh.txt)"; } > ghi-chu.md
+          gh release create "$T" --draft --target "$GITHUB_SHA" --title "Nhớ Nhanh $VN" --notes-file ghi-chu.md "NhoNhanh-$VN.apk" "NhoNhanh-$VN.json"

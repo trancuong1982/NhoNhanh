@@ -170,7 +170,7 @@ class App : Application() {
         val before = reading
         reading = scope.launch {
             before?.join()
-            if (repo.dao.nextPending() == null) return@launch
+            if (!repo.dao.hasUnread()) return@launch
             runCatching { ReadJob.schedule(this@App) }
             runCatching { reader.drain() }
         }
