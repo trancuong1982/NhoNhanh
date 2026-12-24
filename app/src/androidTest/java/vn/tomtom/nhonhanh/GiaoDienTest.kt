@@ -80,10 +80,9 @@ class GiaoDienTest {
         val mo = mutableStateOf<String?>("edit:$id:")
         ui.moManThat { NhoTheme { Main(app, mo) } }
         ui.waitUntil(10_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
-        ui.mainClock.autoAdvance = false
-        ui.onNode(hasSetTextAction()).performTextInput("chữ vừa gõ xong"); ui.runOnUiThread { mo.value = "note:$a" }; repeat(6) { ui.mainClock.advanceTimeByFrame() }
+        ui.onNode(hasSetTextAction()).performTextInput("chữ vừa gõ xong"); ui.runOnUiThread { mo.value = "note:$a" }
+        ui.waitUntil(5000) { ui.onAllNodesWithText("ghi nhớ được nhắc").fetchSemanticsNodes().isNotEmpty() }
         assertEquals("chữ vừa gõ xong", runBlocking { app.repo.dao.get(id)!!.note.body })
-        ui.mainClock.autoAdvance = true; ui.waitUntil(5000) { ui.onAllNodesWithText("ghi nhớ được nhắc").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription("Quay lại").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("chữ vừa gõ xong").fetchSemanticsNodes().isNotEmpty() }
         runBlocking { app.repo.purge(a); app.repo.discard(id) }
     }

@@ -108,7 +108,7 @@ class TienIchTest {
     @Test fun donHopDenTrenManHinh() {
         val ids = runBlocking { List(4) { ghi("Chưa xếp $it") } }; val nhom = runBlocking { r.dao.collections().first()[1] }
         ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }
-        cho("Dọn Hộp đến (4)"); ui.onNodeWithText("Dọn Hộp đến (4)").performScrollTo().performClick(); cho("Nhấn giữ để chọn"); ui.onNodeWithText("Chưa xếp 2").performTouchInput { longClick() }; cho("Đã chọn 1"); chup("34-chon-nhieu")
+        cho("Dọn Hộp đến (4)"); ui.onNodeWithText("Dọn Hộp đến (4)").performScrollTo().performClick(); cho("Nhấn giữ để chọn"); ui.onNodeWithText("Chưa xếp 2").nhanGiu(ui); cho("Đã chọn 1"); chup("34-chon-nhieu")
         ui.onNodeWithText("Chọn tất cả").performClick(); cho("Đã chọn 4"); ui.onNodeWithText("Đổi nhóm").performClick(); cho("Chuyển sang nhóm"); ui.onAllNodesWithText(nhom.name).onLast().performClick()
         cho("Đã chuyển 4 ghi nhớ sang ${nhom.name}"); assertTrue(runBlocking { ids.all { r.dao.get(it)!!.note.collectionId == nhom.id } }); cho("Mọi ghi nhớ đều đã được xếp nhóm")
         ui.onNodeWithText("Hoàn tác").performClick(); ui.waitUntil(8000) { runBlocking { ids.all { r.dao.get(it)!!.note.collectionId == null } } }

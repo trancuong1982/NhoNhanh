@@ -97,7 +97,7 @@ class CaBienTest {
     private fun pha(p: RecPhase) = den("$p, đang ${app.rec.value}") { app.rec.value.phase == p }
     /** Bấm ghi mới lúc bản trước còn đang cất. Không bản nào được mất hay lẫn ID. */
     @Test fun ghiMoiLucDangCatBanTruocKhongMatBan() {
-        mic(); val a = "a-${System.nanoTime()}"; val b = "b-${System.nanoTime()}"; ui.moManThat { }
+        mic(); val a = "a-${System.nanoTime()}"; val b = "b-${System.nanoTime()}"; ui.moManThat { androidx.compose.material3.Text("đang thử") }
         RecordService.send(app, RecordService.START, a); pha(RecPhase.RECORDING); nghi(1500); dong(); RecordService.send(app, RecordService.STOP); pha(RecPhase.SAVING); nghi(300)
         RecordService.send(app, RecordService.START, b); nghi(1800); val daGhiB = File(RecordService.dir(app), "$b.aac").length(); r.unseal(); nghi(4000)
         val coB = runBlocking { r.dao.session(b) != null } || File(RecordService.dir(app), "$b.aac").exists()
@@ -178,7 +178,7 @@ class CaBienTest {
         cho("Đã lưu ghi nhớ đang viết"); den("lưu xong") { runBlocking { r.dao.active().first().size == 1 } }; assertTrue("đang ở Tổng quan thì vẫn ở Tổng quan", co("Bạn muốn tìm lại điều gì?")); assertEquals(1, runBlocking { r.dao.active().first().size })
     }
     @Test fun nutDungCuaPhienCuKhongDungPhienMoi() {
-        mic(); val a = "p1-${System.nanoTime()}"; val b = "p2-${System.nanoTime()}"; ui.moManThat { }
+        mic(); val a = "p1-${System.nanoTime()}"; val b = "p2-${System.nanoTime()}"; ui.moManThat { androidx.compose.material3.Text("đang thử") }
         RecordService.send(app, RecordService.START, a); pha(RecPhase.RECORDING); val nm = app.getSystemService(android.app.NotificationManager::class.java); den("thông báo") { nm.activeNotifications.any { it.id == 2 } }; val nutCu = nm.activeNotifications.first { it.id == 2 }.notification.actions[0].actionIntent
         nghi(1200); RecordService.send(app, RecordService.STOP, a); pha(RecPhase.DONE); RecordService.send(app, RecordService.START, b); den("phiên mới") { app.rec.value.run { phase == RecPhase.RECORDING && noteId == b } }
         nutCu.send(); nghi(1000); assertEquals(RecPhase.RECORDING, app.rec.value.phase); RecordService.send(app, RecordService.STOP, b); pha(RecPhase.DONE)
