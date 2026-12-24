@@ -76,7 +76,9 @@ fun Broken(app: App) = Surface(Modifier.fillMaxSize()) {
 fun SwapNews(app: App) {
     val t = app.swapNews.collectAsState().value ?: return
     val ok = { app.swapNews.value = null; app.backup.swap.clearResult() }
-    AlertDialog(ok, { TextButton(ok) { Text("Đóng") } }, title = { Text("Dữ liệu của app") }, text = { Text(t) })
+    // Chỉ đóng bằng nút Đóng. Phím Quay lại bấm lúc đang đổi sổ có thể tới muộn, rơi đúng vào hộp này và làm mất kết quả.
+    AlertDialog({}, { TextButton(ok) { Text("Đóng") } }, title = { Text("Dữ liệu của app") }, text = { Text(t) },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false))
 }
 
 /** Phủ lên mọi màn hình của app khi đang thay sổ. Không đóng được bằng Back hay chạm ra ngoài. */
