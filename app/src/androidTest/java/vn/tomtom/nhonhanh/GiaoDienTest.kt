@@ -28,9 +28,10 @@ import org.junit.runner.RunWith
 import vn.tomtom.nhonhanh.core.*
 import vn.tomtom.nhonhanh.ui.*
 
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class GiaoDienTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>(motLuong())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private fun chup(ten: String) { ui.waitForIdle(); Thread.sleep(500); ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("screencap -p /sdcard/nnshot/$ten.png")).use { it.readBytes() } }

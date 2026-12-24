@@ -27,9 +27,10 @@ import vn.tomtom.nhonhanh.ui.NhoTheme
 import java.io.File
 
 /** Màn hình bị dựng lại trong lúc trình chọn nơi lưu đang mở. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class MatKhauTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>(motLuong())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private var ma = -1

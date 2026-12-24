@@ -17,9 +17,10 @@ import vn.tomtom.nhonhanh.data.Book
 import java.io.File
 
 /** Ghi âm thật rồi lưu trên app thật, trong lúc cơ sở dữ liệu bị làm chậm và người dùng làm đủ thứ chen ngang. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class LuuGhiAmTest {
-    @get:Rule val ui = createEmptyComposeRule()
+    @get:Rule val ui = createEmptyComposeRule(motLuong())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { String(it.readBytes()) }

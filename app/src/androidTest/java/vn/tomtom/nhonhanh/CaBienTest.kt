@@ -29,9 +29,10 @@ import java.util.TimeZone
  * Các ca biên của RC2. Đóng van cơ sở dữ liệu (repo.seal) là cách làm chậm có kiểm soát: mọi truy vấn xếp hàng cho tới khi mở van.
  * Tệp này chạy được trên cả mã RC1 để làm bằng chứng tái hiện. Dữ liệu giả.
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class CaBienTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>(motLuong())
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext.applicationContext as App
     private val r get() = app.repo
