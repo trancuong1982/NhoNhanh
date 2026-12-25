@@ -20,6 +20,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -115,6 +116,8 @@ fun ComposeTestRule.chamKhiYen(chu: String) {
     }
     onNodeWithText(chu).performClick()
 }
+/** Như trên, cho nút nằm trong phần cuộn: cuộn tới, đợi bàn phím và vùng cuộn đứng yên, rồi mới chạm. */
+fun ComposeTestRule.cuonRoiCham(chu: String) { onNodeWithText(chu).performScrollTo(); chamKhiYen(chu) }
 
 /**
  * Cùng tên với hàm tìm của khung thử nên mọi bài thử tự dùng bản này. Bản gốc so khớp trên luồng của bài thử; việc đó phải tính lại cây giao diện,
