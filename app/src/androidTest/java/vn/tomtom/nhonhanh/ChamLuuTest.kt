@@ -33,8 +33,8 @@ class ChamLuuTest {
         ui.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(ui.activity.window, false) }
         ui.moManThat { NhoTheme { Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial)
             if (e.type == PointerEventType.Press || e.type == PointerEventType.Release) ghi += "${if (e.type == PointerEventType.Press) "XUONG" else "LEN"} y=${e.changes[0].position.y.toInt()} nut=${nut()}" } } }) { if (nhap.isNotEmpty()) key(nhap) { Editor(app, nhap, onSaved = {}, onClose = {}) } } } }
-        var truot = 0; var trungMat = 0; var an = 0; var bi = 0
-        for (i in 0 until 28) {
+        var truot = 0; var trungMat = 0; var an = 0; var bi = 0; var hong = 0
+        for (i in 0 until 28) try {
             ui.runOnUiThread { WindowCompat.getInsetsController(ui.activity.window, ui.activity.window.decorView).hide(WindowInsetsCompat.Type.ime()) }; Thread.sleep(500)
             val d = runBlocking { app.repo.newDraft() }; nhap = d; ui.waitUntil(15_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             ui.onNode(hasSetTextAction()).performTextInput("lần $i"); val tre = (i % 14) * 45L; Thread.sleep(tre); ghi.clear()
@@ -50,6 +50,11 @@ class ChamLuuTest {
             if (ok) an++ else if (chan) bi++ else if (trong) trungMat++ else truot++
             if (!ok) Log.i("NNDO", "CHAM ${if (that) "he thong" else "khung thu"} tre=$tre ${if (trong) "TRUNG NUT MA MAT" else "truot ngoai nut"} $l")
             runBlocking { app.saves.value = emptyMap(); app.repo.purge(d) }
+        } catch (e: IllegalArgumentException) {
+            // Khung thử đọc cây giao diện từ luồng của bài thử trong lúc luồng chính đang vẽ, hiếm khi đụng nhau (đo được 3 lần trong khoảng 250 lượt chạy bài này).
+            // Chỉ bỏ đúng loại này, đúng luồng này: app không vẽ trên luồng Instr. Có đếm, và quá hai lần thì bài thử hỏng.
+            if ("Detected multithreaded access" !in e.message.orEmpty() || "name=Instr" !in e.message.orEmpty()) throw e
+            hong++; Log.i("NNDO", "CHAM bỏ lượt $i: khung thử tự đụng luồng"); org.junit.Assert.assertTrue("khung thử hỏng $hong lần", hong <= 2)
         }
         Log.i("NNDO", "CHAM TONG ${if (that) "he thong" else "khung thu"}: an=$an, truot ngoai nut=$truot, trung nut ma mat=$trungMat, may ao chan khong toi app=$bi")
         org.junit.Assert.assertEquals("trúng nút Lưu mà app không lưu", 0, trungMat); org.junit.Assert.assertTrue("quá ít cú chạm tới được app: $an", an >= 14)
