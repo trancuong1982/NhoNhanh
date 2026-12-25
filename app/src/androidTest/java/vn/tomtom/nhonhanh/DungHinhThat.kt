@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.WindowRecomposerFactory
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.IdlingResource
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -48,13 +50,21 @@ class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
         (ui() as? AndroidComposeTestRule<*, *>)?.let { r -> runCatching { r.runOnUiThread { r.activity.setContentView(android.view.View(r.activity)) } } }
         ins.waitForIdleSync(); runCatching { ui().mainClock.advanceTimeBy(200) }
     }
+    /**
+     * Các phép dò chữ đã chạy trên luồng chính (xem cuối tệp), nhưng vài lệnh bên trong khung thử vẫn đọc cây giao diện từ luồng của bài thử và lâu lâu đụng lúc luồng chính đang vẽ.
+     * Khung thử báo đúng lỗi này, trên đúng luồng Instr, thì chạy lại bài một lần từ đầu và ghi vào nhật ký. App không bao giờ vẽ trên luồng Instr. Mọi lỗi khác vẫn là hỏng.
+     */
+    private fun chayBai(base: Statement, d: Description) = try { base.evaluate() } catch (e: IllegalArgumentException) {
+        val m = e.message.orEmpty(); if ("Detected multithreaded access to SnapshotStateObserver" !in m || "name=Instr" !in m) throw e
+        android.util.Log.i("NNDO", "KHUNG THU tự đụng luồng, chạy lại một lần: ${d.methodName}"); don(); base.evaluate()
+    }
     override fun apply(base: Statement, d: Description) = object : Statement() {
         // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
         override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
             ui().registerIdlingResource(yen)
             // Đồng hồ giả của khung thử, khi được tua, tự đo bố cục ngay trên luồng của bài thử trong lúc luồng chính đang vẽ. Màn hình ở đây chạy theo nhịp thật nên không cần nó.
             ui().mainClock.autoAdvance = false
-            try { base.evaluate() } finally { don(); ui().unregisterIdlingResource(yen) }
+            try { chayBai(base, d) } finally { don(); ui().unregisterIdlingResource(yen) }
         }
     }
 }
@@ -105,3 +115,13 @@ fun ComposeTestRule.chamKhiYen(chu: String) {
     }
     onNodeWithText(chu).performClick()
 }
+
+/**
+ * Cùng tên với hàm tìm của khung thử nên mọi bài thử tự dùng bản này. Bản gốc so khớp trên luồng của bài thử; việc đó phải tính lại cây giao diện,
+ * đụng với luồng chính đang vẽ thì báo lỗi đa luồng. Ở đây từng nút được so trên luồng chính.
+ */
+private fun ComposeTestRule.trenLuongChinh(m: SemanticsMatcher) = SemanticsMatcher(m.description) { n -> runOnUiThread { m.matches(n) } }
+fun ComposeTestRule.onNodeWithText(text: String, substring: Boolean = false, ignoreCase: Boolean = false, useUnmergedTree: Boolean = false) = onNode(trenLuongChinh(hasText(text, substring, ignoreCase)), useUnmergedTree)
+fun ComposeTestRule.onAllNodesWithText(text: String, substring: Boolean = false, ignoreCase: Boolean = false, useUnmergedTree: Boolean = false) = onAllNodes(trenLuongChinh(hasText(text, substring, ignoreCase)), useUnmergedTree)
+fun ComposeTestRule.onNodeWithContentDescription(label: String, substring: Boolean = false, ignoreCase: Boolean = false, useUnmergedTree: Boolean = false) = onNode(trenLuongChinh(hasContentDescription(label, substring, ignoreCase)), useUnmergedTree)
+fun ComposeTestRule.onAllNodesWithContentDescription(label: String, substring: Boolean = false, ignoreCase: Boolean = false, useUnmergedTree: Boolean = false) = onAllNodes(trenLuongChinh(hasContentDescription(label, substring, ignoreCase)), useUnmergedTree)
