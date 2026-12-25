@@ -78,8 +78,8 @@ object Widgets {
         val views = if (kind == QuickWidget::class.java.name) build(app, id, kind, 0) else {
             // Vẽ cho đúng từng cỡ launcher báo: dọc và ngang có chiều cao khác nhau.
             @Suppress("DEPRECATION") val sizes = if (Build.VERSION.SDK_INT >= 31) o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty() else emptyList()
-            if (Build.VERSION.SDK_INT >= 31 && sizes.isNotEmpty()) RemoteViews(sizes.distinct().take(16).associateWith { build(app, id, kind, it.height.toInt()) })
-            else RemoteViews(build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)), build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110)))
+            if (Build.VERSION.SDK_INT >= 31 && sizes.isNotEmpty()) RemoteViews(sizes.distinct().take(16).associateWith { build(app, id, kind, it.height.toInt(), width = it.width.toInt()) })
+            else RemoteViews(build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110), width = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 320)), build(app, id, kind, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), width = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320)))
         }
         m.updateAppWidget(id, views)
     }
@@ -99,7 +99,7 @@ object Widgets {
     /** Số dòng vừa với chiều cao thật, có tính cỡ chữ của máy. Thiếu chỗ thì bớt dòng, không ép chữ. */
     fun rows(height: Int, big: Boolean, fontScale: Float): Int = ((height - 54) / maxOf(34f, (if (big) 17f else 14f) * fontScale * 1.45f + 8)).toInt().coerceIn(1, 6)
 
-    suspend fun build(app: App, id: Int, kind: String, height: Int, now: Long = System.currentTimeMillis()): RemoteViews {
+    suspend fun build(app: App, id: Int, kind: String, height: Int, now: Long = System.currentTimeMillis(), width: Int = 320): RemoteViews {
         val f = WidgetConf(app, id)
         val pk = app.packageName
         return when (kind) {
@@ -127,7 +127,7 @@ object Widgets {
                     setOnClickPendingIntent(R.id.w_add, go(app, id, "lam/note"))
                     removeAllViews(R.id.w_rows)
                     val open = f.show && !app.lock.on
-                    list.forEach { addView(R.id.w_rows, row(app, id, f, it, open, due)) }
+                    list.forEach { addView(R.id.w_rows, row(app, id, f, it, open, due, width)) }
                     setViewVisibility(R.id.w_empty, if (list.isEmpty()) View.VISIBLE else View.GONE)
                     setTextViewText(R.id.w_empty, if (due) "Không có gì cần xem trong 7 ngày tới" else if (pin) "Chưa ghim ghi nhớ nào" else "Chưa có ghi nhớ")
                 }
@@ -135,14 +135,14 @@ object Widgets {
         }
     }
 
-    private fun row(app: App, id: Int, f: WidgetConf, x: Full, open: Boolean, due: Boolean) = RemoteViews(app.packageName, R.layout.w_row).apply {
+    private fun row(app: App, id: Int, f: WidgetConf, x: Full, open: Boolean, due: Boolean, width: Int) = RemoteViews(app.packageName, R.layout.w_row).apply {
         val a = x.files.firstOrNull()
         val (icon, kind) = when { a == null -> R.drawable.w_row_note to "Ghi chú"; a.isImage -> R.drawable.w_row_image to "Ảnh"; a.isAudio -> R.drawable.w_row_rec to "Ghi âm"; else -> R.drawable.w_row_doc to "Tài liệu" }
         setImageViewResource(R.id.w_icon, icon)
         // Ghi nhớ riêng tư luôn ẩn, kể cả khi widget cho hiện nội dung.
         setTextViewText(R.id.w_text, if (open && !x.note.isPrivate) x.name else "$kind, nội dung đang ẩn")
         val t = if (due) x.reminder?.plan?.let { it.dueAt ?: it.next } ?: x.note.createdAt else x.note.createdAt
-        setTextViewText(R.id.w_date, SimpleDateFormat(if (due) "dd/MM HH:mm" else "dd/MM", Locale.US).format(Date(t)))
+        setTextViewText(R.id.w_date, SimpleDateFormat(if (due && width >= 250) "dd/MM HH:mm" else "dd/MM", Locale.US).format(Date(t)))
         val sp = if (f.big) 17f else 14f
         setTextViewTextSize(R.id.w_text, TypedValue.COMPLEX_UNIT_SP, sp); setTextViewTextSize(R.id.w_date, TypedValue.COMPLEX_UNIT_SP, sp - 2)
         if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) Color.WHITE else INK); setTextColor(R.id.w_date, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }

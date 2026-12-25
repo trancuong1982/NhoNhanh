@@ -22,6 +22,7 @@ def giu_keo(a, b, sang=False):
     time.sleep(1); sh(f"input motionevent UP {b[0]} {b[1]}"); time.sleep(3)
 def dat(nhan, lop, toi, sang):
     for lan in range(4):
+        if lan: toi = (toi[0], [900, 1180, 700][lan - 1]) if toi[0] < 300 else toi
         ve(); sh("input swipe 540 1560 540 1560 1200"); time.sleep(2)
         if not find("Widgets"): print("KQ thực đơn màn hình chính:", texts()[:20]); continue
         tap("Widgets"); time.sleep(3)
@@ -42,7 +43,7 @@ def dat(nhan, lop, toi, sang):
 chuan_bi(); sh("mkdir -p /sdcard/nnky"); adb("uninstall", P, ok=False); adb("install", sys.argv[1]); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS")
 note("ghi_nho_tren_widget"); home(); wait("ghi_nho_tren_widget"); print("KQ màn hình", sh("wm size").strip())
 nhan = dict(RecentWidget="Gần đây 4×2", BarWidget="Thanh ghi nhớ 4×1", DueWidget="Cần xem lại 4×2", PinWidget="Đã ghim 4×2", QuickWidget="Ghi nhanh 1×1")
-noi = dict(RecentWidget=((540, 700), False), BarWidget=((540, 1180), False), DueWidget=((540, 700), True), PinWidget=((540, 1300), True), QuickWidget=((135, 1560), False))
+noi = dict(RecentWidget=((540, 700), False), BarWidget=((540, 1180), False), DueWidget=((540, 700), True), PinWidget=((540, 1300), True), QuickWidget=((135, 900), False))
 for k in nhan: dat(nhan[k], k, *noi[k])
 truoc = so(); assert set(truoc) == set(TEN), truoc; ve(); shot("wd-1-ban-cu"); sh("input swipe 900 1700 150 1700 250"); time.sleep(2); shot("wd-1-ban-cu-trang-2"); print("KQ số widget trước:", truoc, flush=True)
 adb("install", "-r", sys.argv[2]); time.sleep(12); ve(); time.sleep(3); sau = so(); assert sau == truoc, (truoc, sau); shot("wd-2-sau-cai-de"); sh("input swipe 900 1700 150 1700 250"); time.sleep(2); shot("wd-2-sau-cai-de-trang-2"); say(f"cài đè xong đủ 5 widget, số giữ nguyên {sau}")

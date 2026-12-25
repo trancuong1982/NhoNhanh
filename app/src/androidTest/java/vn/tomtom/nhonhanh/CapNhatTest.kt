@@ -41,7 +41,8 @@ class CapNhatTest {
         // Có lẫn tệp khác thì vẫn chọn đúng tệp cài chính thức.
         assertEquals(dung, hoi { tra("v9.9.9", dung.replace(".apk", ".json"), dung.replace("9.9.9.apk", "9.9.9-thu.200.apk"), dung) }.found.value!!.url)
         assertEquals("mở lại app vẫn nhớ", "9.9.9", Update(app, app.scope) { "" }.found.value!!.name)
-        hoi { tra("v$nay", tep(nay)) }.let { assertEquals(Update.State.Latest, it.state.value); assertNull(it.found.value) }
+        hoi { tra("v$nay", tep(nay)) }.let { if ("-rc" in BuildConfig.VERSION_NAME) assertEquals("bản ứng viên phải thấy bản chính thức cùng số", nay, it.found.value!!.name) else { assertEquals(Update.State.Latest, it.state.value); assertNull(it.found.value) } }
+        hoi { tra("v0.4.2", tep("0.4.2")) }.let { assertEquals(Update.State.Latest, it.state.value); assertNull(it.found.value) }
         assertNull(Update(app, app.scope) { "" }.found.value)
         hoi { tra("v0.4.0", tep("0.4.0")) }.let { assertEquals("bản trên trang cũ hơn máy", Update.State.Latest, it.state.value); assertNull(it.found.value) }
         fun nho(ten: String, url: String) = app.getSharedPreferences("cap_nhat", Context.MODE_PRIVATE).edit().putString("name", ten).putString("url", url).commit()
@@ -68,7 +69,10 @@ class CapNhatTest {
             if (man == 0) Column(Modifier.padding(16.dp)) { UpdateCard(Update.New("9.9.9", dung, 33_000_000)) } else Main(app, remember { mutableStateOf("groups") }) } } }
         for (m in 0..1) { man = m; moi.forEach { co = it; ui.waitForIdle(); val t = if (m == 0) "Tải bản chính" else "Thêm nhóm"
             ui.waitUntil(10_000) { ui.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
-            if (m == 1) ui.onNodeWithText(t).performScrollTo(); ui.onNodeWithText(t).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            if (m == 1) ui.onNodeWithText(t).performScrollTo()
+            // Vừa đổi cỡ màn thì bố cục cần một nhịp mới xong; quá 5 giây chưa thấy là lỗi thật.
+            try { ui.waitUntil(5000) { runCatching { ui.onNodeWithText(t).assertIsDisplayed() }.isSuccess } } catch (e: Throwable) { chup("99-loi-the"); throw AssertionError("$t không thấy ở $it, vị trí ${ui.onNodeWithText(t).fetchSemanticsNode().boundsInRoot}", e) }
+            ui.onNodeWithText(t).assertHeightIsAtLeast(48.dp)
             if (it.first == 412 && it.second == 1f) chup("5$m-${if (m == 0) "the-cap-nhat" else "nhom"}-${if (it.third) "toi" else "sang"}") } }
     }
     @Test fun caiDatDuMucVaMoDuocNhom() {

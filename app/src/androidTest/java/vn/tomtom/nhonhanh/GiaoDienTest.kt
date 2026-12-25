@@ -146,7 +146,7 @@ class GiaoDienTest {
         val lop = listOf(QuickWidget::class.java to (72 to 72), BarWidget::class.java to (320 to 56), BarWidget::class.java to (320 to 100), RecentWidget::class.java to (320 to 110), PinWidget::class.java to (250 to 180), DueWidget::class.java to (180 to 160))
         try { for (theme in 1..2) {
             lop.forEachIndexed { i, _ -> WidgetConf(app, 910 + i).apply { show = true; this.theme = theme; big = i == 4 } }
-            val ve = runBlocking { lop.mapIndexed { i, (k, c) -> Widgets.build(app, 910 + i, k.name, c.second) } }
+            val ve = runBlocking { lop.mapIndexed { i, (k, c) -> Widgets.build(app, 910 + i, k.name, c.second, width = c.first) } }
             ui.activityRule.scenario.onActivity { a ->
                 val d = a.resources.displayMetrics.density; val cot = android.widget.LinearLayout(a).apply { orientation = 1; setPadding(40, 100, 40, 0); setBackgroundColor(if (theme == 1) 0xFF8FA3B8.toInt() else 0xFF30343C.toInt()) }
                 ve.forEachIndexed { i, rv -> val c = lop[i].second; val o = FrameLayout(a); o.addView(rv.apply(app, o)); cot.addView(o, android.widget.LinearLayout.LayoutParams((c.first * d).toInt(), (c.second * d).toInt()).apply { bottomMargin = 24 }) }
