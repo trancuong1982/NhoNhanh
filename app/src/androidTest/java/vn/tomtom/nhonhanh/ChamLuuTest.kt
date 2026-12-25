@@ -1,5 +1,6 @@
 package vn.tomtom.nhonhanh
 
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
@@ -31,25 +32,25 @@ class ChamLuuTest {
         ui.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(ui.activity.window, false) }
         ui.moManThat { NhoTheme { Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial)
             if (e.type == PointerEventType.Press || e.type == PointerEventType.Release) ghi += "${if (e.type == PointerEventType.Press) "XUONG" else "LEN"} y=${e.changes[0].position.y.toInt()} nut=${nut()}" } } }) { if (nhap.isNotEmpty()) key(nhap) { Editor(app, nhap, onSaved = {}, onClose = {}) } } } }
-        var truot = 0; var trungMat = 0; var an = 0
+        var truot = 0; var trungMat = 0; var an = 0; var bi = 0
         for (i in 0 until 70) {
             ui.runOnUiThread { WindowCompat.getInsetsController(ui.activity.window, ui.activity.window.decorView).hide(WindowInsetsCompat.Type.ime()) }; Thread.sleep(500)
             val d = runBlocking { app.repo.newDraft() }; nhap = d; ui.waitUntil(15_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
             ui.onNode(hasSetTextAction()).performTextInput("lần $i"); val tre = (i % 14) * 45L; Thread.sleep(tre); ghi.clear()
             if (!that) ui.onNodeWithText("Lưu").performClick() else {
                 val b = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInWindow.center; val t = SystemClock.uptimeMillis()
-                fun ban(a: Int, k: Long) = runCatching { ins.sendPointerSync(MotionEvent.obtain(t, SystemClock.uptimeMillis(), a, b.x, b.y, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }) }.also { Thread.sleep(k) }
+                fun ban(a: Int, k: Long) = runCatching { ins.sendPointerSync(MotionEvent.obtain(t, SystemClock.uptimeMillis(), a, b.x, b.y, 0).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }) }.onFailure { e -> ghi += "KHONG GUI DUOC ${e.javaClass.simpleName}: ${e.message?.take(90)} tieu diem app=${ui.activity.hasWindowFocus()} cua so tren cung=${ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand("dumpsys window")).use { String(it.readBytes()) }.lines().firstOrNull { "mCurrentFocus" in it }?.trim()}" }.also { Thread.sleep(k) }
                 ban(MotionEvent.ACTION_DOWN, 60); ban(MotionEvent.ACTION_UP, 0)
             }
             val t0 = SystemClock.uptimeMillis(); var ok = false
             while (!ok && SystemClock.uptimeMillis() - t0 < 1500) { ok = app.saves.value[d] != null || runBlocking { app.repo.dao.get(d)?.note?.state != "draft" }; Thread.sleep(15) }
             Thread.sleep(150); val l = ghi.toList()
-            val trong = l.isNotEmpty() && l.all { s -> val y = Regex("y=(\\d+)").find(s)!!.groupValues[1].toInt(); val (a, b) = Regex("nut=\\((\\d+), (\\d+)\\)").find(s)!!.destructured; y in a.toInt()..b.toInt() } && l.size == 2
-            if (ok) an++ else if (trong) trungMat++ else truot++
+            val chan = l.any { "KHONG GUI" in it }; val trong = !chan && l.isNotEmpty() && l.all { s -> val y = Regex("y=(\\d+)").find(s)!!.groupValues[1].toInt(); val (a, b) = Regex("nut=\\((\\d+), (\\d+)\\)").find(s)!!.destructured; y in a.toInt()..b.toInt() } && l.size == 2
+            if (ok) an++ else if (chan) bi++ else if (trong) trungMat++ else truot++
             if (!ok) Log.i("NNDO", "CHAM ${if (that) "he thong" else "khung thu"} tre=$tre ${if (trong) "TRUNG NUT MA MAT" else "truot ngoai nut"} $l")
             runBlocking { app.saves.value = emptyMap(); app.repo.purge(d) }
         }
-        Log.i("NNDO", "CHAM TONG ${if (that) "he thong" else "khung thu"}: an=$an, truot ngoai nut=$truot, trung nut ma mat=$trungMat")
+        Log.i("NNDO", "CHAM TONG ${if (that) "he thong" else "khung thu"}: an=$an, truot ngoai nut=$truot, trung nut ma mat=$trungMat, may ao chan khong toi app=$bi")
     }
     @Test fun khungThu() = chay(false)
     @Test fun heThong() = chay(true)
