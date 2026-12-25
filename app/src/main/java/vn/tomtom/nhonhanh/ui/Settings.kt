@@ -46,13 +46,13 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
     val used by produceState(0L) { value = withContext(Dispatchers.IO) { app.repo.files.usedBytes() } }
     var quick by remember { mutableStateOf(false) }
     if (quick) QuickDialog(app) { quick = false }
+    var widgets by remember { mutableStateOf(false) }
+    if (widgets) WidgetDialog { widgets = false }
     val now by app.prefs.quick.collectAsState()
     val seen by app.prefs.showSeen.collectAsState()
     val keep by app.prefs.keepSearch.collectAsState()
 
     Page("Cài đặt", back) {
-        Head("Cập nhật")
-        Updating(app)
         Head("Ghi nhớ")
         Panel {
             Line(Ic.folder, Hue.BLUE, "Nhóm", "${list.size} nhóm. Thêm, đổi tên, ẩn hoặc xóa.", Modifier.clickable { go("groups") }) { Chevron() }
@@ -71,6 +71,10 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
             Split()
             LockSettings(app)
         }
+        Head("Widget")
+        Panel { Line(Ic.lib, Hue.PURPLE, "Thêm widget ra màn hình chính", "Năm widget. Nội dung luôn ẩn cho tới khi bạn bật trong cài đặt của từng widget.", Modifier.clickable { widgets = true }) { Chevron() } }
+        Head("Cập nhật")
+        Updating(app)
         Head("Giới thiệu")
         Panel {
             Line(Ic.info, Hue.SLATE, "Nhớ Nhanh ${BuildConfig.VERSION_NAME}", "Mã bản ${BuildConfig.COMMIT}. Tác giả: Tom Tom.\nMọi thứ nằm trong máy này, kể cả việc đọc chữ trong ảnh. App chỉ dùng Internet khi bạn bấm Kiểm tra bản mới, và không gửi nội dung nào của bạn.")
@@ -78,6 +82,23 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
             Line(Ic.link, Hue.SLATE, "Mở trang tải", "Xem mọi bản đã phát hành trên GitHub", Modifier.clickable { openLink(ctx, Update.PAGE) }) { Chevron() }
         }
     }
+}
+
+/** Nhờ màn hình chính đặt widget. Màn hình chính tự hỏi lại người dùng; máy không hỗ trợ thì chỉ cách làm tay. */
+@Composable
+private fun WidgetDialog(close: () -> Unit) {
+    val ctx = LocalContext.current
+    val m = android.appwidget.AppWidgetManager.getInstance(ctx); val can = m.isRequestPinAppWidgetSupported
+    AlertDialog(onDismissRequest = close, title = { Text("Thêm widget") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (!can) Text("Màn hình chính của máy này không cho app tự thêm. Hãy nhấn giữ chỗ trống trên màn hình chính, chọn Widget rồi tìm Nhớ Nhanh.")
+            else vn.tomtom.nhonhanh.Widgets.menu.forEach { (k, name, what) ->
+                Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { close(); m.requestPinAppWidget(android.content.ComponentName(ctx, k), null, null) }.heightIn(min = 56.dp).padding(vertical = 8.dp), Arrangement.Center) {
+                    Text(name, fontWeight = FontWeight.SemiBold); Text(what, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }, confirmButton = { TextButton(close) { Text("Đóng") } })
 }
 
 /** Chỉ hỏi GitHub khi người dùng bấm. Có bản mới thì thay bằng thẻ có nút Cập nhật. */

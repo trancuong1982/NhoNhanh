@@ -1,10 +1,12 @@
 #!/bin/bash
-P=vn.tomtom.nhonhanh.thu; RUN=$P.test/androidx.test.runner.AndroidJUnitRunner; adb shell settings put global window_animation_scale 0
-gradle installDebug installDebugAndroidTest --no-daemon -q || exit 1
-adb shell pm grant $P android.permission.POST_NOTIFICATIONS
-adb shell "for i in 1 2; do (timeout 1500 sh -c 'while :; do :; done' &) ; done"
-adb shell am instrument -w -e lap 120 -e class vn.tomtom.nhonhanh.LapTest $RUN > that.txt; cut -c1-300 that.txt | head -30; grep -q "OK (1 test)" that.txt && echo "KQ APP THAT 120 lan: DAT" || echo "KQ APP THAT: HONG"
-D=0; H=0
-for i in $(seq 1 90); do adb shell am instrument -w -e class vn.tomtom.nhonhanh.GiaoDienTest#moThongBaoKhiDangGoKhongMatChu $RUN > k.txt; if grep -q "OK (1 test)" k.txt; then D=$((D+1)); else H=$((H+1)); echo "HONG lan $i"; cut -c1-220 k.txt | head -14; fi; done
-echo "KQ KHUNG THU: dat $D, hong $H"
-exit 0
+# Dựng bản 0.4.2 và bản hiện tại bằng một khóa tạm của máy build, rồi so trên cùng máy ảo.
+export NN_MA_APP=vn.tomtom.nhonhanh PYTHONUNBUFFERED=1; K=/tmp/tam.p12; [ -f ra/moi.apk ] || exit 1
+adb shell settings put global window_animation_scale 0
+if [ "$VIEC" = widget ]; then python3 tools/thu-widget.py ra/cu.apk ra/moi.apk; R=$?; adb pull /sdcard/nnky || true; exit $R; fi
+python3 tools/do-hieu-nang.py ra/cu.apk ra/moi.apk; R=$?; adb pull /sdcard/nnky || true
+R1=vn.tomtom.nhonhanh.thu.test/androidx.test.runner.AndroidJUnitRunner
+for v in cu moi cu moi; do
+  adb uninstall vn.tomtom.nhonhanh.thu >/dev/null; adb uninstall vn.tomtom.nhonhanh.thu.test >/dev/null; adb install ra/$v-d.apk >/dev/null; adb install ra/$v-t.apk >/dev/null; adb logcat -c
+  for i in 1 2 3 4; do adb shell am instrument -w -e class vn.tomtom.nhonhanh.TienIchTest#muoiNghinGhiNhoVanNhanh $R1 | grep -E "^OK|FAIL"; done; adb logcat -d -s NNDO:I | grep "10000 ghi" | sed "s/.*10000/DO $v 10000/"
+done
+exit $R

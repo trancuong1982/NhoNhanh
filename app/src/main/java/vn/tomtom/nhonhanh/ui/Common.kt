@@ -26,6 +26,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -160,7 +162,7 @@ fun Tile(icon: ImageVector, hue: Hue, size: androidx.compose.ui.unit.Dp = 40.dp)
     Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(hue.solid), Alignment.Center) { Icon(icon, null, Modifier.size(size * .58f), tint = Color.White) }
 
 @Composable
-fun Head(t: String, m: Modifier = Modifier) = Text(t, m.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+fun Head(t: String, m: Modifier = Modifier) = Text(t, m.semantics { heading() }.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
 /** Dòng có icon màu, tên, mô tả và phần cuối dòng. Dùng cho Cài đặt và Cần xử lý. */
 @Composable

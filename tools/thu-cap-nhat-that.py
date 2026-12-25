@@ -7,7 +7,7 @@ cu, stable, the = sys.argv[1], open(sys.argv[2], "rb").read(), open(sys.argv[3])
 chuan_bi(); sh(f"rm -f {TAI}/NhoNhanh-*"); adb("uninstall", P, ok=False); adb("install", cu); note("ghi_nho_truoc_cap_nhat")
 # Bỏ các màn chào của Chrome trên máy ảo mới; không đổi đường tải.
 sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS")
-home(); tap("Cài đặt"); wait("Kiểm tra bản mới")
+home(); tap("Cài đặt"); wait("Ghi nhớ"); scroll_to("Kiểm tra bản mới"); sh("input swipe 500 1300 500 900 400"); time.sleep(1); wait("Kiểm tra bản mới")
 for _ in range(5):
     tap("Kiểm tra bản mới"); time.sleep(8)
     if find(f"Có bản mới {so}"): break

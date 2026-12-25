@@ -54,6 +54,8 @@ class DueWidget : NhoWidget()
 object Widgets {
     private val kinds = listOf(QuickWidget::class.java, BarWidget::class.java, RecentWidget::class.java, PinWidget::class.java, DueWidget::class.java)
     val actions = listOf(Triple("note", "Ghi chú", R.drawable.w_note), Triple("cam", "Chụp ảnh", R.drawable.w_cam), Triple("rec", "Ghi âm", R.drawable.w_rec))
+    /** Tên và công dụng, cho danh sách thêm widget trong Cài đặt. */
+    val menu = listOf(Triple(QuickWidget::class.java, "Ghi nhanh", "Một ô, chạm là ghi"), Triple(BarWidget::class.java, "Thanh ghi nhớ", "Chụp ảnh, ghi chú, ghi âm, tìm kiếm"), Triple(RecentWidget::class.java, "Gần đây", "Ghi nhớ mới lưu"), Triple(PinWidget::class.java, "Đã ghim", "Ghi nhớ đã ghim, chọn được nhóm"), Triple(DueWidget::class.java, "Cần xem lại", "Lời nhắc đến hạn và trong 7 ngày tới"))
     private var job: Job? = null
 
     fun ids(c: Context) = AppWidgetManager.getInstance(c).let { m -> kinds.flatMap { m.getAppWidgetIds(ComponentName(c, it)).toList() } }
@@ -73,7 +75,7 @@ object Widgets {
         val m = AppWidgetManager.getInstance(app)
         val kind = m.getAppWidgetInfo(id)?.provider?.className ?: return
         val o = m.getAppWidgetOptions(id)
-        val views = if (kind == QuickWidget::class.java.name || kind == BarWidget::class.java.name) build(app, id, kind, 0) else {
+        val views = if (kind == QuickWidget::class.java.name) build(app, id, kind, 0) else {
             // Vẽ cho đúng từng cỡ launcher báo: dọc và ngang có chiều cao khác nhau.
             @Suppress("DEPRECATION") val sizes = if (Build.VERSION.SDK_INT >= 31) o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES).orEmpty() else emptyList()
             if (Build.VERSION.SDK_INT >= 31 && sizes.isNotEmpty()) RemoteViews(sizes.distinct().take(16).associateWith { build(app, id, kind, it.height.toInt()) })
@@ -108,6 +110,9 @@ object Widgets {
             }
             BarWidget::class.java.name -> RemoteViews(pk, R.layout.w_bar).apply {
                 paint(this, f)
+                // Đủ cao và chữ máy không quá lớn thì có tên dưới hình, để không phải đoán.
+                val words = height >= 78 && app.resources.configuration.fontScale <= 1.3f
+                listOf(R.id.w_cam_t, R.id.w_note_t, R.id.w_rec_t, R.id.w_find_t).forEach { setViewVisibility(it, if (words) View.VISIBLE else View.GONE) }
                 listOf(R.id.w_cam to "cam", R.id.w_note to "note", R.id.w_rec to "rec", R.id.w_find to "find").forEach { (v, a) -> setOnClickPendingIntent(v, go(app, id, "lam/$a")) }
             }
             else -> {
@@ -132,7 +137,7 @@ object Widgets {
 
     private fun row(app: App, id: Int, f: WidgetConf, x: Full, open: Boolean, due: Boolean) = RemoteViews(app.packageName, R.layout.w_row).apply {
         val a = x.files.firstOrNull()
-        val (icon, kind) = when { a == null -> R.drawable.w_note to "Ghi chú"; a.isImage -> R.drawable.w_image to "Ảnh"; a.isAudio -> R.drawable.w_rec to "Ghi âm"; else -> R.drawable.w_doc to "Tài liệu" }
+        val (icon, kind) = when { a == null -> R.drawable.w_row_note to "Ghi chú"; a.isImage -> R.drawable.w_row_image to "Ảnh"; a.isAudio -> R.drawable.w_row_rec to "Ghi âm"; else -> R.drawable.w_row_doc to "Tài liệu" }
         setImageViewResource(R.id.w_icon, icon)
         // Ghi nhớ riêng tư luôn ẩn, kể cả khi widget cho hiện nội dung.
         setTextViewText(R.id.w_text, if (open && !x.note.isPrivate) x.name else "$kind, nội dung đang ẩn")
@@ -140,7 +145,7 @@ object Widgets {
         setTextViewText(R.id.w_date, SimpleDateFormat(if (due) "dd/MM HH:mm" else "dd/MM", Locale.US).format(Date(t)))
         val sp = if (f.big) 17f else 14f
         setTextViewTextSize(R.id.w_text, TypedValue.COMPLEX_UNIT_SP, sp); setTextViewTextSize(R.id.w_date, TypedValue.COMPLEX_UNIT_SP, sp - 2)
-        if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) Color.WHITE else INK); setTextColor(R.id.w_date, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()); setInt(R.id.w_icon, "setColorFilter", if (d) 0xFFC9CBFF.toInt() else 0xFF3A3EA8.toInt()) }
+        if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) Color.WHITE else INK); setTextColor(R.id.w_date, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }
         // Khóa bằng id ghi nhớ, không bằng vị trí trong danh sách.
         setOnClickPendingIntent(R.id.w_row, go(app, id, "nhac/${x.note.id}"))
     }

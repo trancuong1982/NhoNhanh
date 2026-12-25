@@ -74,7 +74,9 @@ class CapNhatTest {
     @Test fun caiDatDuMucVaMoDuocNhom() {
         ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("settings") }) } }
         ui.waitUntil(10_000) { ui.onAllNodesWithText("8 nhóm", substring = true).fetchSemanticsNodes().isNotEmpty() }; chup("52-cai-dat-tren")
-        listOf("Sao lưu và khôi phục", "Khóa app", "Mở trang tải").forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }; chup("53-cai-dat-duoi")
+        listOf("Sao lưu và khôi phục", "Khóa app", "Thêm widget ra màn hình chính", "Kiểm tra bản mới", "Mở trang tải").forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }; chup("53-cai-dat-duoi")
+        val y = listOf("Ghi nhớ", "Tổng quan và tìm kiếm", "Dữ liệu và riêng tư", "Widget", "Cập nhật", "Giới thiệu").map { t -> ui.onAllNodes(hasText(t) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading)).fetchSemanticsNodes().single().positionInRoot.y }; assertEquals("sáu mục đúng thứ tự", y.sorted(), y)
+        ui.onNodeWithText("Thêm widget ra màn hình chính").performScrollTo().performClick(); ui.onNodeWithText("Đóng").assertIsDisplayed(); chup("77-them-widget"); ui.onNodeWithText("Đóng").performClick()
         ui.onNodeWithText("Nhóm").performScrollTo().performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("Thêm nhóm").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithContentDescription("Quay lại").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("Kiểm tra bản mới").fetchSemanticsNodes().isNotEmpty() }
     }

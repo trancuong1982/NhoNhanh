@@ -112,7 +112,8 @@ class GiaoDienTest {
             assertTrue("cấu hình từng widget độc lập", chu(ve(901, lop[0])).none { "Lương" in it })
             assertTrue("thấp thì bớt dòng", chu(ve(902, lop[0], 80)).count { it.contains("/") } < chu(ve(902, lop[0], 220)).count { it.contains("/") } || chu(ve(902, lop[0], 80)).count { it.contains("/") } == 1)
             ui.runOnUiThread { app.lock.set(true) }; assertTrue("khóa app thì ẩn hết", chu(ve(902, lop[0])).none { "Lương" in it }); ui.runOnUiThread { app.lock.set(false) }
-            ve(901, QuickWidget::class.java); ve(901, BarWidget::class.java)
+            ve(901, QuickWidget::class.java); assertTrue("thanh thấp chỉ có hình", chu(ve(901, BarWidget::class.java, 50)).isEmpty()); assertEquals("thanh cao có tên từng nút", listOf("Chụp ảnh", "Ghi chú", "Ghi âm", "Tìm kiếm"), chu(ve(901, BarWidget::class.java, 100)))
+            assertEquals(5, Widgets.menu.map { it.first }.toSet().size)
         } finally { ui.runOnUiThread { app.lock.set(false) }; WidgetConf(app, 902).clear(); runBlocking { app.repo.purge(a); app.repo.purge(b) } }
     }
     @Test fun widgetThatTuDoiTheoNgay() {
@@ -137,6 +138,25 @@ class GiaoDienTest {
             ui.runOnUiThread { app.lock.set(true) }; cho { thay(1).none { "két" in it } }; ui.runOnUiThread { app.lock.set(false) }; cho { thay(1).any { "két" in it } }
             runBlocking { app.repo.purge(id) }; cho { thay(1).none { "két" in it } }
         } finally { ui.runOnUiThread { app.lock.set(false) }; chu.deleteHost(); runBlocking { app.repo.purge(id) } }
+    }
+    /** Năm widget ở nhiều cỡ, sáng và tối, để xem bằng mắt và bắt dòng bị cắt. */
+    @Test fun namWidgetNhieuCo() {
+        val han = System.currentTimeMillis() + 2 * 86_400_000L
+        val ds = runBlocking { listOf("Mã tủ đồ phòng tập 4471", "Bảo hành máy giặt tới tháng 11, nhớ mang theo hóa đơn gốc", "Hộ chiếu gia đình", "Gọi lại cho chị Lan", "Vé tàu Đà Nẵng", "Ý tưởng góc làm việc", "Số khung xe").mapIndexed { i, t -> app.repo.newDraft().also { app.repo.save(it, t, "z"); app.repo.edit(it) { n -> n.copy(pinned = i < 4) }; if (i < 3) app.repo.remind(it, Plan(han + i, Repeat.NONE, han + i)) } } }
+        val lop = listOf(QuickWidget::class.java to (72 to 72), BarWidget::class.java to (320 to 56), BarWidget::class.java to (320 to 100), RecentWidget::class.java to (320 to 110), PinWidget::class.java to (250 to 180), DueWidget::class.java to (180 to 160))
+        try { for (theme in 1..2) {
+            lop.forEachIndexed { i, _ -> WidgetConf(app, 910 + i).apply { show = true; this.theme = theme; big = i == 4 } }
+            val ve = runBlocking { lop.mapIndexed { i, (k, c) -> Widgets.build(app, 910 + i, k.name, c.second) } }
+            ui.activityRule.scenario.onActivity { a ->
+                val d = a.resources.displayMetrics.density; val cot = android.widget.LinearLayout(a).apply { orientation = 1; setPadding(40, 100, 40, 0); setBackgroundColor(if (theme == 1) 0xFF8FA3B8.toInt() else 0xFF30343C.toInt()) }
+                ve.forEachIndexed { i, rv -> val c = lop[i].second; val o = FrameLayout(a); o.addView(rv.apply(app, o)); cot.addView(o, android.widget.LinearLayout.LayoutParams((c.first * d).toInt(), (c.second * d).toInt()).apply { bottomMargin = 24 }) }
+                a.setContentView(cot)
+            }
+            chup("${74 + theme}-nam-widget-${if (theme == 1) "sang" else "toi"}")
+            // Dòng nào đã vẽ thì phải nằm trọn trong khung widget.
+            ui.runOnUiThread { fun xet(v: View, khung: View) { val r = android.graphics.Rect(); if (v.id == R.id.w_row) { assertTrue(v.getGlobalVisibleRect(r)); assertEquals("dòng bị cắt ở cỡ ${khung.height}", v.height, r.height()) }; if (v is ViewGroup) (0 until v.childCount).forEach { xet(v.getChildAt(it), khung) } }
+                val goc = ui.activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup; (0 until goc.childCount).forEach { xet(goc.getChildAt(it), goc.getChildAt(it)) } }
+        } } finally { lop.indices.forEach { WidgetConf(app, 910 + it).clear() }; runBlocking { ds.forEach { app.repo.purge(it) } } }
     }
     @Test fun khoaMaMayKhongCoKhoaManHinhThiKhongMo() {
         org.junit.Assume.assumeFalse(app.lock.available()); app.lock.locked.value = true
