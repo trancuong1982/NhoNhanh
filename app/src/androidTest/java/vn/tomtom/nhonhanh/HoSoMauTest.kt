@@ -70,7 +70,7 @@ class HoSoMauTest {
         r.purge(a); r.purge(b); r.purge(c); assertEquals(0, r.dao.folders().first().first { it.d.id == xe }.n)
     }
     @Test fun biaBiXoaThiHoSoVanMo() = runBlocking {
-        val a = r.newDraft(); r.attach(a, tep("bia.png", "bia")).getOrThrow(); r.save(a, "Có bìa", ""); val d = hoSo("Thử bìa"); r.link(d, listOf(a)); r.editDossier(d) { it.copy(cover = r.dao.get(a)!!.files[0].id) }; r.purge(a)
+        val a = r.newDraft(); r.attach(a, tep("bia.png", "bia")).getOrThrow(); r.save(a, "Có bìa", ""); val d = hoSo("Thử bìa"); r.link(d, listOf(a)); val tepBia = r.dao.get(a)!!.files[0].id; r.editDossier(d) { it.copy(cover = tepBia) }; r.purge(a)
         r.dao.folders().first().single().let { assertNull(it.face); assertNull(it.d.cover); assertEquals(0, it.n) }
     }
     @Test fun timVaLocTrongHoSo() = runBlocking {
