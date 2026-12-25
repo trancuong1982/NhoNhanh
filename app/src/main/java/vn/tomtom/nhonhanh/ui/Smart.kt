@@ -81,7 +81,6 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (String, Int) -> Unit, remind: (Long) -> Unit, edit: () -> Unit) {
     val ctx = LocalContext.current
@@ -90,7 +89,7 @@ private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (Strin
     val (icon, hue) = face(f.kind)
     val at = full.files.indexOfFirst { it.id == f.file }
     val src = full.files.getOrNull(at)
-    val from = when { src == null -> if (f.file == null && !x.sure) "trong ghi chú" else null; src.isPdf -> "PDF trang ${f.page + 1}"; src.isAudio -> "tóm tắt ghi âm"; full.files.count { it.isImage } > 1 -> "ảnh ${full.files.filter { it.isImage }.indexOf(src) + 1}"; else -> "trong ảnh" }
+    val from = when { src == null -> null; src.isPdf -> "PDF trang ${f.page + 1}"; src.isAudio -> "tóm tắt ghi âm"; full.files.count { it.isImage } > 1 -> "ảnh ${full.files.filter { it.isImage }.indexOf(src) + 1}"; else -> "trong ảnh" }
     val day = if (f.kind == FactKind.DATE && x.doubt == null) Facts.day(f.value) else null
     val (label, act) = when {
         x.doubt != null && !locked -> "Kiểm lại" to edit
@@ -101,16 +100,16 @@ private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (Strin
         day != null && day.isAfter(LocalDate.now()) && !locked -> "Tạo nhắc" to { remind(day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
         else -> "Sao chép" to { copyText(ctx, f.value) }
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(24.dp), tint = hue.ink())
-        // Chữ lớn thì nút tự xuống dòng dưới, giá trị luôn hiện đủ.
-        FlowRow(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Arrangement.Center) {
-            Column(Modifier.weight(1f).widthIn(min = 150.dp).align(Alignment.CenterVertically)) {
-                Text(f.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Text(listOfNotNull(if (x.sure) "Đã xác nhận" else "Gợi ý", f.label.replaceFirstChar { it.lowercase() }, x.doubt?.lowercase(), from).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            FilledTonalButton(act, Modifier.align(Alignment.CenterVertically).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(label) }
+        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        @Composable fun words(m: Modifier) = Column(m) {
+            Text(f.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(listOfNotNull(if (x.sure) "Đã xác nhận" else "Gợi ý", f.label.replaceFirstChar { it.lowercase() }, x.doubt?.lowercase(), from).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        @Composable fun button() = FilledTonalButton(act, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(label) }
+        // Chữ rất lớn thì nút xuống dưới, để giá trị luôn hiện đủ. Còn lại mọi dòng thẳng hàng như nhau.
+        if (big) Column(Modifier.weight(1f)) { words(Modifier); button() } else { words(Modifier.weight(1f)); button() }
         Box {
             IconBtn(Ic.more, "Tùy chọn cho ${f.value}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
             DropdownMenu(menu, { menu = false }) {

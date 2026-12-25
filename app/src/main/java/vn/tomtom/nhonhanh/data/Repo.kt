@@ -495,21 +495,25 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         val ways = listOf(terms) + Text.spellings(q)
         val found = LinkedHashMap<String, Meta>(); ways.forEach { w -> full(w, groups).forEach { found.putIfAbsent(it.id, it) } }
         val near = LinkedHashSet<String>(); val marks = ArrayList(ways.flatten().distinct())
+        // Xếp hạng theo cách viết đã khớp; gần đúng thì theo từ thật giống nhất, cùng một thang điểm.
+        var ranked = ways
         if (found.isEmpty()) {
-            var left: Set<String>? = null
+            var left: Set<String>? = null; val best = ArrayList<Term>()
             for (t in terms) {
                 val a = alike(t); val ids = dao.ids(Text.match(listOf(t))).toHashSet()
-                a.forEach { w -> val x = dao.ids("\"$w\""); if (x.isNotEmpty()) { ids += x; near += w; marks += Term(w, true) } }
+                a.forEach { w -> val x = dao.ids("\"$w\""); if (x.isNotEmpty()) { if (best.size == terms.indexOf(t)) best += Term(w, false); ids += x; near += w; marks += Term(w, true) } }
+                if (best.size == terms.indexOf(t)) best += t
                 left = left?.intersect(ids) ?: ids
                 if (left.isEmpty()) break
             }
+            ranked = listOf(best)
             if (near.isNotEmpty() && !left.isNullOrEmpty()) { val ids = left; dao.metas().forEach { if (it.id in ids) found[it.id] = it } }
         }
         val all = found.values.filter(::ok)
         val order = if (f.newest) all.sortedByDescending { it.createdAt } else {
             val s = HashMap<String, Int>()
             suspend fun give(n: Int, ids: suspend () -> List<String>) = ids().toHashSet().forEach { s[it] = (s[it] ?: 0) + n }
-            if (near.isEmpty()) ways.forEachIndexed { i, w ->
+            ranked.forEachIndexed { i, w ->
                 val m = Text.match(w); val whole = w.joinToString(" ") { "\"${it.text}\"" }
                 give(100) { dao.inTitle(m) }; give(80) { dao.inTags(m) }; give(30) { dao.inBody(m) }; give(10) { dao.inFiles(m) }
                 give(400) { dao.ids(whole) }
@@ -517,7 +521,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             }
             all.sortedWith(compareByDescending<Meta> { s[it.id] ?: 0 }.thenByDescending { it.createdAt })
         }
-        val used = if (near.isEmpty()) emptyList() else near.toList()
+        val used = if (found.isEmpty()) emptyList() else near.toList()
         Found(all.size, load(order).map { n -> locate(n, if (near.isNotEmpty()) marks else ways.singleOrNull() ?: ways.firstOrNull { covers(n, it) } ?: marks, groups).copy(marks = marks) }, used)
     }
 

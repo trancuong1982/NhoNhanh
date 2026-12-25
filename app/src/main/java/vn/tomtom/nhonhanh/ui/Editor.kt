@@ -247,17 +247,14 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             }
             Missing(app, id, intake)
             if (!bare) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
-            OutlinedTextField(body, { if (!lock) body = it }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = lock, label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(body, { if (!lock) body = it }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = lock, label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest))
             // Bấm Ghi chú là gõ được ngay, không phải chạm thêm vào ô.
             LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.SLATE.ink()) }, enabled = !lock)
-                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.PURPLE.ink()) }, enabled = !lock)
-                AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.BLUE.ink()) }, enabled = !lock)
-                AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.TEAL.ink()) }, enabled = !lock)
-                AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Thêm tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
-                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
-            }
+            // Sáu công cụ trong một khối: chữ thường thì một hàng, chữ lớn thì tự chia hàng.
+            Tools(!lock, listOf(
+                Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.PURPLE, "Nói") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.TEAL, "Chọn ảnh") { pickImages() },
+                Tool(Ic.file, Hue.GREEN, "Thêm tệp") { docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
                 AssistChip({ details = !details }, { Text(if (details) "Thu gọn" else "Tiêu đề, tag") }, leadingIcon = { Icon(Ic.tag, null, Modifier.size(20.dp), tint = Hue.SLATE.ink()) })
@@ -275,6 +272,24 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+private class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val hue: Hue, val label: String, val run: () -> Unit)
+
+@Composable
+private fun Tools(enabled: Boolean, list: List<Tool>) = Panel(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.padding(4.dp)) {
+        val each = maxWidth / 6 / androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val n = if (each >= 48.dp) 6 else if (each >= 26.dp) 3 else 2
+        Column { list.chunked(n).forEach { l -> Row(Modifier.height(IntrinsicSize.Min)) { l.forEach { t ->
+            Surface(t.run, Modifier.weight(1f).fillMaxHeight(), enabled = enabled, shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color.Transparent) {
+                Column(Modifier.heightIn(min = 60.dp).padding(2.dp, 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                    Icon(t.icon, null, Modifier.size(24.dp), tint = if (enabled) t.hue.ink() else MaterialTheme.colorScheme.outline)
+                    Text(t.label, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        } } } }
     }
 }
 
