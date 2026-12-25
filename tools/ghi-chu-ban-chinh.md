@@ -1,6 +1,6 @@
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
-**Mới trong 0.4.1**
+**Mới so với 0.4.0**
 
 - Giao diện mới: màu theo loại nội dung, bộ icon mới, Cài đặt chia theo mục.
 - Kiểm tra bản mới. App chỉ kết nối tới GitHub khi bạn bấm, và không gửi nội dung nào của bạn.

@@ -29,8 +29,10 @@ jobs:
           NN_VC=$VC gradle assembleRelease --no-daemon -q && cp $O ra/1.apk
           # Bản thứ hai chỉ để thử cài đè
           NN_VC=$((VC+1)) gradle assembleRelease --no-daemon -q && cp $O ra/2.apk
+          # Bản giả cũ, số thấp hơn mọi bản đã phát hành: để nút Cập nhật thật nhìn thấy bản Stable thật đang công khai.
+          NN_VC=499 NN_VN=0.3.9 gradle assembleRelease --no-daemon -q && cp $O ra/xua.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
-          for i in 1 2; do
+          for i in 1 2 xua; do
             C=$(${BT}apksigner verify --print-certs ra/$i.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); [ "$C" = "$(cat tools/van-tay-chinh.txt)" ] || { echo "::error::Sai khóa: $C"; exit 1; }
             B=$(${BT}aapt2 dump badging ra/$i.apk); echo "$B" | head -1
             echo "$B" | grep -q "name='vn.tomtom.nhonhanh' " || { echo "::error::Sai mã app"; exit 1; }
@@ -58,8 +60,10 @@ jobs:
           # Bản Stable đang công khai: người dùng thật sẽ cài đè từ đúng tệp này.
           gh release download v0.4.0 -p '*.apk' -O cu.apk
           echo "5eb829745dcbd61fe7194ad1577b6504d4bee1fc52d42ea3ea9241efac894316  cu.apk" | sha256sum -c
+          # Bản Stable mới nhất, lấy không cần đăng nhập, như người dùng.
+          gh api repos/$GH_REPO/releases/latest --jq '.tag_name' | tee the.txt; T=$(cat the.txt); curl -fsSL -o stable.apk https://github.com/$GH_REPO/releases/download/$T/NhoNhanh-${T#v}.apk; sha256sum stable.apk
       - uses: actions/upload-artifact@v4
-        with: { name: ban-thu, path: '*.apk', retention-days: 3 }
+        with: { name: ban-thu, path: '*.*', retention-days: 3 }
   thu:
     needs: [build, lay-ban-thu]
     runs-on: ubuntu-latest
@@ -70,6 +74,8 @@ jobs:
           - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
           - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
           - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/cu.apk ra/1.apk' }
+          - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt' }
+          - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
     steps:
       - uses: actions/checkout@v5

@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""Cập nhật thật từ đầu tới cuối: app cũ hỏi GitHub thật, bấm Cập nhật, trình duyệt tải đúng APK đang công khai, cài đè, ghi nhớ còn nguyên.
+  thu-cap-nhat-that.py ban_cu.apk stable.apk the.txt"""
+import hashlib, sys, time
+from may import *
+cu, stable, the = sys.argv[1], open(sys.argv[2], "rb").read(), open(sys.argv[3]).read().strip(); so = the[1:]; ten = f"NhoNhanh-{so}.apk"; TAI = "/sdcard/Download"
+chuan_bi(); sh(f"rm -f {TAI}/NhoNhanh-*"); adb("uninstall", P, ok=False); adb("install", cu); note("ghi_nho_truoc_cap_nhat")
+# Bỏ các màn chào của Chrome trên máy ảo mới; không đổi đường tải.
+sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS")
+home(); tap("Cài đặt"); wait("Kiểm tra bản mới")
+for _ in range(5):
+    tap("Kiểm tra bản mới"); time.sleep(8)
+    if find(f"Có bản mới {so}"): break
+    print("KQ chưa thấy:", [x for x in texts() if "nối" in x or "GitHub" in x or "phiên bản" in x], flush=True); time.sleep(8)
+wait(f"Có bản mới {so}"); shot("that-1-co-ban-moi"); say(f"hỏi GitHub thật, thấy đúng bản đang công khai: {so}")
+sh("logcat -b events -c"); tap("Cập nhật"); time.sleep(5)
+mo = sh("dumpsys activity activities | grep -m3 'dat=http'"); print("KQ trình duyệt:", mo.strip()[:300], flush=True)
+t = time.time()
+while time.time() - t < 240:
+    l = [x.strip() for x in sh(f"ls {TAI}").splitlines()]
+    if ten in l and not any(x.endswith(".crdownload") for x in l): break
+    c = next((find(x) for x in ("Use without an account", "No thanks", "Got it", "Download anyway", "Keep", "Download", "Continue", "Allow") if find(x)), None)
+    if c: print("KQ bấm trong Chrome:", c, flush=True); sh(f"input tap {c[0]} {c[1]}")
+    time.sleep(3)
+shot("that-2-da-tai"); l = [x.strip() for x in sh(f"ls {TAI}").splitlines()]; assert ten in l, f"LOI: không thấy {ten}: {l} | {texts()}"
+time.sleep(3); adb("pull", f"{TAI}/{ten}", "/tmp/tai.apk"); tai = open("/tmp/tai.apk", "rb").read(); h = hashlib.sha256(tai).hexdigest()
+assert h == hashlib.sha256(stable).hexdigest(), h; say(f"trình duyệt tải đúng APK production, SHA-256 {h}")
+adb("install", "-r", "/tmp/tai.apk"); v = sh(f"dumpsys package {P} | grep -m1 versionName").strip(); assert v == f"versionName={so}", v
+home(); wait("ghi_nho_truoc_cap_nhat"); shot("that-3-sau-cap-nhat"); assert not find("Có bản mới", False); khong_dung(); say(f"cài đè tệp vừa tải, {v}, ghi nhớ còn nguyên, hết mời cập nhật")
+print("CAP NHAT THAT: TAT CA DAT")

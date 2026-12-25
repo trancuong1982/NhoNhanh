@@ -3,6 +3,13 @@ package vn.tomtom.nhonhanh
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.platform.WindowRecomposerFactory
@@ -55,3 +62,29 @@ fun <A : ComponentActivity> AndroidComposeTestRule<*, A>.moManThat(content: @Com
 
 /** Nhấn giữ bằng thời gian thật. */
 fun SemanticsNodeInteraction.nhanGiu(ui: ComposeTestRule) { performTouchInput { down(center) }; Thread.sleep(900); ui.waitForIdle(); performTouchInput { up() } }
+
+/**
+ * Giống StateRestorationTester của khung thử (lưu trạng thái, tháo hẳn màn hình, dựng lại từ trạng thái đã lưu) nhưng chạy trên bộ dựng hình thật.
+ * Bản gốc luôn gọi setContent của khung thử, tức là vẫn dùng bộ dựng hình giả và đồng hồ giả.
+ */
+class DungLaiThat<A : ComponentActivity>(private val ui: AndroidComposeTestRule<*, A>) {
+    private class So(private val goc: SaveableStateRegistry) : SaveableStateRegistry {
+        var hien by mutableStateOf(true)
+        var nay: SaveableStateRegistry = goc
+        fun moi(m: Map<String, List<Any?>>) { nay = SaveableStateRegistry(m) { goc.canBeSaved(it) } }
+        override fun consumeRestored(key: String) = nay.consumeRestored(key)
+        override fun registerProvider(key: String, valueProvider: () -> Any?) = nay.registerProvider(key, valueProvider)
+        override fun canBeSaved(value: Any) = goc.canBeSaved(value)
+        override fun performSave() = nay.performSave()
+    }
+    private var so: So? = null
+    fun setContent(noi: @Composable () -> Unit) = ui.moManThat {
+        val goc = requireNotNull(LocalSaveableStateRegistry.current); val s = remember { So(goc).also { so = it } }
+        CompositionLocalProvider(LocalSaveableStateRegistry provides s) { if (s.hien) noi() }
+    }
+    fun emulateSavedInstanceStateRestore() {
+        val s = requireNotNull(so) { "chưa mở màn" }; var m: Map<String, List<Any?>> = emptyMap()
+        ui.runOnUiThread { m = s.performSave(); s.hien = false }; ui.waitForIdle(); InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        ui.runOnUiThread { s.moi(m); s.hien = true }; ui.waitForIdle()
+    }
+}

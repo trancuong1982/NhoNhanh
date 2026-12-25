@@ -4,6 +4,11 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập. App chỉ dùng Internet khi bạn bấm **Kiểm tra bản mới**: hỏi GitHub số phiên bản, không gửi nội dung nào của bạn.
 
+## Bản 0.4.2
+
+- Kiểm tra bản mới chặt hơn: chỉ nhận đúng thẻ và đúng tệp cài chính thức; trả lời lạ thì báo lỗi, không báo đang mới nhất
+- Gồm toàn bộ thay đổi của 0.4.1 (bản nháp, không phát hành)
+
 ## Bản 0.4.1
 
 - Giao diện mới: màu theo loại nội dung, bộ icon mới, ô Tìm kiếm nổi bật, Cài đặt chia theo mục

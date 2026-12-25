@@ -28,7 +28,7 @@ class Update(c: Context, private val scope: CoroutineScope, private val ask: () 
     private val s = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = s
     /** Bản mới đã biết từ lần bấm trước. Cài xong bản đó thì tự hết. */
-    private val f = MutableStateFlow(p.getString("name", null)?.let { New(it, p.getString("url", "")!!, p.getLong("size", 0)) }?.takeIf { fresh(it) })
+    private val f = MutableStateFlow(p.getString("name", null)?.let { New(it, p.getString("url", "")!!, p.getLong("size", 0)) }?.takeIf { it.url == link(it.name) && fresh(it) })
     val found: StateFlow<New?> = f
 
     fun check() {
@@ -52,16 +52,23 @@ class Update(c: Context, private val scope: CoroutineScope, private val ask: () 
         val trial get() = BuildConfig.APPLICATION_ID.endsWith(".thu")
         private fun fresh(n: New) = Ver.newer(n.name, BuildConfig.VERSION_NAME)
 
-        /** Chỉ nhận tệp APK nằm đúng trong kho của app. */
+        /** Địa chỉ duy nhất được chấp nhận cho một phiên bản: tệp cài chính thức, đúng kho, đúng thẻ, đúng tên. */
+        fun link(name: String) = "$PAGE/download/v$name/NhoNhanh-$name.apk"
+
+        /**
+         * Đọc bản phát hành mới nhất. Bất cứ điều gì lạ (thẻ sai dạng, bản nháp, bản thử, thiếu đúng tệp cài) đều là lỗi phải báo ra,
+         * không được âm thầm coi là đang dùng bản mới nhất.
+         */
         fun parse(s: String): New {
             val j = runCatching { JSONObject(s) }.getOrNull() ?: throw Odd("Trang tải trả lời không đúng dạng. Thử lại sau.")
-            val name = j.optString("tag_name").removePrefix("v")
+            val name = Ver.ofTag(j.optString("tag_name")) ?: throw Odd("Không đọc được số phiên bản mới nhất. Thử lại sau hoặc bấm Mở trang tải.")
+            if (j.optBoolean("draft") || j.optBoolean("prerelease")) throw Odd("Bản mới nhất chưa phát hành chính thức. Thử lại sau.")
             val l = j.optJSONArray("assets")
             for (i in 0 until (l?.length() ?: 0)) {
-                val a = l!!.getJSONObject(i); val u = a.optString("browser_download_url")
-                if (u.startsWith("$PAGE/download/") && u.endsWith(".apk")) return New(name, u, a.optLong("size"))
+                val a = l!!.optJSONObject(i) ?: continue
+                if (a.optString("browser_download_url") == link(name) && a.optString("state", "uploaded") == "uploaded") return New(name, link(name), a.optLong("size"))
             }
-            throw Odd("Bản mới nhất chưa có tệp cài. Thử lại sau.")
+            throw Odd("Bản $name chưa có đúng tệp cài. Thử lại sau hoặc bấm Mở trang tải.")
         }
 
         private fun fetch(): String {

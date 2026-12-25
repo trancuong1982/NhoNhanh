@@ -34,17 +34,30 @@ class CapNhatTest {
     private val dung = "https://github.com/trancuong1982/NhoNhanh/releases/download/v9.9.9/NhoNhanh-9.9.9.apk"
     private fun hoi(f: () -> String): Update = runBlocking { Update(app, app.scope, f).also { u -> u.check(); withTimeout(5000) { while (u.state.value == Update.State.Busy) delay(20) } } }
 
+    private fun tep(ban: String) = "https://github.com/trancuong1982/NhoNhanh/releases/download/v$ban/NhoNhanh-$ban.apk"
+    private val nay = BuildConfig.VERSION_NAME.substringBefore('-')
+
     @Test fun coBanMoiThiNhoLaiVaTuHet() {
-        assertEquals(dung, hoi { tra("v9.9.9", "https://github.com/trancuong1982/NhoNhanh/releases/download/v9.9.9/NhoNhanh-9.9.9.json", dung) }.found.value!!.url)
+        // Có lẫn tệp khác thì vẫn chọn đúng tệp cài chính thức.
+        assertEquals(dung, hoi { tra("v9.9.9", dung.replace(".apk", ".json"), dung.replace("9.9.9.apk", "9.9.9-thu.200.apk"), dung) }.found.value!!.url)
         assertEquals("mở lại app vẫn nhớ", "9.9.9", Update(app, app.scope) { "" }.found.value!!.name)
-        hoi { tra("v${BuildConfig.VERSION_NAME.substringBefore('-')}", dung) }.let { assertEquals(Update.State.Latest, it.state.value); assertNull(it.found.value) }
+        hoi { tra("v$nay", tep(nay)) }.let { assertEquals(Update.State.Latest, it.state.value); assertNull(it.found.value) }
         assertNull(Update(app, app.scope) { "" }.found.value)
-        app.getSharedPreferences("cap_nhat", Context.MODE_PRIVATE).edit().putString("name", "0.4.0").putString("url", dung).commit()
-        assertNull("đã cài bản mới hơn thì hết mời", Update(app, app.scope) { "" }.found.value)
+        hoi { tra("v0.4.0", tep("0.4.0")) }.let { assertEquals("bản trên trang cũ hơn máy", Update.State.Latest, it.state.value); assertNull(it.found.value) }
+        fun nho(ten: String, url: String) = app.getSharedPreferences("cap_nhat", Context.MODE_PRIVATE).edit().putString("name", ten).putString("url", url).commit()
+        nho("0.4.0", tep("0.4.0")); assertNull("đã cài bản mới hơn thì hết mời", Update(app, app.scope) { "" }.found.value)
+        nho("9.9.9", "https://example.com/NhoNhanh-9.9.9.apk"); assertNull("liên kết lạ đã lưu cũng không dùng", Update(app, app.scope) { "" }.found.value)
     }
-    @Test fun traLoiLaThiKhongMoi() {
-        listOf<() -> String>({ "" }, { "<html>" }, { "{}" }, { tra("v9.9.9") }, { tra("v9.9.9", "https://example.com/NhoNhanh.apk") }, { tra("v9.9.9", "http://github.com/trancuong1982/NhoNhanh/releases/download/x.apk") },
-            { tra("v9.9.9", "https://github.com/nguoi-khac/NhoNhanh/releases/download/x.apk") }, { throw IOException("mất mạng") }).forEach { f -> val u = hoi(f); assertTrue(u.state.value is Update.State.Failed); assertNull(u.found.value) }
+    /** Mọi câu trả lời lạ phải báo lỗi: không mời cập nhật, và cũng không được nói đang dùng bản mới nhất. */
+    @Test fun traLoiLaPhaiBaoLoi() {
+        val kho = "https://github.com/trancuong1982/NhoNhanh/releases/download"
+        val la = linkedMapOf<String, () -> String>("rỗng" to { "" }, "trang web" to { "<html>" }, "không có gì" to { "{}" }, "không có tệp" to { tra("v9.9.9") }, "mất mạng" to { throw IOException("x") },
+            "bản nháp" to { tra("v9.9.9", dung).replaceFirst("{", """{"draft":true,""") }, "bản xem trước" to { tra("v9.9.9", dung).replaceFirst("{", """{"prerelease":true,""") },
+            "tệp chưa tải lên xong" to { tra("v9.9.9", dung).replace("\"size\"", "\"state\":\"starter\",\"size\"") })
+        listOf("", "9.9.9", "v9.9", "v9.9.9-thu.200", "thu/9.9.9-thu.200", "v9.9.9.9", "v9.x.9", "latest", "v$nay-thu.1").forEach { la["thẻ '$it'"] = { tra(it, "$kho/$it/NhoNhanh-9.9.9.apk", dung) } }
+        listOf("https://example.com/NhoNhanh-9.9.9.apk", dung.replace("https", "http"), dung.replace("trancuong1982", "nguoi-khac"), dung.replace("/NhoNhanh/", "/KhoKhac/"), "$kho/thu%2F9.9.9-thu.200/NhoNhanh-9.9.9-thu.200.apk",
+            "$kho/v9.9.9/NhoNhanh-9.9.9-thu.200.apk", "$kho/v9.9.8/NhoNhanh-9.9.9.apk", "$kho/v9.9.9/NhoNhanh-9.9.8.apk", "$kho/v9.9.9/../../../../../ai/do.apk", "$dung?x=1", "$dung.exe", " $dung", "https://github.com.example.com/trancuong1982/NhoNhanh/releases/download/v9.9.9/NhoNhanh-9.9.9.apk").forEach { la["tệp $it"] = { tra("v9.9.9", it) } }
+        la.forEach { (ten, f) -> val u = hoi(f); assertTrue("$ten: ${u.state.value}", u.state.value is Update.State.Failed); assertNull(ten, u.found.value) }
     }
     @Test fun loiMangKhongLamMatBanDaBiet() { hoi { tra("v9.9.9", dung) }; val u = hoi { throw IOException() }; assertEquals("9.9.9", u.found.value!!.name) }
 

@@ -12,7 +12,6 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
@@ -39,8 +38,8 @@ class MatKhauTest {
     private val chu = object : ActivityResultRegistryOwner { override val activityResultRegistry = so }
     private val f = File(File(app.cacheDir, "cam").apply { mkdirs() }, "mk-${System.nanoTime()}.nnbk").apply { writeBytes(ByteArray(0)) }
     private val u: Uri = FileProvider.getUriForFile(app, "${app.packageName}.files", f)
-    private fun mo() = StateRestorationTester(ui).also { app.backupJob.state.value = ""; it.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides chu) { NhoTheme { BackupScreen(app) {} } } } }
-    private fun go(p: String) { ui.onAllNodes(hasSetTextAction())[0].performTextInput(p); ui.onAllNodes(hasSetTextAction())[1].performTextInput(p) }
+    private fun mo() = DungLaiThat(ui).also { app.backupJob.state.value = ""; it.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides chu) { NhoTheme { BackupScreen(app) {} } } } }
+    private fun go(p: String) { ui.waitUntil(10_000) { ui.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size == 2 }; ui.onAllNodes(hasSetTextAction())[0].performTextInput(p); ui.onAllNodes(hasSetTextAction())[1].performTextInput(p) }
     private fun tra(x: Uri?) = ui.runOnUiThread { assertTrue("chưa mở trình chọn", ma >= 0); so.dispatchResult(ma, if (x == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, x?.let { Intent().setData(it) }); Unit }
     private fun cho(s: String) = ui.waitUntil(60_000) { ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty() }
     @After fun don() { app.backupJob.state.value = ""; f.delete() }
@@ -57,12 +56,12 @@ class MatKhauTest {
         t.emulateSavedInstanceStateRestore(); tra(u); cho("Nhập lại mật khẩu"); ui.onAllNodesWithText("Đóng")[0].performClick(); cho("Đã hủy sao lưu"); assertEquals(0L, f.length())
     }
     @Test fun daXacNhanKhongMatKhauThiVanGiuLuaChon() {
-        val t = mo(); ui.onNodeWithText("Sao lưu không mật khẩu").performClick(); ui.onNodeWithText("Vẫn sao lưu").performClick(); ui.waitForIdle()
+        val t = mo(); ui.onNodeWithText("Sao lưu không mật khẩu").performClick(); cho("Vẫn sao lưu"); ui.onNodeWithText("Vẫn sao lưu").performClick(); ui.waitForIdle()
         t.emulateSavedInstanceStateRestore(); tra(u); cho("Đã sao lưu đủ"); assertFalse(Backup.encrypted(f))
     }
     /** Từng xác nhận bản không mật khẩu rồi đổi ý: lựa chọn cũ không được dính sang lần sau. */
     @Test fun luaChonKhongMatKhauKhongDinhSangLanSau() {
-        val t = mo(); ui.onNodeWithText("Sao lưu không mật khẩu").performClick(); ui.onNodeWithText("Vẫn sao lưu").performClick(); ui.waitForIdle(); tra(null); ui.waitForIdle()
+        val t = mo(); ui.onNodeWithText("Sao lưu không mật khẩu").performClick(); cho("Vẫn sao lưu"); ui.onNodeWithText("Vẫn sao lưu").performClick(); ui.waitForIdle(); tra(null); ui.waitForIdle()
         ui.onNodeWithText("Sao lưu có mật khẩu").performClick(); go("matkhau2027"); ui.onNodeWithText("Tiếp tục").performClick(); ui.waitForIdle(); t.emulateSavedInstanceStateRestore(); tra(u); cho("Nhập lại mật khẩu"); assertEquals(0L, f.length())
     }
     @Test fun matKhauKhongNamTrongTrangThaiLuuKhiDangNhap() = khongLuu(false)
