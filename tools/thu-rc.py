@@ -71,7 +71,11 @@ def da_huy():
 def khong_giu():
     bat_lai(1)
     def kt(f=lambda: None):
-        def g(): time.sleep(1); assert da_huy(), "màn hình chưa bị hủy, ca thử không có giá trị"; f()
+        def g():
+            # Android tự hủy màn hình khi máy rảnh, máy ảo chậm có lúc quá một giây. Vẫn bắt buộc phải bị hủy thì ca thử mới có giá trị.
+            t = time.time()
+            while not da_huy() and time.time() - t < 30: time.sleep(1)
+            assert da_huy(), "màn hình chưa bị hủy sau 30 giây, ca thử không có giá trị"; f()
         return g
     ca("Don't keep activities", kt()); ca("Don't keep activities và xoay", kt(lambda: (xoay(), thang()))); bat_lai(0)
 def ca_khoa():
