@@ -61,7 +61,7 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
         }
         Head("Tổng quan và tìm kiếm")
         Panel {
-            Toggle(Ic.history, Hue.TEAL, "Hiện Đã xem gần đây", "Trên trang Tổng quan", seen) { app.prefs.setShowSeen(it) }
+            Toggle(Ic.history, Hue.TEAL, "Hiện mục Tiếp tục", "Ghi nhớ vừa xem, ở đầu trang Tổng quan", seen) { app.prefs.setShowSeen(it) }
             Split()
             Toggle(Ic.find, Hue.INDIGO, "Nhớ từ khóa đã tìm", "Tắt là xóa luôn các từ khóa đã lưu", keep) { app.prefs.setKeepSearch(it) }
         }
@@ -153,7 +153,7 @@ internal fun Groups(app: App, back: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(title: String, start: String, close: () -> Unit, ok: (String) -> Unit) {
+fun NameDialog(title: String, start: String, close: () -> Unit, ok: (String) -> Unit) {
     var n by remember { mutableStateOf(start) }
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { OutlinedTextField(n, { n = it.take(40) }, singleLine = true, label = { Text("Tên nhóm") }) },
         confirmButton = { TextButton({ ok(n) }, enabled = n.isNotBlank()) { Text("Lưu") } }, dismissButton = { TextButton(close) { Text("Đóng") } })

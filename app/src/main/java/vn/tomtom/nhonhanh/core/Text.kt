@@ -26,6 +26,50 @@ object Text {
         return b.toString().trim()
     }
 
+    // Số viết tách nhóm: 0903 123 456, 3.400.000. Ngày có dấu gạch chéo không tính.
+    private val split = Regex("\\d+(?:[ .,-]\\d+)+")
+
+    /** Bản ghi vào chỉ mục tìm: như index, thêm dạng viết liền của số bị tách nhóm, để gõ cách nào cũng thấy. */
+    fun book(s: String): String {
+        val more = split.findAll(s).map { m -> m.value.filter { it.isDigit() } }.filter { it.length in 6..20 }.distinct().toList()
+        return if (more.isEmpty()) index(s) else index(s) + " " + more.joinToString(" ")
+    }
+
+    /**
+     * Cách viết khác của cùng từ khóa, chỉ khác chỗ có dấu cách: "0903 123 456" với "0903123456", "ABX778899" với "ABX 778899".
+     * Đây vẫn là khớp đúng, không phải gần đúng. Có ngoặc kép thì tôn trọng nguyên văn.
+     */
+    fun spellings(q: String): List<List<Term>> {
+        if ('"' in q || '“' in q) return emptyList()
+        val now = terms(q)
+        val glued = terms(split.replace(q) { m -> m.value.filter { it.isDigit() }.takeIf { it.length in 6..20 } ?: m.value })
+        val apart = now.map { t -> Regex("([a-z]{2,})(\\d{2,})").matchEntire(t.text)?.let { Term(it.groupValues[1] + " " + it.groupValues[2], false) } ?: t }
+        val joined = ArrayList<Term>().apply {
+            for (t in glued) { val l = lastOrNull(); if (l != null && l.text.matches(Regex("[a-z]{2,}")) && t.text.matches(Regex("\\d{2,}[a-z]*"))) set(size - 1, Term(l.text + t.text, false)) else add(t) }
+        }
+        return listOf(glued, apart, joined).filter { it != now }.distinct()
+    }
+
+    /** Khoảng cách gõ sai: thêm, bớt, thay hoặc đảo hai ký tự kề nhau đều tính một. Trả về lớn hơn max ngay khi chắc chắn vượt. */
+    fun typos(a: String, b: String, max: Int): Int {
+        if (kotlin.math.abs(a.length - b.length) > max) return max + 1
+        var p2 = IntArray(b.length + 1); var p = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val c = IntArray(b.length + 1); c[0] = i; var low = i
+            for (j in 1..b.length) {
+                c[j] = minOf(p[j] + 1, c[j - 1] + 1, p[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) c[j] = minOf(c[j], p2[j - 2] + 1)
+                low = minOf(low, c[j])
+            }
+            if (low > max) return max + 1
+            p2 = p; p = c
+        }
+        return p[b.length]
+    }
+
+    /** Số lỗi gõ được bỏ qua. Chỉ cho từ dài toàn chữ cái; số, mã, ngày, tiền luôn phải khớp đúng. */
+    fun slack(t: Term): Int = if (t.exact || t.text.length < 5 || !t.text.all { it in 'a'..'z' }) 0 else if (t.text.length < 9) 1 else 2
+
     /** Các cụm cần khớp. Trong ngoặc kép là nguyên cụm; ngoài ngoặc, mỗi từ là một cụm. */
     fun terms(q: String): List<Term> {
         val out = ArrayList<Term>()
@@ -37,9 +81,8 @@ object Text {
     }
 
     /** Câu lệnh MATCH cho FTS4. Rỗng nghĩa là không có gì để tìm. */
-    fun match(q: String): String = terms(q).joinToString(" ") { t ->
-        if (t.exact) "\"${t.text}\"" else "\"${t.text}*\""
-    }
+    fun match(q: String): String = match(terms(q))
+    fun match(l: List<Term>): String = l.joinToString(" ") { t -> if (t.exact) "\"${t.text}\"" else "\"${t.text}*\"" }
 
     /** Vị trí các đoạn khớp trong văn bản gốc (để tô sáng), tính từ đầu từ. */
     fun hits(original: String, terms: List<Term>): List<IntRange> {
@@ -68,6 +111,9 @@ object Text {
                 p = folded.indexOf(t.text, p + 1)
             }
         }
+        // Từ khóa là số viết liền, trong bài lại viết tách nhóm: tô cả nhóm số đó.
+        val num = terms.filter { it.text.length >= 6 && it.text.all { c -> c.isDigit() } }
+        if (num.isNotEmpty()) for (m in split.findAll(original)) { val d = m.value.filter { it.isDigit() }; if (num.any { if (it.exact) d == it.text else d.startsWith(it.text) }) found += m.range }
         return merge(found)
     }
 

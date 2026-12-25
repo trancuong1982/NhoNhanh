@@ -139,6 +139,30 @@ data class Reminder(
     companion object { fun of(id: String, p: Plan) = Reminder(id, p.base, p.repeat.name, p.at, p.snooze, p.due, p.dueAt, p.zone) }
 }
 
+/**
+ * Thông tin người dùng đã xác nhận, đã sửa hoặc đã ẩn. Thông tin máy tự nhận ra mà chưa ai bấm thì KHÔNG lưu, chỉ hiện là gợi ý.
+ * raw: đúng chữ trong nguồn lúc nhận ra, để biết gợi ý nào đã được xử lý. attachmentId và page: nguồn; tệp nguồn bị bỏ thì còn giá trị, mất chỗ xem lại.
+ */
+@Entity(tableName = "fact",
+    foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["attachmentId"], onDelete = ForeignKey.SET_NULL)],
+    indices = [Index("noteId"), Index("attachmentId")])
+data class Known(
+    @PrimaryKey val id: String,
+    val noteId: String,
+    val kind: String,
+    val label: String,
+    val value: String,
+    val raw: String,
+    val attachmentId: String?,
+    val page: Int,
+    val state: String = OK,
+    val createdAt: Long,
+) {
+    val key get() = vn.tomtom.nhonhanh.core.Facts.key(kind, raw)
+    companion object { const val OK = "ok"; const val HIDDEN = "hidden" }
+}
+
 @Fts4(notIndexed = ["noteId"])
 @Entity(tableName = "note_fts")
 data class NoteFts(val noteId: String, val title: String, val tags: String, val body: String, val files: String)
@@ -198,6 +222,18 @@ interface NoteDao {
 
     @Query(META + " AND n.id IN (SELECT noteId FROM note_fts WHERE note_fts MATCH :q)") suspend fun matches(q: String): List<Meta>
     @Query(META) suspend fun metas(): List<Meta>
+    @Query("SELECT noteId FROM note_fts WHERE note_fts MATCH :q") suspend fun ids(q: String): List<String>
+    @Query("SELECT id FROM note WHERE collectionId=:id") suspend fun inGroup(id: String): List<String>
+    @Query("SELECT * FROM collection ORDER BY position, name") suspend fun groups(): List<Collection>
+    /** Kho từ của chỉ mục, để tìm gần đúng. */
+    @RawQuery suspend fun words(q: androidx.sqlite.db.SupportSQLiteQuery): List<String>
+
+    @Query("SELECT * FROM fact WHERE noteId=:id ORDER BY createdAt") fun watchFacts(id: String): Flow<List<Known>>
+    @Query("SELECT * FROM fact WHERE noteId=:id ORDER BY createdAt") suspend fun facts(id: String): List<Known>
+    @Query("SELECT * FROM fact WHERE id=:id") suspend fun fact(id: String): Known?
+    @Upsert suspend fun put(f: Known)
+    @Query("DELETE FROM fact WHERE id=:id") suspend fun dropFact(id: String)
+
     @Query("SELECT noteId FROM tag WHERE norm=:norm") suspend fun tagged(norm: String): List<String>
     @Query("SELECT DISTINCT source FROM note WHERE state='saved' AND deletedAt IS NULL AND source<>'' ORDER BY source") fun sources(): Flow<List<String>>
 
@@ -296,13 +332,15 @@ interface NoteDao {
     @Query("DELETE FROM note_fts") suspend fun clearIndexes()
 }
 
-@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
+@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, Known::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
     var valve: Valve? = null; private set
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
+        /** Cách dựng chỉ mục tìm. Đổi cách dựng thì tăng số này, app tự dựng lại lúc mở. Ghi trong chính tệp sổ, nên sổ khôi phục hay quay lại cũng tự biết. */
+        const val INDEX = 2
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
 
         /** 0.1.0 sang 0.2.0. Phần đang sửa dở của ghi nhớ đã lưu được chuyển thành nháp sửa riêng, không mất chữ nào. */
@@ -365,13 +403,25 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        /** 0.4.x sang 0.5.0: chỉ thêm bảng, không đụng dữ liệu cũ. */
+        val M4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE fact (id TEXT NOT NULL, noteId TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, raw TEXT NOT NULL, attachmentId TEXT, page INTEGER NOT NULL, state TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(attachmentId) REFERENCES attachment(id) ON UPDATE NO ACTION ON DELETE SET NULL )""")
+                db.execSQL("CREATE INDEX index_fact_noteId ON fact (noteId)")
+                db.execSQL("CREATE INDEX index_fact_attachmentId ON fact (attachmentId)")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3, M3_4).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4, M4_5).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }
+                /** Bảng nhìn vào kho từ của chỉ mục. Không chứa dữ liệu riêng, dựng lại lúc nào cũng được. */
+                override fun onOpen(db: SupportSQLiteDatabase) { db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS note_words USING fts4aux(note_fts)") }
             }).apply { if (valve != null) { setQueryExecutor(valve); setTransactionExecutor(valve) } }.build().also { it.valve = valve }
         }
     }

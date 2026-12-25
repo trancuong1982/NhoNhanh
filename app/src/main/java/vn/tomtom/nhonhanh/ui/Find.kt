@@ -144,7 +144,6 @@ fun Find(app: App, go: (String) -> Unit) {
         val now = ans?.found
         val h = now?.hits
         val fresh = ans != null && ans.q == q && ans.filter == filter
-        val old = ans?.let { T.terms(it.q) }.orEmpty()
         when {
             !idle && (now == null || (h!!.isEmpty() && !fresh)) -> Text("Đang tìm…", Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             now == null || h == null -> Start(app, collections, { q = it }) { group = it }
@@ -153,7 +152,9 @@ fun Find(app: App, go: (String) -> Unit) {
                 if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
             }
             else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text(if (fresh) "${now.total} kết quả" else "Đang tìm…", color = MaterialTheme.colorScheme.onSurfaceVariant); if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
+                item { Text(if (!fresh) "Đang tìm…" else if (now.near.isEmpty()) "${now.total} kết quả" else "${now.total} kết quả gần đúng", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (fresh && now.near.isNotEmpty()) Notice("Không có ghi nhớ nào khớp đúng “${ans.q.trim()}”. Đây là kết quả gần đúng, theo từ: ${now.near.take(4).joinToString(", ")}.", Modifier.padding(vertical = 6.dp))
+                    if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
                     // Đang tìm từ mới: kết quả cũ mờ đi và không bấm được.
@@ -161,8 +162,8 @@ fun Find(app: App, go: (String) -> Unit) {
                         Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
                             Thumb(app, f.files.firstOrNull { it.id == x.fileId } ?: f.files.firstOrNull(), iconOf(f), Modifier.size(60.dp), hueOf(f))
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                                Text(marked(f.name, old), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                x.snippet?.let { if (it != f.name) Text(marked(it, old), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                                Text(marked(f.name, x.marks), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                x.snippet?.let { if (it != f.name) Text(marked(it, x.marks), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                                 Text(listOfNotNull(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -199,7 +200,7 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
             Text("Nhóm hay dùng", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEach { c -> AssistChip({ group(c.id) }, { Text(c.name) }, leadingIcon = { val (i, h) = faceOf(c.name); Icon(i, null, Modifier.size(18.dp), tint = h.ink()) }) } }
         }
-        Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, nhóm, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Gõ sai nhẹ vẫn gợi ý kết quả gần đúng; riêng số và mã phải gõ đúng. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

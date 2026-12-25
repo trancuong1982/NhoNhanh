@@ -118,9 +118,9 @@ class TienIchTest {
         val mo = mutableStateOf<String?>("view:$id:${f.id}:3:0:"); var hien by mutableStateOf(true)
         ui.moManThat { NhoTheme { if (hien) Main(app, mo) } }; cho("Trang 4 trên 6"); ui.waitUntil(5000) { app.prefs.place(f.id) == 3 }
         hien = false; ui.waitForIdle(); ui.runOnUiThread { mo.value = "do:home" }; hien = true   // như mở lại app
-        cho("Đã xem gần đây"); chup("35-tong-quan-moi"); ui.onNodeWithText("Hợp đồng thuê").performScrollTo().performClick(); cho("đang xem trang 4"); cho("PDF (1)"); chup("36-chi-tiet-theo-loai")
+        cho("Tiếp tục"); chup("35-tong-quan-moi"); ui.onNodeWithText("Hợp đồng thuê").performScrollTo().performClick(); cho("đang xem trang 4"); cho("PDF (1)"); chup("36-chi-tiet-theo-loai")
         ui.onNodeWithContentDescription("PDF hop-dong.pdf").performScrollTo().performClick(); cho("Trang 4 trên 6")
-        app.prefs.setShowSeen(false); ui.runOnUiThread { mo.value = "do:home" }; ui.waitForIdle(); cho("Mới lưu"); ui.onNodeWithText("Đã xem gần đây").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
+        app.prefs.setShowSeen(false); ui.runOnUiThread { mo.value = "do:home" }; ui.waitForIdle(); cho("Mới lưu"); ui.onNodeWithText("Tiếp tục").assertDoesNotExist(); app.prefs.setPlace(f.id, 0)
     }
     @Test fun goiYKhiSoanChamMoiNhan() {
         val id = runBlocking { r.newDraft() }

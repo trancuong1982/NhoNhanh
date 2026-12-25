@@ -98,8 +98,10 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         val raw by app.rawCount.collectAsState()
         if (raw > 0) Notice("$raw bản ghi âm chưa cất được vào ghi nhớ. Tệp gốc vẫn còn trong máy.", action = "Thử lại") { app.retryRaw() }
 
-        val fresh by app.update.found.collectAsState()
-        fresh?.let { n -> UpdateCard(n) }
+        // Mỗi ghi nhớ chỉ hiện một lần trên trang đầu.
+        val b = if (showSeen) seen.take(2) else emptyList(); val ib = b.map { it.note.id }.toSet()
+        val a = pinned.filter { it.note.id !in ib }.take(3); val ia = ib + a.map { it.note.id }
+        if (b.isNotEmpty()) Section(app, "Tiếp tục", b, go, { it.note.viewedAt ?: it.note.createdAt })
         if (due > 0 || drafts.isNotEmpty() || unread.isNotEmpty()) Column {
             Head("Cần xử lý")
             val jobs = ArrayList<Need>()
@@ -110,6 +112,9 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
             if (unread.isNotEmpty()) jobs += Need(Ic.doc, Hue.TEAL, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
             Panel { jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open)) { Chevron() } } }
         }
+        // Có bản mới thì báo ở đây, không chen lên trước việc của người dùng.
+        val fresh by app.update.found.collectAsState()
+        fresh?.let { n -> UpdateCard(n) }
         val all = newest ?: return@Column
         if (all.isEmpty() && pinned.isEmpty() && seen.isEmpty()) {
             Panel(Modifier.fillMaxWidth()) {
@@ -130,12 +135,8 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 if (inbox > 0) AssistChip({ go("lib:in") }, { Text("Dọn Hộp đến ($inbox)") }, leadingIcon = { Icon(Ic.inbox, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) })
             }
         }
-        // Mỗi ghi nhớ chỉ hiện một lần trên trang đầu.
-        val a = pinned.take(3); val ia = a.map { it.note.id }.toSet()
-        val b = if (showSeen) seen.filter { it.note.id !in ia }.take(3) else emptyList(); val ib = ia + b.map { it.note.id }
-        val c = all.filter { it.note.id !in ib }.take(5)
+        val c = all.filter { it.note.id !in ia }.take(5)
         if (a.isNotEmpty()) Section(app, "Đã ghim", a, go, { it.note.createdAt }) { go("lib:pin") }
-        if (b.isNotEmpty()) Section(app, "Đã xem gần đây", b, go, { it.note.viewedAt ?: it.note.createdAt })
         if (c.isNotEmpty()) Section(app, "Mới lưu", c, go, { it.note.createdAt }) { tab("lib") }
     }
 }

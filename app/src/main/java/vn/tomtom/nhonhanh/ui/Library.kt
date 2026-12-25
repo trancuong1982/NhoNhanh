@@ -130,7 +130,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.", Ic.folder)
         fun tap(f: Full) { val i = f.note.id; if (sel.isNotEmpty()) sel = if (i in sel) sel - i else sel + i else go("note:$i") }
         val pad = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp)
-        fun where(f: Full) = (listOf(names[f.note.collectionId] ?: "Hộp đến") + f.tags.take(3).map { "#" + it.name }).joinToString("  ")
+        fun where(f: Full) = (listOf(names[f.note.collectionId] ?: "Hộp đến") + f.tags.take(3).map { "#" + it.name } + listOfNotNull(f.files.map { it.textState }.let { t -> if (TextState.PENDING in t || TextState.RUNNING in t) "đang đọc chữ" else if (TextState.FAILED in t) "chưa đọc được chữ" else null })).joinToString("  ")
         @Composable fun Modifier.pick(f: Full) = selectable(f, sel).combinedClickable(onLongClick = { sel = sel + f.note.id }, onLongClickLabel = "Chọn") { tap(f) }
         if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(list, { it.note.id }) { f ->

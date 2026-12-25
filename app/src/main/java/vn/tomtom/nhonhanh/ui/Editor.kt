@@ -258,25 +258,21 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Thêm tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
                 AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
             }
-            if (!bare && isNew && !lock) Hints(app, full, title, body, collections) { g, t ->
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
+                AssistChip({ details = !details }, { Text(if (details) "Thu gọn" else "Tiêu đề, tag") }, leadingIcon = { Icon(Ic.tag, null, Modifier.size(20.dp), tint = Hue.SLATE.ink()) })
+            }
+            if (!bare && isNew && !lock) Hints(app, full, title, body, collections) { g, t, name ->
+                if (name != null) title = name
                 if (g != null) ui.launch { repo.move(listOf(id), g) }
                 if (t != null) tags = if (tags.isBlank()) t else tags.trimEnd(' ', ',') + ", " + t
             }
-            val chosen = listOfNotNull(full?.note?.collectionId?.let { g -> collections.firstOrNull { it.id == g }?.name }?.let { "Nhóm $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" })
+            val chosen = listOfNotNull(title.takeIf { it.isNotBlank() }?.let { "Tiêu đề: $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" })
             if (!details && !bare && chosen.isNotEmpty()) Text(chosen.joinToString(". "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ details = !details }) { Text(if (details) "Ẩn chi tiết" else "Thêm chi tiết: tiêu đề, nhóm, tag") }
             if (details) {
                 OutlinedTextField(title, { if (!lock) title = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
                 OutlinedTextField(tags, { if (!lock) tags = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
                 if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else Text("Nhóm", style = MaterialTheme.typography.titleSmall)
-                if (!bare) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val cur = full?.note?.collectionId
-                    FilterChip(cur == null, { ui.launch { repo.move(listOf(id), null) } }, { Text("Hộp đến") }, enabled = !lock)
-                    collections.filter { !it.hidden || it.id == cur }.forEach { c ->
-                        FilterChip(cur == c.id, { ui.launch { repo.move(listOf(id), c.id) } }, { Text(c.name) }, enabled = !lock)
-                    }
-                }
             }
         }
     }
@@ -285,7 +281,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
 /** Gợi ý nhóm và tag từ chữ vừa gõ hoặc chữ đọc được trong tệp. Chạm mới nhận, không tự điền. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hints(app: App, full: Full?, title: String, body: String, collections: List<vn.tomtom.nhonhanh.data.Collection>, take: (String?, String?) -> Unit) {
+private fun Hints(app: App, full: Full?, title: String, body: String, collections: List<vn.tomtom.nhonhanh.data.Collection>, take: (String?, String?, String?) -> Unit) {
     val f = full ?: return
     val known by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
     val pieces by remember(f.note.id) { app.repo.dao.watchPieces(f.note.id) }.collectAsState(emptyList())
@@ -295,10 +291,11 @@ private fun Hints(app: App, full: Full?, title: String, body: String, collection
         x = withContext(Dispatchers.Default) { Suggest.of(title, body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name }) }
     }
     val s = x ?: return
-    if (s.collection == null && s.tags.isEmpty()) return
+    if (s.title == null && s.collection == null && s.tags.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        s.collection?.let { c -> SuggestionChip({ take(collections.firstOrNull { it.name == c }?.id, null); x = s.copy(collection = null) }, { Text("Gợi ý nhóm: $c") }) }
-        s.tags.forEach { t -> SuggestionChip({ take(null, t); x = s.copy(tags = s.tags - t) }, { Text("Gợi ý: #$t") }) }
+        s.title?.let { t -> SuggestionChip({ take(null, null, t); x = s.copy(title = null) }, { Text("Gợi ý tiêu đề: $t") }) }
+        s.collection?.let { c -> SuggestionChip({ take(collections.firstOrNull { it.name == c }?.id, null, null); x = s.copy(collection = null) }, { Text("Gợi ý nhóm: $c") }) }
+        s.tags.forEach { t -> SuggestionChip({ take(null, t, null); x = s.copy(tags = s.tags - t) }, { Text("Gợi ý: #$t") }) }
     }
 }
 

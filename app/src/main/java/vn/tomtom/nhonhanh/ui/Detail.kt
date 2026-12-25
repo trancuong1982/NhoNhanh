@@ -58,6 +58,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     var purge by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
+    var preset by remember { mutableStateOf<Long?>(null) }
     var copying by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
     var gone by remember { mutableStateOf(false) }
@@ -74,7 +75,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     if (moving) MoveDialog(collections, { moving = false }) { to -> moving = false; scope.launch { repo.move(listOf(id), to) } }
     if (tagging) TagDialog(app, { tagging = false }) { t -> tagging = false; app.scope.launch { repo.addTags(listOf(id), t) } }
     if (copying) CopyDialog(app, id, { copying = false }) { c -> toast(ctx, "Đang mở bản sao. Sửa ở đây không đổi bản cũ."); go("note:$c") }
-    if (planning) PlanDialog(app, f) { planning = false }
+    if (planning) PlanDialog(app, f, preset) { planning = false; preset = null }
     if (sharing) ShareDialog(f, { sharing = false }) { text, files ->
         sharing = false
         scope.launch { runCatching { share(app, ctx, text, files) }.onFailure { toast(ctx, "Không chia sẻ được") } }
@@ -106,7 +107,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             }
         },
         bottomBar = {
-            Row(Modifier.navigationBarsPadding().padding(16.dp, 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.navigationBarsPadding().padding(12.dp, 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 val p = PaddingValues(6.dp)
                 if (trashed) {
@@ -114,6 +115,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
                 } else {
                     FilledTonalButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
+                    val words = listOf(n.title, n.body).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { pieces.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text } }
+                    FilledTonalButton({ if (words.isEmpty()) toast(ctx, "Ghi nhớ này chưa có chữ để sao chép") else copyText(ctx, words) }, m, contentPadding = p) { Act(Ic.copy, "Sao chép") }
                     FilledTonalButton({ planning = true }, m, contentPadding = p) { Act(Ic.bell, "Nhắc lại") }
                     FilledTonalButton({ sharing = true }, m, contentPadding = p) { Act(Ic.share, "Chia sẻ") }
                 }
@@ -138,7 +141,6 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             if (f.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 f.tags.forEach { Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(10.dp, 6.dp)) } }
             }
-            if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
             if (Checks.has(n.body) || (n.body.isNotBlank() && n.body.trim() != f.name)) Panel(Modifier.fillMaxWidth()) {
                 if (Checks.has(n.body)) Column(Modifier.padding(8.dp)) {
                     n.body.split("\n").forEachIndexed { i, l ->
@@ -151,6 +153,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 } else SelectionContainer { Text(n.body, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
             }
             n.url?.let { u -> OutlinedButton({ openLink(ctx, u) }) { Icon(Ic.link, null); Spacer(Modifier.width(8.dp)); Text("Mở link bằng trình duyệt") } }
+            if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
+            FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { t -> preset = t; planning = true }
             // Xếp theo loại: ảnh, PDF, ghi âm, tệp khác. Chỉ ghi tên loại khi có từ hai loại trở lên.
             val parts = f.files.groupBy { if (it.isImage) 0 else if (it.isPdf) 1 else if (it.isAudio) 2 else 3 }.toSortedMap()
             parts.forEach { (k, l) ->
@@ -167,13 +171,14 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 }
               } }
             }
+            if (!trashed) RelatedPanel(app, f, pieces) { go("note:$it") }
         }
     }
 }
 
 /** Icon trên, chữ dưới: chữ lớn 200% vẫn còn chỗ. */
 @Composable
-private fun Act(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(22.dp)); Text(t) }
+private fun Act(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(22.dp)); Text(t, textAlign = TextAlign.Center) }
 
 @Composable
 private fun FileRow(app: App, a: Attachment) {

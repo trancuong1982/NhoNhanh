@@ -159,6 +159,7 @@ class App : Application() {
             runCatching { repo.copyWaiting() }
             runCatching { RecordService.recover(this@App) }
             read()
+            runCatching { repo.freshenIndex() }
             delay(5000)
             runCatching { repo.sweep() }
         }

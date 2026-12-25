@@ -84,10 +84,10 @@ fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlanDialog(app: App, f: Full, close: () -> Unit) {
+fun PlanDialog(app: App, f: Full, start: Long? = null, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
-    var at by remember { mutableStateOf(old?.at) }
+    var at by remember { mutableStateOf(start ?: old?.at) }
     var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     AlertDialog(onDismissRequest = close, title = { Text(if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
