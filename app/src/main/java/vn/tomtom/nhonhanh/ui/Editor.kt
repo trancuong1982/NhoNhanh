@@ -317,8 +317,10 @@ private fun Hints(app: App, full: Full?, title: String, body: String, collection
     var fit by remember { mutableStateOf<Form?>(null) }
     LaunchedEffect(title, body, pieces, known, collections, f.note.collectionId, f.note.template, f.tags) {
         delay(300)
-        fit = if (f.note.template != null || f.rawFields.isNotEmpty()) null else withContext(Dispatchers.Default) { Form.fit(title + "\n" + body + "\n" + pieces.joinToString("\n") { it.text }.take(20_000)) }
-        x = withContext(Dispatchers.Default) { Suggest.of(title, body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name }) }
+        val m = if (f.note.template != null || f.rawFields.isNotEmpty()) null else withContext(Dispatchers.Default) { Form.fit(title + "\n" + body + "\n" + pieces.joinToString("\n") { it.text }.take(20_000)) }
+        val n = withContext(Dispatchers.Default) { Suggest.of(title, body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name }) }
+        // Đổi cùng một lúc, để hàng gợi ý không nhảy chỗ đúng lúc sắp chạm.
+        fit = m; x = n
     }
     val s = x ?: return
     if (s.title == null && s.collection == null && s.tags.isEmpty() && fit == null) return

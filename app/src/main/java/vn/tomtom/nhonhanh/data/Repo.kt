@@ -503,7 +503,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         out.sortedWith(compareBy(nullsLast()) { it.day }).take(max)
     }
 
-    /** Tối đa bốn ghi nhớ thật sự liên quan: cùng hồ sơ, cùng mã hoặc số, cùng tag, hoặc trùng ít nhất hai từ đáng kể trong tiêu đề. Chỉ cùng nhóm thì không đủ. */
+    /** Tối đa bốn ghi nhớ thật sự liên quan: cùng hồ sơ, cùng mã hoặc số, cùng tag, hoặc trùng tên riêng, mã máy kèm từ khác trong tiêu đề. Chỉ cùng nhóm, hay chỉ cùng một từ ghép thường gặp như "khách sạn", thì không đủ. */
     suspend fun related(id: String, max: Int = 4): List<Kin> = withContext(Dispatchers.Default) {
         val f = dao.get(id) ?: return@withContext emptyList()
         val score = HashMap<String, Int>(); val why = HashMap<String, String>()
@@ -516,7 +516,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         dao.dossiersOf(id).forEach { d -> give(dao.inDossier(d).takeIf { it.size <= 60 }.orEmpty(), 4, "Cùng hồ sơ ${dao.dossier(d)?.name}") }
         f.tags.forEach { t -> give(dao.tagged(t.norm).takeIf { it.size <= 40 }.orEmpty(), 3, "Cùng tag #${t.name}") }
         val words = Text.index(f.note.title).split(' ').filter { (it.length >= 3 && it.any { c -> c.isLetter() } || it.length >= 4) && it !in COMMON }.distinct().take(8)
-        words.forEach { w -> give(dao.inTitle("\"$w\"").takeIf { it.size <= 30 }.orEmpty(), 2, "Tiêu đề gần giống") }
+        // Tiếng Việt viết rời từng tiếng, nên một tiếng trùng nhau rất ít ý nghĩa. Tên hãng, tên máy, mã thì đáng kể.
+        words.forEach { w -> val own = w.length >= 6 || w.any { it.isDigit() || it in "fjwz" }; give(dao.inTitle("\"$w\"").takeIf { it.size <= 30 }.orEmpty(), if (own) 3 else 1, "Tiêu đề gần giống") }
         val top = score.filterValues { it >= 3 }.keys.toList().chunked(500).flatMap { dao.byIds(it) }.filter { it.note.state == "saved" && it.note.deletedAt == null && !it.note.archived }
             .map { it to (score[it.note.id]!! + if (f.note.collectionId != null && it.note.collectionId == f.note.collectionId) 1 else 0) }.filter { it.second >= 4 }
         top.sortedWith(compareByDescending<Pair<Full, Int>> { it.second }.thenByDescending { it.first.note.createdAt }).take(max).map { Kin(it.first, why[it.first.note.id]!!) }

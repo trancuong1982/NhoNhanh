@@ -98,7 +98,7 @@ fun iconOf(a: Attachment): ImageVector = if (a.isImage) Ic.image else if (a.isAu
 fun hueOf(a: Attachment): Hue = if (a.isImage) Hue.BLUE else if (a.isAudio) Hue.RED else Hue.TEAL
 fun hueOf(f: Full): Hue = f.files.firstOrNull()?.let { hueOf(it) } ?: if (f.note.url != null) Hue.PURPLE else if (Checks.has(f.note.body)) Hue.GREEN else Hue.ORANGE
 fun iconOf(f: Full): ImageVector = f.files.firstOrNull()?.let { iconOf(it) }
-    ?: if (f.note.url != null) Ic.link else if (Checks.has(f.note.body)) Ic.check else Ic.note
+    ?: if (f.note.url != null) Ic.link else if (Checks.has(f.note.body)) Ic.check else vn.tomtom.nhonhanh.core.Form.of(f.note.template)?.let { iconOf(it).first } ?: Ic.note
 
 fun kindOf(f: Full): String {
     val n = f.files.size
@@ -110,7 +110,7 @@ fun kindOf(f: Full): String {
         n > 0 -> "$n tệp"
         f.note.url != null -> "Link"
         Checks.has(f.note.body) -> f.note.body.lines().let { l -> val on = l.count { it.startsWith(Checks.ON) }; "$on/${on + l.count { it.startsWith(Checks.OFF) }} việc xong" }
-        else -> "Ghi chú"
+        else -> vn.tomtom.nhonhanh.core.Form.of(f.note.template)?.label ?: "Ghi chú"
     }
 }
 

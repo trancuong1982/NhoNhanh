@@ -127,7 +127,7 @@ class TienIchTest {
         ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("Hóa đơn bảo hành tủ lạnh, đặt hàng ở siêu thị"); cho("Gợi ý: #Hóa đơn"); chup("37-goi-y-khi-soan")
         assertNull("chưa chạm thì không tự xếp", runBlocking { r.dao.get(id)!!.note.collectionId }); assertTrue(runBlocking { r.dao.get(id)!!.tags.isEmpty() })
-        ui.onNodeWithText("Gợi ý: #Hóa đơn").performClick(); cho("Tag: Hóa đơn"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; assertEquals(listOf("Hóa đơn"), runBlocking { r.dao.get(id)!!.tags.map { it.name } })
+        ui.onNodeWithText("Gợi ý: #Hóa đơn").performScrollTo().performClick(); cho("Tag: Hóa đơn"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; assertEquals(listOf("Hóa đơn"), runBlocking { r.dao.get(id)!!.tags.map { it.name } })
     }
 
     private data class Co(val w: Int, val chu: Float, val toi: Boolean)

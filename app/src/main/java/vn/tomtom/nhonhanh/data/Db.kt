@@ -196,8 +196,7 @@ data class Full(
     val fields get() = rawFields.sortedBy { it.position }
     val files get() = rawFiles.sortedBy { it.position }
     val name: String get() = note.title.ifBlank {
-        note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
-            ?: rawFields.firstOrNull { it.key == "name" }?.value?.take(80)
+        rawFields.firstOrNull { it.key == "name" }?.value?.take(80) ?: note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
             ?: files.firstOrNull()?.let { if (it.isImage) "Ảnh chưa đặt tên" else it.name }
             ?: note.url ?: "Chưa đặt tên"
     }

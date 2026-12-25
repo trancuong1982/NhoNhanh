@@ -163,7 +163,7 @@ fun GroupChip(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection>, n
     val name = collections.firstOrNull { it.id == now }?.name
     if (adding) NameDialog("Thêm nhóm", "", { adding = false }) { n -> adding = false; scope.launch { pick(app.repo.addGroup(n)) } }
     Box {
-        FilterChip(name != null, { menu = true }, { Text("Nhóm: ${name ?: "Hộp đến"} ▾", maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = enabled,
+        FilterChip(name != null, { menu = true }, { Text(if (name == null) "Nhóm ▾" else "Nhóm: $name ▾", maxLines = 1, overflow = TextOverflow.Ellipsis) }, enabled = enabled,
             leadingIcon = { val (i, h) = name?.let { faceOf(it) } ?: (Ic.inbox to Hue.INDIGO); Icon(i, null, Modifier.size(18.dp), tint = if (enabled) h.ink() else LocalContentColor.current) })
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Hộp đến") }, { menu = false; pick(null) }, leadingIcon = { Icon(Ic.inbox, null, tint = Hue.INDIGO.ink()) })

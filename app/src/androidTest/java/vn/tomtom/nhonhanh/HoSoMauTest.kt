@@ -77,6 +77,7 @@ class HoSoMauTest {
         val d = hoSo("Đà Lạt"); val a = ghi("Khách sạn Hoa Hồng"); val b = ghi("Vé xe đêm"); ghi("Khách sạn Vũng Tàu"); r.link(d, listOf(a, b))
         assertEquals(listOf("Khách sạn Hoa Hồng"), r.search("khach san", Filter(dossier = d)).hits.map { it.full.name }); assertEquals(setOf("Khách sạn Hoa Hồng", "Vé xe đêm"), tim("da lat").toSet()); assertEquals("Hồ sơ", r.search("da lat").hits[0].where); assertEquals(2, r.search("", Filter(dossier = d)).total)
         assertEquals("cùng hồ sơ là có liên quan", "Cùng hồ sơ Đà Lạt", r.related(a).single().why)
+        assertTrue("chỉ cùng chữ khách sạn thì không phải liên quan", r.related(ghi("Khách sạn Nha Trang")).isEmpty())
     }
     @Test fun doiMauBoMauKhongMatGi() = runBlocking {
         val id = mau(Form.WARRANTY, "", "name" to "Tủ lạnh Hitachi", "code" to "QW778899", "expires" to "25/12/2030", "phone" to " ")
