@@ -102,15 +102,15 @@ private fun Updating(app: App) {
 @Composable
 fun UpdateCard(n: Update.New) {
     val ctx = LocalContext.current
-    Surface(shape = RoundedCornerShape(20.dp), color = Hue.INDIGO.solid, contentColor = Color.White) {
-        Column(Modifier.fillMaxWidth().background(Brand).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Hue.GREEN.solid, contentColor = Color.White) {
+        Column(Modifier.fillMaxWidth().background(Fresh).padding(16.dp), Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.down, null, Modifier.size(28.dp))
                 Text("Có bản mới ${n.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Text(if (Update.trial) "Đây là bản thử. Bản tải về là bản chính, cài song song và không mang theo dữ liệu ở đây."
                 else "Trình duyệt sẽ tải tệp cài" + (if (n.size > 0) " (${bytes(n.size)})" else "") + ". Tải xong thì mở tệp để cài đè. Ghi nhớ giữ nguyên, không cần gỡ app.")
-            Button({ openLink(ctx, n.url) }, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF3A3EA8))) { Text(if (Update.trial) "Tải bản chính" else "Cập nhật", fontWeight = FontWeight.Bold) }
+            Button({ openLink(ctx, n.url) }, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0E5C38))) { Text(if (Update.trial) "Tải bản chính" else "Cập nhật", fontWeight = FontWeight.Bold) }
         }
     }
 }

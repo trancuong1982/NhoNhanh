@@ -55,8 +55,10 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
             }
             // Tìm lại là việc chính của app nên đứng đầu và nổi nhất.
             Surface({ tab("find") }, Modifier.padding(top = 4.dp), shape = RoundedCornerShape(22.dp), color = Hue.INDIGO.solid) {
-                Column(Modifier.background(Brand).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                    Text("Tìm trong ghi chú, ảnh, PDF", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                // Chữ lớn thì bỏ dòng dẫn và viền dày, nhường chỗ cho nội dung.
+                val big = LocalDensity.current.fontScale > 1.3f
+                Column(Modifier.background(Brand).padding(if (big) 6.dp else 16.dp), Arrangement.spacedBy(12.dp)) {
+                    if (!big) Text("Tìm trong ghi chú, ảnh, PDF", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(16.dp)).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary)
                         Text("Bạn muốn tìm lại điều gì?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

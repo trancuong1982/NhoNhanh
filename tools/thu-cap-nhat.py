@@ -16,4 +16,4 @@ if moi:
     wait(f"Có bản mới {moi}"); home(); wait(f"Có bản mới {moi}"); shot("cn-4-tong-quan"); say(f"thấy bản {moi}, Tổng quan hiện nút")
     tap("Tải bản chính") if find("Tải bản chính") else tap("Cập nhật"); time.sleep(6); shot("cn-5-mo-trinh-duyet"); print("KQ mở:", [x for x in sh("dumpsys activity activities | grep -E 'ResumedActivity|dat=https' | head -5").splitlines()])
 else: wait("Đang dùng bản mới nhất", False); assert not find("Cập nhật") or find("Kiểm tra bản mới"); home(); assert not find("Có bản mới", False); say("đang dùng bản mới nhất: không mời cập nhật")
-print("CAP NHAT: TAT CA DAT")
+khong_dung(); adb("uninstall", P); print("CAP NHAT: TAT CA DAT")

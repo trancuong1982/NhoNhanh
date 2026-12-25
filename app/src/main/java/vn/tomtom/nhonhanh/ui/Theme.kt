@@ -46,6 +46,8 @@ enum class Hue(val solid: Color) {
     @Composable fun ink(): Color = if (isSystemInDarkTheme()) lerp(solid, Color.White, .62f) else lerp(solid, Color.Black, .25f)
 }
 val Brand: Brush get() = Brush.linearGradient(listOf(Color(0xFF4B4FC4), Color(0xFF2F6FED)))
+/** Riêng cho thẻ có bản mới, để không lẫn với ô Tìm. */
+val Fresh: Brush get() = Brush.linearGradient(listOf(Color(0xFF1B8553), Color(0xFF0B7F8C)))
 
 /** Icon và màu của nhóm. Nhóm có sẵn có hình riêng; nhóm tự đặt dùng thư mục, màu cố định theo tên. */
 fun faceOf(name: String): Pair<ImageVector, Hue> = when (val k = vn.tomtom.nhonhanh.core.Text.index(name).trim()) {
