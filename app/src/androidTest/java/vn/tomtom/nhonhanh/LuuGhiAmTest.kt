@@ -26,7 +26,7 @@ class LuuGhiAmTest {
     private val app = ins.targetContext.applicationContext as App
     private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { String(it.readBytes()) }
     private fun co(s: String) = runCatching { ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty() }.getOrDefault(false)
-    private fun den(gi: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > 20_000) fail("chờ mãi: $gi; phiên ${app.rec.value}; lưu ${app.saves.value}"); runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(40) } }
+    private fun den(gi: String, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > 20_000) fail("chờ mãi: $gi; phiên ${app.rec.value}; lưu ${app.saves.value}"); runCatching { ui.waitForIdle() }; Thread.sleep(40) } }
     private fun y(u: String) = Intent(Intent.ACTION_VIEW, Uri.parse(u), app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     @Before fun sach() { app.repo.unseal(); runBlocking { (app.repo.dao.active().first() + app.repo.dao.drafts().first()).forEach { app.repo.purge(it.note.id) } }; app.rec.value = Rec(); app.saves.value = emptyMap() }
     @After fun don() { app.repo.unseal(); sh("settings put system font_scale 1.0"); sh("input keyevent 224"); sh("wm dismiss-keyguard"); sach() }
