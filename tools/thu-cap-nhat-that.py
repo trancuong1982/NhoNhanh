@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Cập nhật thật từ đầu tới cuối: app cũ hỏi GitHub thật, bấm Cập nhật, trình duyệt tải đúng APK đang công khai, cài đè, ghi nhớ còn nguyên.
-  thu-cap-nhat-that.py ban_cu.apk stable.apk the.txt"""
+  thu-cap-nhat-that.py ban_cu.apk stable.apk the.txt [chi-tai]"""
 import hashlib, sys, time
 from may import *
 cu, stable, the = sys.argv[1], open(sys.argv[2], "rb").read(), open(sys.argv[3]).read().strip(); so = the[1:]; ten = f"NhoNhanh-{so}.apk"; TAI = "/sdcard/Download"
 chuan_bi(); sh(f"rm -f {TAI}/NhoNhanh-*"); adb("uninstall", P, ok=False); adb("install", cu); note("ghi_nho_truoc_cap_nhat")
 # Bỏ các màn chào của Chrome trên máy ảo mới; không đổi đường tải.
 sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS")
-home(); tap("Cài đặt"); wait("Ghi nhớ"); scroll_to("Kiểm tra bản mới"); sh("input swipe 500 1300 500 900 400"); time.sleep(1); wait("Kiểm tra bản mới")
+home(); tap("Cài đặt"); wait("Ghi nhớ"); y = scroll_to("Kiểm tra bản mới")[1]
+if y > 1300: sh("input swipe 500 1300 500 900 400"); time.sleep(1)
+wait("Kiểm tra bản mới")
 for _ in range(5):
     tap("Kiểm tra bản mới"); time.sleep(8)
     if find(f"Có bản mới {so}"): break
@@ -26,6 +28,9 @@ while time.time() - t < 240:
 shot("that-2-da-tai"); l = [x.strip() for x in sh(f"ls {TAI}").splitlines()]; assert ten in l, f"LOI: không thấy {ten}: {l} | {texts()}"
 time.sleep(3); adb("pull", f"{TAI}/{ten}", "/tmp/tai.apk"); tai = open("/tmp/tai.apk", "rb").read(); h = hashlib.sha256(tai).hexdigest()
 assert h == hashlib.sha256(stable).hexdigest(), h; say(f"trình duyệt tải đúng APK production, SHA-256 {h}")
+
+# Bản giả cũ dựng từ mã mới có sổ dữ liệu đời mới hơn bản đang công khai, nên không cài lùi được. Lúc đó chỉ thử tới bước tải đúng tệp.
+if len(sys.argv) > 4: khong_dung(); print("CAP NHAT THAT (toi buoc tai): DAT"); sys.exit(0)
 adb("install", "-r", "/tmp/tai.apk"); v = next(l.strip() for l in sh(f"dumpsys package {P}").splitlines() if "versionName=" in l); assert v == f"versionName={so}", v
 home(); wait("ghi_nho_truoc_cap_nhat"); shot("that-3-sau-cap-nhat"); assert not find("Có bản mới", False); khong_dung(); say(f"cài đè tệp vừa tải, {v}, ghi nhớ còn nguyên, hết mời cập nhật")
 print("CAP NHAT THAT: TAT CA DAT")

@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
@@ -31,8 +32,10 @@ jobs:
           NN_VC=$((VC+1)) gradle assembleRelease --no-daemon -q && cp $O ra/2.apk
           # Bản giả cũ, số thấp hơn mọi bản đã phát hành: để nút Cập nhật thật nhìn thấy bản Stable thật đang công khai.
           NN_VC=499 NN_VN=0.3.9 gradle assembleRelease --no-daemon -q && cp $O ra/xua.apk
+          # Cùng cách đó nhưng từ đúng mã 0.4.2, để đi trọn đường: bấm Cập nhật, tải, cài đè bản đang công khai.
+          git worktree add /tmp/cu v0.4.2; ( cd /tmp/cu; NN_VC=499 NN_VN=0.3.9 gradle assembleRelease --no-daemon -q ) && cp /tmp/cu/$O ra/xua42.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
-          for i in 1 2 xua; do
+          for i in 1 2 xua xua42; do
             C=$(${BT}apksigner verify --print-certs ra/$i.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); [ "$C" = "$(cat tools/van-tay-chinh.txt)" ] || { echo "::error::Sai khóa: $C"; exit 1; }
             B=$(${BT}aapt2 dump badging ra/$i.apk); echo "$B" | head -1
             echo "$B" | grep -q "name='vn.tomtom.nhonhanh' " || { echo "::error::Sai mã app"; exit 1; }
@@ -76,10 +79,11 @@ jobs:
           - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
           - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
           - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/cu.apk ra/1.apk' }
-          - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt' }
+          - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua42.apk ra/stable.apk ra/the.txt && python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
           - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
           - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
           - { ten: widget, lenh: 'python3 tools/thu-widget.py ra/cu.apk ra/1.apk' }
+          - { ten: khoa, lenh: 'python3 tools/thu-khoa.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
     steps:
       - uses: actions/checkout@v5
