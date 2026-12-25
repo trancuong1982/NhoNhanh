@@ -32,11 +32,11 @@ def dat(nhan, lop, toi, sang):
         if not find(nhan): tap("Nhớ Nhanh"); time.sleep(2)
         for _ in range(8):
             c = find(nhan)
-            if c and c[1] < 1900: break
-            sh("input swipe 540 1700 540 1250 400"); time.sleep(1)
+            if c and 800 < c[1] < 1900: break   # hình xem trước nằm trên tên, phải thấy trọn mới kéo được
+            sh("input swipe 540 1000 540 1450 400" if c and c[1] <= 800 else "input swipe 540 1700 540 1250 400"); time.sleep(1)
         c = find(nhan); shot(f"wd-chon-{lop}")
         if not c: print("KQ chưa thấy", nhan, texts()[:30]); continue
-        giu_keo((c[0], c[1] - 110), toi, sang); shot(f"wd-dat-{lop}-{lan}")
+        print(f"KQ {lop}: tên ở {c}, kéo tới {toi}", flush=True); giu_keo((c[0], c[1] - 110), toi, sang); shot(f"wd-dat-{lop}-{lan}")
         if lop in so(): say(f"đặt {lop} lên màn hình chính"); return
         print("KQ chưa đặt được", lop, "lần", lan, so(), texts()[:12], flush=True)
     raise SystemExit(f"LOI: không đặt được {lop}")

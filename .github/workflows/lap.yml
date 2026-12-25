@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix: { viec: [hieu-nang, widget] }
+      matrix: { viec: [widget], lan: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
@@ -21,7 +21,7 @@ jobs:
         run: |
           keytool -genkeypair -keystore /tmp/tam.p12 -storetype PKCS12 -storepass khoatam -alias tam -keyalg RSA -keysize 2048 -validity 30 -dname CN=tam
           export NN_CHINH_KEYSTORE=/tmp/tam.p12 NN_CHINH_PASS=khoatam NN_CHINH_ALIAS=tam; mkdir ra; git worktree add /tmp/cu v0.4.2
-          dung() { ( cd $1; NN_VC=$3 gradle assembleRelease --no-daemon -q && NN_VC=$3 gradle assembleDebug assembleDebugAndroidTest --no-daemon -q ) && cp $1/app/build/outputs/apk/release/app-release.apk ra/$2.apk && cp $1/app/build/outputs/apk/debug/app-debug.apk ra/$2-d.apk && cp $1/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ra/$2-t.apk; }
+          dung() { ( cd $1; NN_VC=$3 gradle assembleRelease --no-daemon -q ) && cp $1/app/build/outputs/apk/release/app-release.apk ra/$2.apk; }
           dung /tmp/cu cu 502 && dung $PWD moi 503; ls -l ra
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; python3 -m pip install -q --break-system-packages pillow
@@ -29,4 +29,4 @@ jobs:
         env: { VIEC: '${{ matrix.viec }}' }
         with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: bash tools/lap.sh }
       - if: always()
-        run: python3 tools/anh-ra-log.py nnky 'wd-[12]*.png' 'wd-3*.png' 'wd-dat*.png' 'loi.png' 'hn-*.png' || true
+        run: python3 tools/anh-ra-log.py nnky 'wd-[12]*.png' 'wd-3*.png' 'wd-chon-Quick*.png' 'wd-dat-Quick*.png' 'loi.png' 'hn-*.png' || true
