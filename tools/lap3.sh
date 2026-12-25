@@ -1,6 +1,7 @@
 adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell mkdir -p /sdcard/nnshot
-for c in TienIchTest CapNhatTest GiaoDienTest ManHinhTest "Chang2Test#mangChiDeHoiBanMoi"; do adb shell am instrument -w -e class vn.tomtom.nhonhanh.$c vn.tomtom.nhonhanh.thu.test/androidx.test.runner.AndroidJUnitRunner > k.txt; echo "TH $c $(grep -E '^OK|^Tests run' k.txt)"; grep -E -A2 "^[0-9]+\) " k.txt | cut -c1-400 | sed "s/^/TH    /"; done
+for c in TienIchTest CapNhatTest GiaoDienTest ManHinhTest CaBienTest Chang2Test#mangChiDeHoiBanMoi; do adb shell am instrument -w -e class vn.tomtom.nhonhanh.$c vn.tomtom.nhonhanh.thu.test/androidx.test.runner.AndroidJUnitRunner > k.txt; echo "TH $c $(grep -E '^OK|^Tests run' k.txt)"; grep -E -A2 "^[0-9]+\) " k.txt | cut -c1-400 | sed "s/^/TH    /"; done
 adb logcat -d -s NNDO | grep MANG | sed 's/^/TH /'
+python3 tools/thu-cap-nhat.py cu.apk 0.4.0 2>&1 | sed 's/^/TH /'; adb shell 'cp /sdcard/nnky/cn-* /sdcard/nnshot/'; python3 tools/thu-cap-nhat.py moi.apk 2>&1 | sed 's/^/TH /'
 adb pull /sdcard/nnshot >/dev/null; pip install -q --break-system-packages pillow; python3 - <<'Y'
 import glob,base64,io
 from PIL import Image
