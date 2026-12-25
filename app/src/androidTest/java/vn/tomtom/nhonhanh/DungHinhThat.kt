@@ -42,7 +42,10 @@ class DungHinhThat(private val ui: () -> ComposeTestRule) : TestRule {
     override fun apply(base: Statement, d: Description) = object : Statement() {
         // withFactory trả lại đúng bộ của khung thử khi xong, vì khung thử kiểm lại điều đó lúc dọn.
         override fun evaluate() = WindowRecomposerPolicy.withFactory({ v -> WindowRecomposerFactory.LifecycleAware.createRecomposer(v).also { dang += it } }) {
-            ui().registerIdlingResource(yen); try { base.evaluate() } finally { don(); ui().unregisterIdlingResource(yen) }
+            ui().registerIdlingResource(yen)
+            // Đồng hồ giả của khung thử, khi được tua, tự đo bố cục ngay trên luồng của bài thử trong lúc luồng chính đang vẽ. Màn hình ở đây chạy theo nhịp thật nên không cần nó.
+            ui().mainClock.autoAdvance = false
+            try { base.evaluate() } finally { don(); ui().unregisterIdlingResource(yen) }
         }
     }
 }

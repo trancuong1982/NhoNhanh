@@ -42,9 +42,9 @@ class CaBienTest {
     private fun co(s: String) = ui.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun cho(s: String, ms: Long = 15_000) = try { ui.waitUntil(ms) { co(s) } } catch (e: Throwable) {
         throw AssertionError("chờ '$s' không thấy; đang có: " + ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text)).fetchSemanticsNodes().flatMap { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }) }
-    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(20) } }
+    private fun den(gi: String, ms: Long = 15_000, f: () -> Boolean) { val t = System.currentTimeMillis(); while (!f()) { if (System.currentTimeMillis() - t > ms) fail("chờ mãi: $gi"); runCatching { ui.waitForIdle() }; Thread.sleep(20) } }
     /** Đợi mà vẫn cho giao diện chạy: đồng hồ của khung thử Compose chỉ đi khi có lệnh đồng bộ. */
-    private fun nghi(ms: Long) { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { runCatching { ui.mainClock.advanceTimeBy(48); ui.waitForIdle() }; Thread.sleep(40) } }
+    private fun nghi(ms: Long) { val t = System.currentTimeMillis(); while (System.currentTimeMillis() - t < ms) { runCatching { ui.waitForIdle() }; Thread.sleep(40) } }
     private suspend fun ghi(t: String, b: String = "") = r.newDraft().also { r.save(it, t, b) }
     private fun tep(ten: String, k: Int) = FileProvider.getUriForFile(app, "${app.packageName}.files", File(File(app.cacheDir, "cam").apply { mkdirs() }, ten).apply { writeBytes(ByteArray(3000) { (it * k).toByte() }) })
     @Before fun sach() = runBlocking { r.unseal(); (r.dao.active().first() + r.dao.drafts().first() + r.dao.trash().first()).forEach { r.purge(it.note.id) }; RecordService.dir(app).listFiles()?.forEach { it.delete() }; app.rec.value = Rec(); app.saves.value = emptyMap(); app.prefs.setSearches(emptyList()) }
