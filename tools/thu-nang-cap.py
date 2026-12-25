@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Đúng việc người dùng sẽ làm: đang dùng bản đã phát hành với đủ loại dữ liệu, sao lưu có mật khẩu, cài đè bản mới, khởi động lại máy.
   thu-nang-cap.py da_phat_hanh.apk moi.apk"""
-import hashlib, io, json, struct, sys, time, zipfile
+import hashlib, io, json, re, struct, sys, time, zipfile
 from may import *
 TAI, PW = "/sdcard/Download", "matkhau2027"; TEP = ("chu.png", "ghi_am.wav", "bon_trang.pdf")
 bam = lambda d: hashlib.sha256(d).hexdigest()
@@ -12,10 +12,10 @@ def sao(khoa):
     truoc = ds(); backup_screen()
     if khoa: tap("Sao lưu có mật khẩu"); wait("Đặt mật khẩu sao lưu"); typ(0, PW); typ(1, PW); tap("Tiếp tục")
     else: tap("Sao lưu không mật khẩu"); wait("Sao lưu không mật khẩu?"); tap("Vẫn sao lưu")
-    time.sleep(3); (tap("SAVE", sec=10) if find("SAVE") else tap("Save", sec=10)); wait("Đã sao lưu đủ", False, 90); print("KQ", [x for x in texts() if "ghi nhớ" in x][:1], flush=True); tap("Đóng"); ten = (ds() - truoc).pop(); return ten, lay(ten)
+    time.sleep(3); (tap("SAVE", sec=10) if find("SAVE") else tap("Save", sec=10)); wait("Đã sao lưu đủ", False, 90); sao.dem = next(x for x in texts() if re.match(r"\d+ ghi nhớ, ", x)); print("KQ", sao.dem, flush=True); tap("Đóng"); ten = (ds() - truoc).pop(); return ten, lay(ten)
 def du():
     ten, d = sao(False); n = struct.unpack(">I", d[5:9])[0]; m = json.loads(d[9:9+n]); z = zipfile.ZipFile(io.BytesIO(d[9+n:])); sh(f"rm {TAI}/{ten}")
-    s = {bam(z.read(x)) for x in z.namelist() if x.startswith("files/")}; assert all(h in s for h in goc.values()), (goc, s); return m
+    s = {bam(z.read(x)) for x in z.namelist() if x.startswith("files/")}; assert all(h in s for h in goc.values()), (goc, s); return sao.dem
 def tim(s): home(); tap("Tìm kiếm"); typ(0, s); sh("input keyevent 4"); time.sleep(1.5)
 def trang4(): return find("trang 4", False) or find("Trang 4", False)
 def kiem(ten):
@@ -43,9 +43,7 @@ kiem("cu"); m1 = du(); say("bản đã phát hành: đủ ảnh, PDF 4 trang, gh
 ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf" in json.loads(d[9:9+n]); say("sao lưu có mật khẩu trước khi cài đè")
 
 adb("install", "-r", sys.argv[2]); print("KQ", sh(f"dumpsys package {P} | grep -m2 version").split()); kiem("moi"); m2 = du()
-dem = lambda m: {k: v for k, v in m.items() if k in ("counts", "count")} or {k: m[k] for k in m if isinstance(m[k], int) and k != "createdAt"}
-print("KQ trước", dem(m1)); print("KQ sau", dem(m2)); say("cài đè bản mới: mở, tìm, phát đủ; tệp khớp từng byte; nháp và lời nhắc còn")
-assert dem(m1) == dem(m2), "số lượng dữ liệu khác nhau"
+assert m1 == m2 and "1 ảnh, 1 PDF, 1 âm thanh, 1 lời nhắc" in m2 and "1 nháp" in m2, f"LOI: số liệu khác nhau: {m1} | {m2}"; say("cài đè bản mới: mở, tìm, phát đủ; tệp khớp từng byte; nháp và lời nhắc còn")
 
 assert hen(), "không có báo thức nào trước khi khởi động lại"; khong_dung()
 adb("reboot"); time.sleep(5); adb("wait-for-device")
@@ -66,5 +64,5 @@ shot("nhac-sau-khoi-dong"); assert tb(), "LOI: tới giờ mà không có thông
 home(); wait("đến hạn xem lại", False); shot("den-han")
 
 adb("uninstall", P); adb("install", sys.argv[2]); backup_screen(); pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); tap("Đóng")
-tim("440044"); assert trang4(); du(); assert bam(lay(ten)) == bk; khong_dung(); say("bản sao lưu làm từ bản cũ khôi phục được ở bản mới, tệp khớp từng byte")
+tim("440044"); assert trang4(); assert du() == m1; assert bam(lay(ten)) == bk; khong_dung(); say("bản sao lưu làm từ bản cũ khôi phục được ở bản mới, tệp khớp từng byte")
 print("NANG CAP: TAT CA DAT")

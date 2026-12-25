@@ -13,7 +13,8 @@ for _ in range(5):
     if find(f"Có bản mới {so}"): break
     print("KQ chưa thấy:", [x for x in texts() if "nối" in x or "GitHub" in x or "phiên bản" in x], flush=True); time.sleep(8)
 wait(f"Có bản mới {so}"); shot("that-1-co-ban-moi"); say(f"hỏi GitHub thật, thấy đúng bản đang công khai: {so}")
-sh("logcat -b events -c"); tap("Cập nhật"); time.sleep(5)
+nut = [c for t, d, k, c, _ in nodes() if t == "Cập nhật"][-1]   # mục Cài đặt cũng tên "Cập nhật"; nút nằm trong thẻ, bên dưới
+sh(f"input tap {nut[0]} {nut[1]}"); time.sleep(6)
 mo = sh("dumpsys activity activities | grep -m3 'dat=http'"); print("KQ trình duyệt:", mo.strip()[:300], flush=True)
 t = time.time()
 while time.time() - t < 240:
