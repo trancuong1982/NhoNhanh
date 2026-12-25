@@ -24,7 +24,7 @@ jobs:
           [ -n "$B64" ] && [ -n "$MK" ] || { echo "::error::Chưa có khóa chính trong Secrets"; exit 1; }
           echo "$B64" | base64 -d > $K
           export NN_CHINH_KEYSTORE=$K NN_CHINH_PASS="$MK" NN_CHINH_ALIAS=$(keytool -list -keystore $K -storepass:env MK -storetype PKCS12 | grep PrivateKeyEntry | head -1 | cut -d, -f1)
-          VC=$(cat tools/ma-ban-chinh.txt); [ "$VC" -gt 401 ] || { echo "::error::versionCode phải lớn hơn bản đã giao"; exit 1; }
+          VC=$(cat tools/ma-ban-chinh.txt); [ "$VC" -gt 500 ] || { echo "::error::versionCode phải lớn hơn bản đã giao"; exit 1; }
           mkdir ra; O=app/build/outputs/apk/release/app-release.apk
           NN_VC=$VC gradle assembleRelease --no-daemon -q && cp $O ra/1.apk
           # Bản thứ hai chỉ để thử cài đè
@@ -55,8 +55,11 @@ jobs:
       - run: |
           gh release download thu/0.4.0-rc2-thu.101 -p '*.apk' -O thu.apk
           echo "fe86cddeecfe62d7d8a1d34db1990b9ced0f36d148a51394c924ed960d4ddf79  thu.apk" | sha256sum -c
+          # Bản Stable đang công khai: người dùng thật sẽ cài đè từ đúng tệp này.
+          gh release download v0.4.0 -p '*.apk' -O cu.apk
+          echo "5eb829745dcbd61fe7194ad1577b6504d4bee1fc52d42ea3ea9241efac894316  cu.apk" | sha256sum -c
       - uses: actions/upload-artifact@v4
-        with: { name: ban-thu, path: thu.apk, retention-days: 3 }
+        with: { name: ban-thu, path: '*.apk', retention-days: 3 }
   thu:
     needs: [build, lay-ban-thu]
     runs-on: ubuntu-latest
@@ -66,6 +69,7 @@ jobs:
         include:
           - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
           - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
+          - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
     steps:
       - uses: actions/checkout@v5

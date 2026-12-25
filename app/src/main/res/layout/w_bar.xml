@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/w_bg" android:orientation="horizontal" android:padding="6dp">
-    <FrameLayout android:id="@+id/w_cam" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile" android:contentDescription="Chụp ảnh">
-        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_cam" android:tint="@color/w_accent" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/w_cam" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile_cam" android:contentDescription="Chụp ảnh">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_cam" android:importantForAccessibility="no" />
     </FrameLayout>
-    <FrameLayout android:id="@+id/w_note" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile" android:contentDescription="Ghi chú">
-        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_note" android:tint="@color/w_accent" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/w_note" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile_note" android:contentDescription="Ghi chú">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_note" android:importantForAccessibility="no" />
     </FrameLayout>
-    <FrameLayout android:id="@+id/w_rec" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile" android:contentDescription="Ghi âm">
-        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_rec" android:tint="@color/w_accent" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/w_rec" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile_rec" android:contentDescription="Ghi âm">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_rec" android:importantForAccessibility="no" />
     </FrameLayout>
-    <FrameLayout android:id="@+id/w_find" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile" android:contentDescription="Tìm kiếm">
-        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_find" android:tint="@color/w_accent" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/w_find" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_margin="4dp" android:background="@drawable/w_tile_find" android:contentDescription="Tìm kiếm">
+        <ImageView android:layout_width="26dp" android:layout_height="26dp" android:layout_gravity="center" android:src="@drawable/w_find" android:importantForAccessibility="no" />
     </FrameLayout>
 </LinearLayout>

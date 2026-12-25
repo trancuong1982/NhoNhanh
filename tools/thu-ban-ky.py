@@ -29,7 +29,7 @@ wait("Đã quay lại sổ trước", False, 60); tap("Đóng"); home(); wait("c
 sh("locksettings set-pin 2580"); home(); tap("Cài đặt"); scroll_to("Khóa app"); c = [c for t, d, k, c, ck in nodes() if k.endswith("Switch") or ck == "false" and "Khóa app" in (t + d)]
 y = scroll_to("Khóa app"); w = int(re.search(r"(\d+)x", sh("wm size"))[1]); sh(f"input tap {w-90} {y[1]+60}"); time.sleep(2)
 def pin(): sh("input text 2580"); sh("input keyevent 66"); time.sleep(2)
-pin(); wait("Khóa ngay"); tap("Khóa ngay"); shot("5-da-bat-khoa") ; say("bật khóa app bằng mã PIN của máy")
+pin(); scroll_to("Khóa ngay"); tap("Khóa ngay"); shot("5-da-bat-khoa") ; say("bật khóa app bằng mã PIN của máy")
 home(); time.sleep(2); assert not find("chi_co_sau_khi_cai_lai"), "lộ nội dung khi khóa"
 for _ in range(4):  # Back đầu tiên có thể chỉ đóng bàn phím số
     if find("Nhớ Nhanh đang khóa"): break

@@ -132,7 +132,7 @@ object Widgets {
 
     private fun row(app: App, id: Int, f: WidgetConf, x: Full, open: Boolean, due: Boolean) = RemoteViews(app.packageName, R.layout.w_row).apply {
         val a = x.files.firstOrNull()
-        val (icon, kind) = when { a == null -> R.drawable.w_note to "Ghi chú"; a.isImage -> R.drawable.w_cam to "Ảnh"; a.isAudio -> R.drawable.w_rec to "Ghi âm"; else -> R.drawable.w_note to "Tài liệu" }
+        val (icon, kind) = when { a == null -> R.drawable.w_note to "Ghi chú"; a.isImage -> R.drawable.w_image to "Ảnh"; a.isAudio -> R.drawable.w_rec to "Ghi âm"; else -> R.drawable.w_doc to "Tài liệu" }
         setImageViewResource(R.id.w_icon, icon)
         // Ghi nhớ riêng tư luôn ẩn, kể cả khi widget cho hiện nội dung.
         setTextViewText(R.id.w_text, if (open && !x.note.isPrivate) x.name else "$kind, nội dung đang ẩn")

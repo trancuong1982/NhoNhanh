@@ -22,6 +22,7 @@ import vn.tomtom.nhonhanh.data.Collection
 
 val LIVE = setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
 
+fun hueOfQuick(k: String) = when (k) { "cam" -> Hue.BLUE; "pic" -> Hue.TEAL; "note" -> Hue.ORANGE; "talk" -> Hue.PURPLE; "rec" -> Hue.RED; "file" -> Hue.GREEN; else -> Hue.SLATE }
 fun quickOf(k: String): Pair<ImageVector, String> = when (k) {
     "cam" -> Ic.cam to "Chụp ảnh"; "pic" -> Ic.image to "Chọn ảnh"; "note" -> Ic.note to "Ghi chú"; "talk" -> Ic.mic to "Nói thành chữ"
     "rec" -> Ic.audio to "Ghi âm"; "file" -> Ic.file to "Thêm tệp"; else -> Ic.paste to "Dán"
@@ -52,10 +53,14 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 Text("Nhớ Nhanh", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 IconBtn(Ic.gear, "Cài đặt") { go("settings") }
             }
-            Surface({ tab("find") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Bạn muốn tìm lại điều gì?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Tìm lại là việc chính của app nên đứng đầu và nổi nhất.
+            Surface({ tab("find") }, Modifier.padding(top = 4.dp), shape = RoundedCornerShape(22.dp), color = Hue.INDIGO.solid) {
+                Column(Modifier.background(Brand).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+                    Text("Tìm trong ghi chú, ảnh, PDF", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(16.dp)).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Bạn muốn tìm lại điều gì?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -68,7 +73,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                         line.forEach { k ->
                             val (i, l) = quickOf(k)
                             Box(Modifier.weight(1f)) {
-                                Quick(i, l) { when (k) { "rec" -> record(); "file" -> adding = true; else -> create(k) } }
+                                Quick(i, l, hueOfQuick(k)) { when (k) { "rec" -> record(); "file" -> adding = true; else -> create(k) } }
                                 if (k == "file") DropdownMenu(adding, { adding = false }) {
                                     DropdownMenuItem({ Text("Nhiều ảnh trong máy") }, { adding = false; create("image") }, leadingIcon = { Icon(Ic.image, null) })
                                     DropdownMenuItem({ Text("PDF, âm thanh, tệp khác") }, { adding = false; create("file") }, leadingIcon = { Icon(Ic.doc, null) })
@@ -91,20 +96,22 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         val raw by app.rawCount.collectAsState()
         if (raw > 0) Notice("$raw bản ghi âm chưa cất được vào ghi nhớ. Tệp gốc vẫn còn trong máy.", action = "Thử lại") { app.retryRaw() }
 
+        val fresh by app.update.found.collectAsState()
+        fresh?.let { n -> UpdateCard(n) }
         if (due > 0 || drafts.isNotEmpty() || unread.isNotEmpty()) Column {
             Head("Cần xử lý")
             val jobs = ArrayList<Need>()
-            if (due > 0) jobs += Need(Ic.bell, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
+            if (due > 0) jobs += Need(Ic.bell, Hue.AMBER, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
             drafts.firstOrNull()?.let { d ->
-                jobs += Need(Ic.edit, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
+                jobs += Need(Ic.edit, Hue.ORANGE, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
             }
-            if (unread.isNotEmpty()) jobs += Need(Ic.doc, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
-            Panel { jobs.forEachIndexed { i, x -> if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant); Todo(x.icon, x.title, x.sub, x.open) } }
+            if (unread.isNotEmpty()) jobs += Need(Ic.doc, Hue.TEAL, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
+            Panel { jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open)) { Chevron() } } }
         }
         val all = newest ?: return@Column
         if (all.isEmpty() && pinned.isEmpty() && seen.isEmpty()) {
             Panel(Modifier.fillMaxWidth()) {
-                Empty("Chưa có ghi nhớ nào", "Chụp màn hình ở Zalo hay Chrome, bấm Chia sẻ rồi chọn Nhớ Nhanh. Hoặc ghi ngay tại đây.") {
+                Empty("Chưa có ghi nhớ nào", "Chụp màn hình ở Zalo hay Chrome, bấm Chia sẻ rồi chọn Nhớ Nhanh. Hoặc ghi ngay tại đây.", Ic.bulb, Hue.AMBER) {
                     Button({ create("note") }) { Text("Lưu ghi nhớ đầu tiên") }
                 }
             }
@@ -116,9 +123,9 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) { Head("Nhóm và tag hay dùng", Modifier.weight(1f)); TextButton({ choosing = true }) { Text("Chọn") } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                chips.forEach { k -> AssistChip({ go("lib:" + if (k.startsWith("#")) "#" + T.index(k) else k) }, { Text(names[k]?.let { n -> n + (count[k]?.let { " ($it)" } ?: "") } ?: k) }) }
+                chips.forEach { k -> AssistChip({ go("lib:" + if (k.startsWith("#")) "#" + T.index(k) else k) }, { Text(names[k]?.let { n -> n + (count[k]?.let { " ($it)" } ?: "") } ?: k) }, leadingIcon = { val (i, h) = names[k]?.let { faceOf(it) } ?: (Ic.tag to Hue.SLATE); Icon(i, null, Modifier.size(18.dp), tint = h.ink()) }) }
                 val inbox = count[null] ?: 0
-                if (inbox > 0) AssistChip({ go("lib:in") }, { Text("Dọn Hộp đến ($inbox)") }, leadingIcon = { Icon(Ic.lib, null, Modifier.size(18.dp)) })
+                if (inbox > 0) AssistChip({ go("lib:in") }, { Text("Dọn Hộp đến ($inbox)") }, leadingIcon = { Icon(Ic.inbox, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) })
             }
         }
         // Mỗi ghi nhớ chỉ hiện một lần trên trang đầu.
@@ -131,26 +138,13 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
     }
 }
 
-private class Need(val icon: ImageVector, val title: String, val sub: String, val open: () -> Unit)
+private class Need(val icon: ImageVector, val hue: Hue, val title: String, val sub: String, val open: () -> Unit)
 
 @Composable
-private fun Head(t: String, m: Modifier = Modifier) = Text(t, m.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-
-@Composable
-private fun Todo(icon: ImageVector, t: String, sub: String, open: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 56.dp).padding(14.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-        Column(Modifier.weight(1f)) {
-            Text(t, fontWeight = FontWeight.SemiBold)
-            Text(sub, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-
-@Composable
-private fun Quick(icon: ImageVector, label: String, onClick: () -> Unit) =
+private fun Quick(icon: ImageVector, label: String, hue: Hue, onClick: () -> Unit) =
     Surface(onClick, Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.heightIn(min = 84.dp).padding(4.dp, 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Tile(icon, hue, 44.dp)
             Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
@@ -162,7 +156,7 @@ private fun Section(app: App, title: String, list: List<Full>, go: (String) -> U
         if (all != null) TextButton(all) { Text("Xem tất cả") }
     }
     Panel { list.forEachIndexed { i, f ->
-        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (i > 0) HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outlineVariant)
         Row2(app, f, "${kindOf(f)}, ${day(at(f))}", Modifier.clickable { go("note:${f.note.id}") })
     } }
 }
