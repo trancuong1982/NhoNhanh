@@ -56,7 +56,7 @@ class ManHinhTest {
             cho("Nội dung, mô tả")
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Chìa khóa phụ xe – ngăn kéo tủ phòng khách")
             chup("2-dang-soan")
-            ui.onNodeWithText("Lưu").performClick()
+            ui.chamKhiYen("Lưu")
             cho("Đã lưu"); chup("3-da-luu")
             ui.onNodeWithText("Tìm kiếm").performClick()
             ui.onNode(hasSetTextAction()).performTextInput("chia khoa")
@@ -75,7 +75,7 @@ class ManHinhTest {
             ui.waitUntil(10_000) { runBlocking { app.repo.dao.drafts().first().firstOrNull()?.files?.size == 2 } }
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Bảng giá mâm lốp Pajero")
             chup("6-chia-se-anh")
-            ui.onNodeWithText("Lưu").performClick()
+            ui.chamKhiYen("Lưu")
             ui.waitUntil(10_000) { runBlocking { app.repo.dao.active().first().size == 1 } }
         }
         val f = runBlocking { app.repo.dao.active().first().single() }
@@ -161,10 +161,7 @@ class ManHinhTest {
             sh("screencap -p /sdcard/nnshot/17-dang-ghi-am.png")
             ui.onNodeWithText("Dừng").performClick(); cho("Nội dung, mô tả"); chup("18-ghi-am-xong")
             ui.onNodeWithText("Nội dung, mô tả hoặc link").performTextInput("Ý tưởng họp đầu năm")
-            // Bàn phím bật lên làm nút Lưu nhảy chỗ; đợi nút đứng yên rồi mới chạm, như mắt người. Chạm lúc nút đang chạy đã có bài chạm thật riêng.
-            fun dinh() = ui.onNodeWithText("Lưu").fetchSemanticsNode().boundsInRoot.top
-            var truoc = -1f; var yen = 0; while (yen < 8) { Thread.sleep(60); ui.waitForIdle(); val y = dinh(); if (y == truoc) yen++ else yen = 0; truoc = y }
-            ui.onNodeWithText("Lưu").performClick()
+            ui.chamKhiYen("Lưu")
             cho("Đã lưu"); ui.onNodeWithText("Xem").performClick(); cho("chưa tự chép lời"); chup("19-chi-tiet-ghi-am")
             ui.onNodeWithContentDescription("Phát").performClick()
         }

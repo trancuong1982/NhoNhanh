@@ -58,7 +58,7 @@ class CaBienTest {
         val khac = runBlocking { ghi("Ghi nhớ được nhắc", "nội dung nhắc") }; val nhap = runBlocking { r.newDraft() }; val mo = mutableStateOf<String?>("edit:$nhap:")
         ui.moManThat { NhoTheme { Main(app, mo) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("viết dở lúc máy chậm"); ui.waitForIdle(); dong()
-        ui.onNodeWithText("Lưu").performClick(); nghi(300); ui.runOnUiThread { mo.value = "note:$khac" }; nghi(800); r.unseal()
+        ui.chamKhiYen("Lưu"); nghi(300); ui.runOnUiThread { mo.value = "note:$khac" }; nghi(800); r.unseal()
         cho("nội dung nhắc"); nghi(2500); ui.waitForIdle()
         assertTrue("màn vừa mở từ thông báo đã bị đóng nhầm", co("nội dung nhắc")); assertEquals("viết dở lúc máy chậm", runBlocking { r.dao.get(nhap)!!.note.run { if (state == "saved") body else "chưa lưu" } })
         assertEquals("chỉ một bản", 2, runBlocking { r.dao.active().first().size })
@@ -79,7 +79,7 @@ class CaBienTest {
     @Test fun dangLuuThiKhongBoTepDuoc() {
         val nhap = runBlocking { r.newDraft().also { r.attach(it, tep("tai lieu.bin", 7)).getOrThrow() } }
         ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("edit:$nhap:") }) } }; cho("tai lieu.bin"); dong()
-        ui.onNodeWithText("Lưu").performClick(); nghi(200); ui.onNodeWithContentDescription("Bỏ tệp tai lieu.bin", useUnmergedTree = true).performClick(); nghi(200); r.unseal()
+        ui.chamKhiYen("Lưu"); nghi(200); ui.onNodeWithContentDescription("Bỏ tệp tai lieu.bin", useUnmergedTree = true).performClick(); nghi(200); r.unseal()
         den("lưu xong") { runBlocking { r.dao.get(nhap)?.note?.state == "saved" } }; nghi(1500)
         assertEquals("mất tệp vì bấm Bỏ lúc đang lưu", 1, runBlocking { r.dao.get(nhap)!!.files.size })
     }
@@ -169,12 +169,12 @@ class CaBienTest {
     @Test fun luuHongGiuNoiDungVaThuLaiDuoc() {
         val nhap = runBlocking { r.newDraft() }; ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("edit:$nhap:") }) } }; cho("Nội dung, mô tả"); ui.onNode(hasSetTextAction()).performTextInput("không được mất"); ui.waitForIdle()
         // Giả một lần lưu hỏng, đúng như khi máy hết chỗ.
-        app.saves.value = mapOf(nhap to SaveOp(-1, nhap, "", "không được mất", "", false, SaveState.FAILED)); cho("Chưa lưu được"); ui.onNode(hasSetTextAction()).assertTextContains("không được mất"); ui.onNodeWithText("Lưu").performClick(); cho("Đã lưu")
+        app.saves.value = mapOf(nhap to SaveOp(-1, nhap, "", "không được mất", "", false, SaveState.FAILED)); cho("Chưa lưu được"); ui.onNode(hasSetTextAction()).assertTextContains("không được mất"); ui.chamKhiYen("Lưu"); cho("Đã lưu")
         assertEquals("không được mất", runBlocking { r.dao.active().first().single() }.note.body)
     }
     @Test fun trangThaiDangLuuHienRoVaRoiManDuoc() {
         val nhap = runBlocking { r.newDraft() }; ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("edit:$nhap:") }) } }; cho("Nội dung, mô tả"); ui.onNode(hasSetTextAction()).performTextInput("lưu khi máy chậm"); ui.waitForIdle(); dong()
-        ui.onNodeWithText("Lưu").performClick(); cho("Đang lưu…"); ui.onNodeWithText("Đang lưu…").assertIsNotEnabled(); cho("Máy đang ghi chậm"); ui.onNodeWithContentDescription("Đóng").performClick(); ui.waitForIdle(); assertFalse(co("Đang lưu…")); r.unseal()
+        ui.chamKhiYen("Lưu"); cho("Đang lưu…"); ui.onNodeWithText("Đang lưu…").assertIsNotEnabled(); cho("Máy đang ghi chậm"); ui.onNodeWithContentDescription("Đóng").performClick(); ui.waitForIdle(); assertFalse(co("Đang lưu…")); r.unseal()
         cho("Đã lưu ghi nhớ đang viết"); den("lưu xong") { runBlocking { r.dao.active().first().size == 1 } }; assertTrue("đang ở Tổng quan thì vẫn ở Tổng quan", co("Bạn muốn tìm lại điều gì?")); assertEquals(1, runBlocking { r.dao.active().first().size })
     }
     @Test fun nutDungCuaPhienCuKhongDungPhienMoi() {

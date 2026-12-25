@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.WindowRecomposerFactory
 import androidx.compose.ui.platform.WindowRecomposerPolicy
 import androidx.compose.ui.test.IdlingResource
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -87,4 +89,19 @@ class DungLaiThat<A : ComponentActivity>(private val ui: AndroidComposeTestRule<
         ui.runOnUiThread { m = s.performSave(); s.hien = false }; ui.waitForIdle(); InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         ui.runOnUiThread { s.moi(m); s.hien = true }; ui.waitForIdle()
     }
+}
+
+/**
+ * Chạm một nút khi nó đã đứng yên. Bàn phím mở ra đẩy nút lên hơn 600 điểm ảnh; khung thử tính tọa độ trước rồi mới gửi chạm, nên có lúc chạm vào chỗ cũ của nút.
+ * Đo trong ChamLuuTest: mọi cú chạm hụt đều nằm ngoài nút, không có cú nào trúng nút mà app bỏ qua.
+ */
+fun ComposeTestRule.chamKhiYen(chu: String) {
+    fun dinh() = onNodeWithText(chu).fetchSemanticsNode().boundsInRoot.top
+    var truoc = Float.NaN; var tu = 0L; val het = android.os.SystemClock.uptimeMillis() + 10_000
+    while (true) {
+        val y = dinh(); val t = android.os.SystemClock.uptimeMillis(); if (y != truoc) { truoc = y; tu = t }
+        if (t - tu >= 600 || t > het) break
+        Thread.sleep(30)
+    }
+    onNodeWithText(chu).performClick()
 }

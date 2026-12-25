@@ -93,8 +93,8 @@ class TienIchTest {
         app.prefs.setQuick(listOf("paste", "note", "cam", "file"))
         ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }; cho("Dán")
         nut("Ghi chú").performClick(); cho("Nội dung, mô tả"); Thread.sleep(700); ui.onNodeWithText("Serial ABX-778899").assertDoesNotExist()
-        ui.onNodeWithText("Dán").performClick(); cho("Serial ABX-778899"); ui.onNodeWithText("Lưu").performClick(); cho("Đã lưu"); cho("Ghi tiếp"); chup("30-da-luu-ghi-tiep")
-        Thread.sleep(1600); nut("Dán").performClick(); cho("Nội dung, mô tả"); cho("Serial ABX-778899"); ui.onNodeWithText("Lưu").performClick(); ui.waitUntil(8000) { runBlocking { r.dao.active().first().size == 2 } }
+        ui.onNodeWithText("Dán").performClick(); cho("Serial ABX-778899"); ui.chamKhiYen("Lưu"); cho("Đã lưu"); cho("Ghi tiếp"); chup("30-da-luu-ghi-tiep")
+        Thread.sleep(1600); nut("Dán").performClick(); cho("Nội dung, mô tả"); cho("Serial ABX-778899"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.active().first().size == 2 } }
     }
     @Test fun timRoiMoRoiQuayLaiGiuNguyenCho() {
         val nhom = runBlocking { List(60) { ghi("Báo giá số $it") }.also { l -> r.move(l, r.dao.collections().first()[0].id) }; r.dao.collections().first()[0].name }
@@ -127,7 +127,7 @@ class TienIchTest {
         ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nội dung, mô tả")
         ui.onNode(hasSetTextAction()).performTextInput("Hóa đơn bảo hành tủ lạnh, đặt hàng ở siêu thị"); cho("Gợi ý: #Hóa đơn"); chup("37-goi-y-khi-soan")
         assertNull("chưa chạm thì không tự xếp", runBlocking { r.dao.get(id)!!.note.collectionId }); assertTrue(runBlocking { r.dao.get(id)!!.tags.isEmpty() })
-        ui.onNodeWithText("Gợi ý: #Hóa đơn").performClick(); cho("Tag: Hóa đơn"); ui.onNodeWithText("Lưu").performClick(); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; assertEquals(listOf("Hóa đơn"), runBlocking { r.dao.get(id)!!.tags.map { it.name } })
+        ui.onNodeWithText("Gợi ý: #Hóa đơn").performClick(); cho("Tag: Hóa đơn"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; assertEquals(listOf("Hóa đơn"), runBlocking { r.dao.get(id)!!.tags.map { it.name } })
     }
 
     private data class Co(val w: Int, val chu: Float, val toi: Boolean)

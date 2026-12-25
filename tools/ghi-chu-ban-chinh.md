@@ -18,8 +18,8 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 - Khóa app không đồng nghĩa dữ liệu được mã hóa. Dữ liệu trong máy không được app mã hóa riêng; tệp sao lưu có mật khẩu thì được mã hóa.
 - Bản sao lưu không gồm lịch sử tìm kiếm.
 
-**Lỗi chưa rõ nguyên nhân**
+**Về ca chạm Lưu không ăn đã ghi ở bản 0.4.0**
 
-- Khi lặp bài thử giao diện 192 lượt trên máy ảo với bản 0.4.0-rc2, có 1 lượt chạm Lưu sau khi ghi âm mà app không lưu. Ghi âm vẫn còn trong bản nháp. Lúc bàn phím mở, nút Lưu dời từ y=2027 lên y=1271, nhưng chưa chứng minh được đó là nguyên nhân.
+- Đã đo 1.582 cú chạm được lưu và 29 cú chạm hụt trên máy ảo: cả 29 cú đều rơi ngoài nút, vì bàn phím vừa mở đẩy nút lên. Không có cú nào trúng nút mà app bỏ qua.
 
 **Nguồn gốc**
