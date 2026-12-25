@@ -70,6 +70,7 @@ fun Find(app: App, go: (String) -> Unit) {
     var group by rememberSaveable { mutableStateOf<String?>(null) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
+    var dossier by rememberSaveable { mutableStateOf<String?>(null) }
     var limit by rememberSaveable(q) { mutableIntStateOf(Repo.PAGE) }
     var more by rememberSaveable { mutableStateOf(false) }
     var found by remember { mutableStateOf<Answer?>(null) }
@@ -79,13 +80,14 @@ fun Find(app: App, go: (String) -> Unit) {
     val unread by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
     val collections by remember { app.repo.dao.collections() }.collectAsState(emptyList())
     val tags by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val folders by remember { app.repo.dao.folders() }.collectAsState(emptyList())
     val sources by remember { app.repo.dao.sources() }.collectAsState(emptyList())
     val focus = remember { FocusRequester() }
     val terms = remember(q) { T.terms(q) }
-    fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null }
+    fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null; dossier = null }
     LaunchedEffect(Unit) { if (q.isEmpty() && found == null) focus.requestFocus() }
     val (day0, zone) = today()
-    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source)
+    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source, dossier)
     LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }) {
         if (terms.isEmpty() && !filter.narrows) { found = null; return@LaunchedEffect }
         if (found != null) delay(120)
@@ -105,6 +107,7 @@ fun Find(app: App, go: (String) -> Unit) {
         group?.let { g -> (collections.firstOrNull { it.id == g }?.name ?: "Nhóm") to { group = null } },
         tag?.let { "#$it" to { tag = null } },
         if (days > 0) (if (days == 365) "1 năm" else "$days ngày") to { days = 0 } else if (days == -1) span(from, to) to { days = 0; from = null; to = null } else null,
+        dossier?.let { d -> (folders.firstOrNull { it.d.id == d }?.d?.name ?: "Hồ sơ") to { dossier = null } },
         source?.let { "Từ $it" to { source = null } },
         if (marked) "Ghim, yêu thích" to { marked = false } else null,
         if (reminded) "Có nhắc" to { reminded = false } else null)
@@ -114,6 +117,7 @@ fun Find(app: App, go: (String) -> Unit) {
             @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
             part("Loại nội dung") { Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
             part("Nhóm") { collections.filter { !it.hidden }.forEach { c -> FilterChip(group == c.id, { group = if (group == c.id) null else c.id }, { Text(c.name) }) } }
+            if (folders.isNotEmpty()) part("Hồ sơ") { folders.take(20).forEach { x -> FilterChip(dossier == x.d.id, { dossier = if (dossier == x.d.id) null else x.d.id }, { Text(x.d.name) }) } }
             if (tags.isNotEmpty()) part("Tag") { tags.take(20).forEach { t -> FilterChip(tag == t, { tag = if (tag == t) null else t }, { Text("#$t") }) } }
             part("Ngày lưu, tính cả hôm nay") {
                 listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
@@ -200,7 +204,7 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
             Text("Nhóm hay dùng", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEach { c -> AssistChip({ group(c.id) }, { Text(c.name) }, leadingIcon = { val (i, h) = faceOf(c.name); Icon(i, null, Modifier.size(18.dp), tint = h.ink()) }) } }
         }
-        Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, nhóm, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Gõ sai nhẹ vẫn gợi ý kết quả gần đúng; riêng số và mã phải gõ đúng. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, nhóm, hồ sơ, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Gõ sai nhẹ vẫn gợi ý kết quả gần đúng; riêng số và mã phải gõ đúng. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -29,6 +29,15 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Chặng 1 của 0.5.0: thông tin nhận ra, thao tác nhanh, tìm thông minh, ghi nhớ liên quan, chọn nhóm khi soạn. Dữ liệu giả. */
+/** Đưa sổ về đúng cấu trúc phiên bản 4 (0.4.x): bỏ các bảng và cột chỉ có từ 0.5.0. Dựng lại bảng note vì SQLite của Android 8 chưa bỏ được cột. */
+fun veSoCu(d: androidx.sqlite.db.SupportSQLiteDatabase) {
+    val sql = d.query("SELECT sql FROM sqlite_master WHERE name='note'").use { it.moveToFirst(); it.getString(0) }; val cu = sql.replace(Regex(",\\s*(`template`|template) TEXT"), "").replaceFirst(Regex("CREATE TABLE `?note`?"), "CREATE TABLE note_cu"); check("template" !in cu)
+    val cot = d.query("PRAGMA table_info(note)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }.filter { it != "template" }.joinToString(",")
+    val chiMuc = d.query("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='note' AND sql IS NOT NULL").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    listOf("dossier_note", "dossier", "field", "fact", "note_words").forEach { d.execSQL("DROP TABLE $it") }
+    d.execSQL("PRAGMA foreign_keys=OFF"); d.execSQL(cu); d.execSQL("INSERT INTO note_cu SELECT $cot FROM note"); d.execSQL("PRAGMA legacy_alter_table=ON"); d.execSQL("DROP TABLE note"); d.execSQL("ALTER TABLE note_cu RENAME TO note"); chiMuc.forEach { d.execSQL(it) }; d.execSQL("PRAGMA foreign_keys=ON")
+}
+
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ThongMinhMayTest {
@@ -109,7 +118,7 @@ class ThongMinhMayTest {
         val ten = "nang-cap-5.db"; app.deleteDatabase(ten); val dir = File(app.cacheDir, "nc5").apply { mkdirs() }
         Db.open(app, ten).let { db -> val x = Repo(db, FileStore(app, dir)); val a = x.newDraft(); x.attach(a, tep("cu.png", "x")).getOrThrow(); x.save(a, "Máy giặt", "LH 0903 123 456", "Nhà"); val t = System.currentTimeMillis() + 9_000_000; x.remind(a, Plan(t, Repeat.MONTH, t)); x.startEdit(a); x.newDraft(body = "nháp cũ")
             // Đưa sổ về đúng dạng 0.4.2: chưa có bảng mới, chưa có dấu chỉ mục, chỉ mục dựng kiểu cũ.
-            db.openHelper.writableDatabase.run { execSQL("DROP TABLE fact"); execSQL("DROP TABLE note_words"); execSQL("UPDATE note_fts SET body='lh 0903 123 456'"); execSQL("PRAGMA application_id=0"); version = 4 }; db.close() }
+            db.openHelper.writableDatabase.run { veSoCu(this); execSQL("UPDATE note_fts SET body='lh 0903 123 456'"); execSQL("PRAGMA application_id=0"); version = 4 }; db.close() }
         val db = Db.open(app, ten); val x = Repo(db, FileStore(app, dir)); val f = x.dao.active().first().single()
         assertEquals("Máy giặt", f.note.title); assertEquals(listOf("Nhà"), f.tags.map { it.name }); assertTrue(x.files.file(f.files.single().sha256).exists()); assertEquals("MONTH", f.reminder!!.repeat); assertEquals("còn đủ nháp sửa và nháp mới", 2, x.dao.drafts().first().size)
         assertTrue(x.freshenIndex()); assertEquals(1, x.search("0903123456").total); assertEquals("mặt chữ gần đúng dùng được ngay sau nâng cấp", 1, x.search("may giatt").total); db.close(); app.deleteDatabase(ten); Unit
@@ -121,7 +130,7 @@ class ThongMinhMayTest {
             val (p, d) = cho("a"); val db = Db.open(app, p.db.path); val x = Repo(db, FileStore(app, d)); val a = x.newDraft(); x.attach(a, tep("s.png", "x")).getOrThrow(); x.save(a, "Bếp từ", ""); x.confirm(a, nhan("Serial QW778899", x.dao.get(a)!!.files[0].id).single())
             val goi = ByteArrayOutputStream().also { Backup(app, p).export(x, it, "mat-khau-gia".toCharArray()) }.toByteArray()
             val (p2, d2) = cho("b"); Db.open(app, p2.db.path).let { b -> Repo(b, FileStore(app, d2)).run { val i = newDraft(); save(i, "Sổ cũ", "") }
-                b.openHelper.writableDatabase.run { execSQL("DROP TABLE fact"); execSQL("DROP TABLE note_words"); version = 4 }; b.close() }
+                b.openHelper.writableDatabase.run { veSoCu(this); version = 4 }; b.close() }
             val bk = Backup(app, p2); val m = bk.prepare(goi.inputStream(), "mat-khau-gia".toCharArray()); assertEquals(1, m.count("facts")); bk.commit(m); assertNull(bk.swap.resume())
             Db.open(app, p2.db.path).let { b -> val y = Repo(b, FileStore(app, d2)); assertEquals("QW778899", y.dao.facts(a).single().value); assertEquals(1, y.search("qw778899").total); assertFalse("sổ vừa khôi phục đã có chỉ mục mới", y.freshenIndex()); b.close() }
             // Quay lại sổ 0.4.2 còn nguyên cấu trúc cũ.

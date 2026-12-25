@@ -25,9 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.*
+import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 import java.time.LocalDate
-import java.time.ZoneId
 
 fun copyText(c: Context, s: String) { c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Nhớ Nhanh", s)); toast(c, "Đã sao chép") }
 
@@ -40,7 +40,7 @@ private fun face(k: FactKind): Pair<ImageVector, Hue> = when (k) {
 private class Item(val f: Fact, val row: Known?) { val sure get() = row != null; val doubt get() = if (sure) null else f.doubt }
 
 /** Gọi, soạn thư, mở bản đồ, mở link: chỉ mở app tương ứng với giá trị điền sẵn. Người dùng tự bấm gọi hoặc gửi ở app đó. */
-private fun launch(c: Context, k: FactKind, v: String) {
+internal fun launch(c: Context, k: FactKind, v: String) {
     val i = when (k) {
         FactKind.PHONE -> Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", v, null))
         FactKind.EMAIL -> Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", v, null))
@@ -52,7 +52,7 @@ private fun launch(c: Context, k: FactKind, v: String) {
 }
 
 @Composable
-fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view: (String, Int) -> Unit, remind: (Long) -> Unit) {
+fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit) {
     val id = full.note.id
     val known by remember(id) { app.repo.dao.watchFacts(id) }.collectAsState(null)
     val own = full.note.title + "\n" + full.note.body
@@ -64,7 +64,9 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
     val sure = rows.filter { it.state == Known.OK }.mapNotNull { k -> FactKind.of(k.kind)?.let { Item(Fact(it, k.value, k.raw, k.label, null, k.attachmentId, k.page), k) } }
     // Link đã có nút mở riêng thì không nhắc lại. Giá trị đã xác nhận thì không gợi ý thêm lần nữa.
     val guess = seen.orEmpty().filter { g -> g.key !in done && !(g.kind == FactKind.URL && g.value == full.note.url) && sure.none { it.f.kind == g.kind && it.f.value == g.value } }.map { Item(it, null) }
-    val all = sure + guess
+    // Đã điền vào ô của mẫu thì không nhắc lại lần nữa.
+    val typed = full.fields.map { T.index(it.value) }.toSet()
+    val all = (sure + guess).filter { T.index(it.f.value) !in typed }
     if (all.isEmpty()) return
     var open by rememberSaveable(id) { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Item?>(null) }
@@ -82,7 +84,7 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
 }
 
 @Composable
-private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (String, Int) -> Unit, remind: (Long) -> Unit, edit: () -> Unit) {
+private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit, edit: () -> Unit) {
     val ctx = LocalContext.current
     val f = x.f; val id = full.note.id
     var menu by remember { mutableStateOf(false) }
@@ -97,7 +99,7 @@ private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (Strin
         f.kind == FactKind.EMAIL -> "Soạn thư" to { launch(ctx, f.kind, f.value) }
         f.kind == FactKind.URL -> "Mở link" to { launch(ctx, f.kind, f.value) }
         f.kind == FactKind.ADDRESS -> "Bản đồ" to { launch(ctx, f.kind, f.value) }
-        day != null && day.isAfter(LocalDate.now()) && !locked -> "Tạo nhắc" to { remind(day.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }
+        day != null && day.isAfter(LocalDate.now()) && !locked -> "Tạo nhắc" to { remind(day, f.label == "Ngày hết hạn") }
         else -> "Sao chép" to { copyText(ctx, f.value) }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

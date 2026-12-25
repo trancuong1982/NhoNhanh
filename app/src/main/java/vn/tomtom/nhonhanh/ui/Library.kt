@@ -39,13 +39,15 @@ fun fits(f: Full, k: Kind) = when (k) {
     Kind.LINK -> f.note.url != null
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) {
     val repo = app.repo
     val scope = rememberCoroutineScope()
     var place by rememberSaveable { mutableStateOf("active") }
-    var group by rememberSaveable { mutableStateOf(start ?: "*") }
+    var folders by rememberSaveable { mutableStateOf(start == "dos") }
+    var group by rememberSaveable { mutableStateOf(start?.takeIf { it != "dos" } ?: "*") }
+    var filing by remember { mutableStateOf(false) }
     var type by rememberSaveable { mutableStateOf(Kind.ALL) }
     var oldest by rememberSaveable { mutableStateOf(false) }
     var changed by remember { mutableIntStateOf(0) }
@@ -78,20 +80,22 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         purge = null; sel = emptySet(); app.scope.launch { ids.forEach { repo.purge(it) } }
     } }
 
+    if (filing) FileIntoDialog(app, sel.toList(), { filing = false }) { d, x -> sel = emptySet(); app.scope.launch { val name = repo.dao.dossier(d)?.name; if (x.isEmpty()) say(Say("Đã có sẵn trong hồ sơ $name")) else undo("Đã thêm ${n(x)} vào hồ sơ $name") { repo.unlink(d, x) } } }
+
     copying?.let { i -> CopyDialog(app, i, { copying = null }) { c -> sel = emptySet(); undo("Đã tạo bản sao") { repo.purge(c) } } }
 
     Column {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (sel.isEmpty()) {
                 Text(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
+                if (!folders) IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
                 Box {
                     IconBtn(Ic.more, "Tùy chọn") { menu = true }
                     DropdownMenu(menu, { menu = false }) {
-                        if (list.isNotEmpty()) DropdownMenuItem({ Text("Chọn tất cả") }, { sel = list.map { it.note.id }.toSet(); menu = false })
+                        if (list.isNotEmpty() && !folders) DropdownMenuItem({ Text("Chọn tất cả") }, { sel = list.map { it.note.id }.toSet(); menu = false })
                         DropdownMenuItem({ Text(if (oldest) "Mới nhất trước" else "Cũ nhất trước") }, { oldest = !oldest; menu = false })
                         listOf("active" to "Thư viện", "archived" to "Lưu trữ", "trash" to "Thùng rác").filter { it.first != place }.forEach { (k, l) ->
-                            DropdownMenuItem({ Text("Mở $l") }, { place = k; group = "*"; type = Kind.ALL; menu = false })
+                            DropdownMenuItem({ Text("Mở $l") }, { folders = false; place = k; group = "*"; type = Kind.ALL; menu = false })
                         }
                     }
                 }
@@ -101,6 +105,10 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
                 if (sel.size < list.size) TextButton({ sel = list.map { it.note.id }.toSet() }) { Text("Chọn tất cả") }
             }
         }
+        if (place == "active" && sel.isEmpty()) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 4.dp)) {
+            listOf(false to "Ghi nhớ", true to "Hồ sơ").forEachIndexed { i, (k, l) -> SegmentedButton(folders == k, { folders = k }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp)) { Text(l) } }
+        }
+        if (folders && place == "active") { DossierList(app, go); return@Column }
         if (sel.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             if (place == "trash") {
                 FilledTonalButton({ act { ids -> ids.forEach { repo.restore(it) }; say(Say("Đã khôi phục ${n(ids)}")) } }) { Text("Khôi phục") }
@@ -108,6 +116,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
             } else {
                 FilledTonalButton({ moving = true }) { Text("Đổi nhóm") }
                 FilledTonalButton({ tagging = true }) { Text("Thêm tag") }
+                FilledTonalButton({ filing = true }) { Text("Thêm vào hồ sơ") }
                 if (place == "active") {
                     val off = list.filter { it.note.id in sel }.all { it.note.pinned }
                     FilledTonalButton({ act { ids -> val x = list.filter { it.note.id in ids && it.note.pinned == off }.map { it.note.id }; repo.pin(x, !off); undo(if (off) "Đã bỏ ghim ${n(x)}" else "Đã ghim ${n(x)}") { repo.pin(x, off) } } }) { Text(if (off) "Bỏ ghim" else "Ghim") }

@@ -57,8 +57,9 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     var sharing by remember { mutableStateOf(false) }
     var purge by remember { mutableStateOf(false) }
     var tagging by remember { mutableStateOf(false) }
+    var filing by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
-    var preset by remember { mutableStateOf<Long?>(null) }
+    var preset by remember { mutableStateOf<Pair<java.time.LocalDate, Boolean>?>(null) }
     var copying by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
     var gone by remember { mutableStateOf(false) }
@@ -74,6 +75,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
 
     if (moving) MoveDialog(collections, { moving = false }) { to -> moving = false; scope.launch { repo.move(listOf(id), to) } }
     if (tagging) TagDialog(app, { tagging = false }) { t -> tagging = false; app.scope.launch { repo.addTags(listOf(id), t) } }
+    if (filing) FileIntoDialog(app, listOf(id), { filing = false })
     if (copying) CopyDialog(app, id, { copying = false }) { c -> toast(ctx, "Đang mở bản sao. Sửa ở đây không đổi bản cũ."); go("note:$c") }
     if (planning) PlanDialog(app, f, preset) { planning = false; preset = null }
     if (sharing) ShareDialog(f, { sharing = false }) { text, files ->
@@ -96,6 +98,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                         IconBtn(Ic.more, "Tùy chọn khác") { menu = true }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Đổi nhóm") }, { menu = false; moving = true })
+                            DropdownMenuItem({ Text("Thêm vào hồ sơ") }, { menu = false; filing = true })
                             DropdownMenuItem({ Text("Thêm tag") }, { menu = false; tagging = true })
                             DropdownMenuItem({ Text("Tạo bản sao") }, { menu = false; copying = true })
                             DropdownMenuItem({ Text(if (n.isPrivate) "Cho hiện tên trong thông báo" else "Ẩn tên trong thông báo") }, { menu = false; scope.launch { repo.edit(id) { it.copy(isPrivate = !it.isPrivate) } } })
@@ -115,7 +118,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
                 } else {
                     FilledTonalButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
-                    val words = listOf(n.title, n.body).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { pieces.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text } }
+                    val words = listOf(n.title, n.body, f.fields.joinToString("\n") { "${it.label}: ${it.value}" }).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { pieces.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text } }
                     FilledTonalButton({ if (words.isEmpty()) toast(ctx, "Ghi nhớ này chưa có chữ để sao chép") else copyText(ctx, words) }, m, contentPadding = p) { Act(Ic.copy, "Sao chép") }
                     FilledTonalButton({ planning = true }, m, contentPadding = p) { Act(Ic.bell, "Nhắc lại") }
                     FilledTonalButton({ sharing = true }, m, contentPadding = p) { Act(Ic.share, "Chia sẻ") }
@@ -154,7 +157,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             }
             n.url?.let { u -> OutlinedButton({ openLink(ctx, u) }) { Icon(Ic.link, null); Spacer(Modifier.width(8.dp)); Text("Mở link bằng trình duyệt") } }
             if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
-            FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { t -> preset = t; planning = true }
+            FieldsPanel(f, trashed) { d, end -> preset = d to end; planning = true }
+            FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
             // Xếp theo loại: ảnh, PDF, ghi âm, tệp khác. Chỉ ghi tên loại khi có từ hai loại trở lên.
             val parts = f.files.groupBy { if (it.isImage) 0 else if (it.isPdf) 1 else if (it.isAudio) 2 else 3 }.toSortedMap()
             parts.forEach { (k, l) ->
@@ -171,6 +175,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 }
               } }
             }
+            if (!trashed) DossiersOf(app, id, go)
             if (!trashed) RelatedPanel(app, f, pieces) { go("note:$it") }
         }
     }
@@ -339,7 +344,7 @@ private fun BigImage(app: App, a: Attachment, i: Int, count: Int, open: () -> Un
 
 @Composable
 private fun ShareDialog(f: Full, close: () -> Unit, ok: (String, List<Attachment>) -> Unit) {
-    val full = listOf(f.note.title, f.note.body).filter { it.isNotBlank() }.joinToString("\n\n")
+    val full = listOf(f.note.title, f.note.body, f.fields.joinToString("\n") { "${it.label}: ${it.value}" }).filter { it.isNotBlank() }.joinToString("\n\n")
     var text by remember { mutableStateOf(full.isNotEmpty()) }
     val pick = remember { mutableStateMapOf<String, Boolean>().apply { f.files.forEach { put(it.id, true) } } }
     AlertDialog(onDismissRequest = close, title = { Text("Chọn nội dung chia sẻ") },

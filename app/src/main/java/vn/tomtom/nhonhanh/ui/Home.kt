@@ -124,6 +124,11 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
             }
             return@Column
         }
+        val folders by remember { dao.folders() }.collectAsState(emptyList())
+        folders.filter { it.d.pinned }.take(3).let { l -> if (l.isNotEmpty()) Column {
+            Row(verticalAlignment = Alignment.CenterVertically) { Head("Hồ sơ đã ghim", Modifier.weight(1f)); TextButton({ go("lib:dos") }) { Text("Tất cả hồ sơ") } }
+            Panel { l.forEachIndexed { i, f -> if (i > 0) HorizontalDivider(Modifier.padding(start = 82.dp), color = MaterialTheme.colorScheme.outlineVariant); FolderRow(app, f) { go("dos:${f.d.id}") } } }
+        } }
         val names = collections.associate { it.id to it.name }
         val count = groups.associate { it.id to it.n }
         val chips = (pins ?: groups.filter { g -> g.id != null && collections.any { it.id == g.id && !it.hidden } }.take(4).map { it.id!! }).filter { it.startsWith("#") || it in names }

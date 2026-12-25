@@ -42,10 +42,14 @@ import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.SaveState
 import vn.tomtom.nhonhanh.data.Intake
 import vn.tomtom.nhonhanh.core.Checks
+import vn.tomtom.nhonhanh.core.Form
 import vn.tomtom.nhonhanh.core.Suggest
 import vn.tomtom.nhonhanh.core.Suggestion
 import vn.tomtom.nhonhanh.data.Full
 import java.io.File
+
+/** Phần đang gõ trên màn, so với phần đã cất vào nháp. */
+private data class Typed(val title: String, val body: String, val tags: String, val fields: Map<String, String>)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,7 +72,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     var title by remember(id) { mutableStateOf("") }
     var body by remember(id) { mutableStateOf("") }
     var tags by remember(id) { mutableStateOf("") }
-    var kept by remember(id) { mutableStateOf(Triple("", "", "")) }
+    var fields by remember(id) { mutableStateOf(emptyMap<String, String>()) }
+    var kept by remember(id) { mutableStateOf(Typed("", "", "", emptyMap())) }
     var talking by remember { mutableStateOf(false) }
     val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
     // Việc lưu thuộc về nháp, không thuộc về màn hình: dựng lại màn hay mở màn khác vẫn thấy đúng trạng thái.
@@ -119,7 +124,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         title = f.note.title
         body = f.note.body
         tags = f.tags.joinToString(", ") { it.name }
-        kept = Triple(title, body, tags)
+        fields = f.fields.associate { it.key to it.value }
+        kept = Typed(title, body, tags, fields)
         details = details || title.isNotEmpty() || tags.isNotEmpty()
         loaded = true
         if (!started) {
@@ -129,9 +135,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     }
 
     // Lưu nháp liên tục khi gõ, và ghi ngay khi app bị ẩn hoặc máy bị khóa.
-    LaunchedEffect(title, body, tags, loaded, lock) {
-        val v = Triple(title, body, tags)
-        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.first, v.second, v.third); kept = v }
+    LaunchedEffect(title, body, tags, fields, loaded, lock) {
+        val v = Typed(title, body, tags, fields)
+        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.title, v.body, v.tags, v.fields); kept = v }
     }
     /**
      * Cất ngay chữ chưa kịp vào nháp. Gọi trên luồng chính nên chỉ đợi tối đa một giây; việc ghi vẫn chạy tiếp ngoài màn hình.
@@ -139,10 +145,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
      */
     fun keep() {
         if (!loaded || closing || app.saves.value[id]?.busy == true) return
-        val v = Triple(title, body, tags); val old = kept
+        val v = Typed(title, body, tags, fields); val old = kept
         if (v == old) return
         kept = v
-        val j = app.write { runCatching { repo.typing(id, v.first, v.second, v.third) }.onFailure { kept = old } }
+        val j = app.write { runCatching { repo.typing(id, v.title, v.body, v.tags, v.fields) }.onFailure { kept = old } }
         if (!app.changing.value) runBlocking { withTimeoutOrNull(1000) { j.join() } }
     }
     val owner = LocalLifecycleOwner.current
@@ -162,7 +168,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         }
     }
 
-    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared) } }
+    /** Cất chữ đang gõ trước rồi mới đổi mẫu, để không ô nào vừa điền bị bỏ sót. */
+    fun form(f: Form?) { val v = Typed(title, body, tags, fields); ui.launch { repo.typing(id, v.title, v.body, v.tags, v.fields); repo.form(id, f) } }
+    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields) } }
     LaunchedEffect(op?.no) { slow = false; if (op != null) { delay(3000); slow = true } }
     // Nhận kết quả của đúng lần lưu này. Màn đã đổi thì hàm này không còn chạy, và Main nhận thay mà không đóng màn nào.
     LaunchedEffect(op?.no, op?.state) {
@@ -190,7 +198,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         if (closing) return
         if (!loaded) { onClose(); return }
         ui.launch {
-            repo.typing(id, title, body, tags)
+            repo.typing(id, title, body, tags, fields)
             if (repo.changed(id)) asking = true
             else { closing = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
@@ -257,9 +265,14 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 Tool(Ic.file, Hue.GREEN, "Thêm tệp") { docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
+                FormChip(Form.of(full?.note?.template), !lock) { form(it) }
                 AssistChip({ details = !details }, { Text(if (details) "Thu gọn" else "Tiêu đề, tag") }, leadingIcon = { Icon(Ic.tag, null, Modifier.size(20.dp), tint = Hue.SLATE.ink()) })
             }
-            if (!bare && isNew && !lock) Hints(app, full, title, body, collections) { g, t, name ->
+            val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
+            val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
+            if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            full?.let { f -> FormFields(app, f, Form.of(f.note.template), title + "\n" + body, fields, lock) { k, v -> fields = fields + (k to v) } }
+            if (!bare && isNew && !lock) Hints(app, full, title, body, collections, { form(it) }) { g, t, name ->
                 if (name != null) title = name
                 if (g != null) ui.launch { repo.move(listOf(id), g) }
                 if (t != null) tags = if (tags.isBlank()) t else tags.trimEnd(' ', ',') + ", " + t
@@ -296,20 +309,23 @@ private fun Tools(enabled: Boolean, list: List<Tool>) = Panel(Modifier.fillMaxWi
 /** Gợi ý nhóm và tag từ chữ vừa gõ hoặc chữ đọc được trong tệp. Chạm mới nhận, không tự điền. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hints(app: App, full: Full?, title: String, body: String, collections: List<vn.tomtom.nhonhanh.data.Collection>, take: (String?, String?, String?) -> Unit) {
+private fun Hints(app: App, full: Full?, title: String, body: String, collections: List<vn.tomtom.nhonhanh.data.Collection>, form: (Form) -> Unit, take: (String?, String?, String?) -> Unit) {
     val f = full ?: return
     val known by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
     val pieces by remember(f.note.id) { app.repo.dao.watchPieces(f.note.id) }.collectAsState(emptyList())
     var x by remember { mutableStateOf<Suggestion?>(null) }
-    LaunchedEffect(title, body, pieces, known, collections, f.note.collectionId, f.tags) {
+    var fit by remember { mutableStateOf<Form?>(null) }
+    LaunchedEffect(title, body, pieces, known, collections, f.note.collectionId, f.note.template, f.tags) {
         delay(300)
+        fit = if (f.note.template != null || f.rawFields.isNotEmpty()) null else withContext(Dispatchers.Default) { Form.fit(title + "\n" + body + "\n" + pieces.joinToString("\n") { it.text }.take(20_000)) }
         x = withContext(Dispatchers.Default) { Suggest.of(title, body, pieces.joinToString("\n") { it.text }.take(20_000), f.note.collectionId != null, f.tags.map { it.name }, known, collections.filter { !it.hidden }.map { it.name }) }
     }
     val s = x ?: return
-    if (s.title == null && s.collection == null && s.tags.isEmpty()) return
+    if (s.title == null && s.collection == null && s.tags.isEmpty() && fit == null) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         s.title?.let { t -> SuggestionChip({ take(null, null, t); x = s.copy(title = null) }, { Text("Gợi ý tiêu đề: $t") }) }
         s.collection?.let { c -> SuggestionChip({ take(collections.firstOrNull { it.name == c }?.id, null, null); x = s.copy(collection = null) }, { Text("Gợi ý nhóm: $c") }) }
+        fit?.let { m -> SuggestionChip({ fit = null; form(m) }, { Text("Gợi ý mẫu: ${m.label}") }) }
         s.tags.forEach { t -> SuggestionChip({ take(null, t, null); x = s.copy(tags = s.tags - t) }, { Text("Gợi ý: #$t") }) }
     }
 }

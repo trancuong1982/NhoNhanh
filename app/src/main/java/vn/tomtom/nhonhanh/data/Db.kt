@@ -34,7 +34,26 @@ data class Note(
     val deletedAt: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Mẫu đang dùng (Form.code), null là ghi nhớ thường. */
+    val template: String? = null,
 )
+
+/** Một ô đã điền của mẫu. Nhãn lưu kèm, nên bỏ mẫu rồi vẫn biết ô này là gì. */
+@Entity(tableName = "field", primaryKeys = ["noteId", "key"],
+    foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)])
+data class Field(val noteId: String, val key: String, val label: String, val value: String, val position: Int)
+
+/** Hồ sơ: tập hợp ghi nhớ quanh một chủ đề. cover: tệp dùng làm bìa. */
+@Entity(tableName = "dossier", foreignKeys = [ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["cover"], onDelete = ForeignKey.SET_NULL)], indices = [Index("cover")])
+data class Dossier(@PrimaryKey val id: String, val name: String, val about: String = "", val cover: String? = null, val pinned: Boolean = false, val createdAt: Long, val updatedAt: Long)
+
+/** Liên kết ghi nhớ với hồ sơ. Chỉ là liên kết: không chép ghi nhớ, không chép tệp. */
+@Entity(tableName = "dossier_note", primaryKeys = ["dossierId", "noteId"], indices = [Index("noteId")],
+    foreignKeys = [ForeignKey(entity = Dossier::class, parentColumns = ["id"], childColumns = ["dossierId"], onDelete = ForeignKey.CASCADE), ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)])
+data class Link(val dossierId: String, val noteId: String, val addedAt: Long)
+
+/** Hồ sơ kèm số ghi nhớ đang thấy được, lần cập nhật gần nhất và tệp làm bìa (đã chọn, hoặc ảnh đầu tiên). */
+data class Folder(@Embedded val d: Dossier, val n: Int, val last: Long, val face: String?)
 
 /** Trạng thái đọc chữ của một tệp. */
 object TextState {
@@ -172,10 +191,13 @@ data class Full(
     @Relation(parentColumn = "id", entityColumn = "noteId") val rawFiles: List<Attachment>,
     @Relation(parentColumn = "id", entityColumn = "noteId") val tags: List<Tag>,
     @Relation(parentColumn = "id", entityColumn = "noteId") val reminder: Reminder?,
+    @Relation(parentColumn = "id", entityColumn = "noteId") val rawFields: List<Field> = emptyList(),
 ) {
+    val fields get() = rawFields.sortedBy { it.position }
     val files get() = rawFiles.sortedBy { it.position }
     val name: String get() = note.title.ifBlank {
         note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
+            ?: rawFields.firstOrNull { it.key == "name" }?.value?.take(80)
             ?: files.firstOrNull()?.let { if (it.isImage) "Ảnh chưa đặt tên" else it.name }
             ?: note.url ?: "Chưa đặt tên"
     }
@@ -192,6 +214,11 @@ const val META = """SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favori
         (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id) AS files,
         EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded, n.source
         FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL"""
+
+const val FOLDER = """SELECT d.*, (SELECT COUNT(*) FROM dossier_note l JOIN note n ON n.id=l.noteId WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL) AS n,
+        MAX(d.updatedAt, COALESCE((SELECT MAX(n.updatedAt) FROM dossier_note l JOIN note n ON n.id=l.noteId WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL), 0)) AS last,
+        COALESCE(d.cover, (SELECT a.id FROM dossier_note l JOIN note n ON n.id=l.noteId JOIN attachment a ON a.noteId=n.id WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL AND a.mime LIKE 'image/%' ORDER BY l.addedAt, a.position LIMIT 1)) AS face
+        FROM dossier d"""
 
 /** Thông tin vừa đủ để lọc và xếp hạng, không kéo nội dung dài vào bộ nhớ. */
 data class Meta(val id: String, val createdAt: Long, val collectionId: String?, val pinned: Boolean, val favorite: Boolean, val hasUrl: Boolean, val hasCheck: Boolean,
@@ -227,6 +254,25 @@ interface NoteDao {
     @Query("SELECT * FROM collection ORDER BY position, name") suspend fun groups(): List<Collection>
     /** Kho từ của chỉ mục, để tìm gần đúng. */
     @RawQuery suspend fun words(q: androidx.sqlite.db.SupportSQLiteQuery): List<String>
+
+    @Query("SELECT noteId FROM field WHERE `key`='expires' UNION SELECT noteId FROM fact WHERE kind='date' AND state='ok' AND label='Ngày hết hạn'") suspend fun withDates(): List<String>
+    @Query("SELECT * FROM field WHERE noteId=:id ORDER BY position") suspend fun fields(id: String): List<Field>
+    @Upsert suspend fun put(f: Field)
+    @Query("DELETE FROM field WHERE noteId=:id") suspend fun clearFields(id: String)
+
+    @Query(FOLDER + " ORDER BY d.pinned DESC, last DESC") fun folders(): Flow<List<Folder>>
+    @Query(FOLDER + " WHERE d.id=:id") fun watchFolder(id: String): Flow<Folder?>
+    @Query("SELECT * FROM dossier WHERE id=:id") suspend fun dossier(id: String): Dossier?
+    @Query("SELECT * FROM dossier") suspend fun dossiers(): List<Dossier>
+    @Query("SELECT dossierId FROM dossier_note WHERE noteId=:id") fun watchDossiersOf(id: String): Flow<List<String>>
+    @Query("SELECT dossierId FROM dossier_note WHERE noteId=:id") suspend fun dossiersOf(id: String): List<String>
+    @Query("SELECT noteId FROM dossier_note WHERE dossierId=:id") suspend fun inDossier(id: String): List<String>
+    @Transaction @Query("SELECT note.* FROM note JOIN dossier_note l ON l.noteId=note.id WHERE l.dossierId=:id AND state='saved' AND deletedAt IS NULL ORDER BY l.addedAt DESC, note.createdAt DESC") fun watchInDossier(id: String): Flow<List<Full>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(l: Link): Long
+    @Query("DELETE FROM dossier_note WHERE dossierId=:d AND noteId=:n") suspend fun unlink(d: String, n: String)
+    @Upsert suspend fun put(d: Dossier)
+    @Query("UPDATE dossier SET updatedAt=:now WHERE id=:id") suspend fun touch(id: String, now: Long)
+    @Query("DELETE FROM dossier WHERE id=:id") suspend fun deleteDossier(id: String)
 
     @Query("SELECT * FROM fact WHERE noteId=:id ORDER BY createdAt") fun watchFacts(id: String): Flow<List<Known>>
     @Query("SELECT * FROM fact WHERE noteId=:id ORDER BY createdAt") suspend fun facts(id: String): List<Known>
@@ -332,13 +378,13 @@ interface NoteDao {
     @Query("DELETE FROM note_fts") suspend fun clearIndexes()
 }
 
-@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, Known::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
+@Database(entities = [Note::class, Attachment::class, Piece::class, Tag::class, Collection::class, Reminder::class, Intake::class, RecSession::class, Known::class, Field::class, Dossier::class, Link::class, NoteFts::class], version = Db.VERSION, exportSchema = true)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): NoteDao
     var valve: Valve? = null; private set
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         /** Cách dựng chỉ mục tìm. Đổi cách dựng thì tăng số này, app tự dựng lại lúc mở. Ghi trong chính tệp sổ, nên sổ khôi phục hay quay lại cũng tự biết. */
         const val INDEX = 2
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
@@ -413,10 +459,25 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        /** Hồ sơ và mẫu. Cũng chỉ thêm. */
+        val M5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE note ADD COLUMN template TEXT")
+                db.execSQL("""CREATE TABLE field (noteId TEXT NOT NULL, `key` TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(noteId, `key`),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                db.execSQL("""CREATE TABLE dossier (id TEXT NOT NULL, name TEXT NOT NULL, about TEXT NOT NULL, cover TEXT, pinned INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id),
+                    FOREIGN KEY(cover) REFERENCES attachment(id) ON UPDATE NO ACTION ON DELETE SET NULL )""")
+                db.execSQL("CREATE INDEX index_dossier_cover ON dossier (cover)")
+                db.execSQL("""CREATE TABLE dossier_note (dossierId TEXT NOT NULL, noteId TEXT NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(dossierId, noteId),
+                    FOREIGN KEY(dossierId) REFERENCES dossier(id) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )""")
+                db.execSQL("CREATE INDEX index_dossier_note_noteId ON dossier_note (noteId)")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3, M3_4, M4_5).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

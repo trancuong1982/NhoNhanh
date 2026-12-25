@@ -40,6 +40,11 @@ class Prefs(c: Context) {
     val showSeen: StateFlow<Boolean> = sn
     fun setShowSeen(v: Boolean) { sn.value = v; p.edit().putBoolean("showSeen", v).apply() }
 
+    /** Gợi ý nhắc hết hạn người dùng đã bấm Bỏ qua: id ghi nhớ và ngày. Ngày đổi thì được gợi ý lại. */
+    private val sk = MutableStateFlow(list("skipped").orEmpty().toSet())
+    val skipped: StateFlow<Set<String>> = sk
+    fun skip(k: String) { sk.value = (sk.value.toList() + k).takeLast(300).toSet(); put("skipped", sk.value.toList()) }
+
     /** Kiểu xem của Thư viện, nhớ riêng theo loại nội dung. Mặc định: ảnh dạng lưới, còn lại dạng danh sách. */
     fun grid(kind: String) = p.getBoolean("grid.$kind", kind == "IMAGE" || kind == "SHOT")
     fun setGrid(kind: String, v: Boolean) = p.edit().putBoolean("grid.$kind", v).apply()

@@ -13,7 +13,7 @@ import java.util.UUID
 
 enum class Kind(val label: String) { ALL("Tất cả"), IMAGE("Ảnh"), SHOT("Ảnh màn hình"), TEXT("Văn bản"), CHECK("Checklist"), LINK("Link"), DOC("Tài liệu"), AUDIO("Âm thanh") }
 
-data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false, val to: Long? = null, val tag: String? = null, val source: String? = null) {
+data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false, val to: Long? = null, val tag: String? = null, val source: String? = null, val dossier: String? = null) {
     /** Có điều kiện nào ngoài cách sắp xếp không. */
     val narrows get() = copy(newest = false) != Filter()
 }
@@ -53,19 +53,33 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             dao.insert(f.note.copy(id = c, parentId = id, state = "draft", pinned = false, archived = false, deletedAt = null, updatedAt = now()))
             f.files.forEach { dao.insert(it.copy(id = uid(), noteId = c, originId = it.id, textState = TextState.NONE)) }
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
+            f.fields.forEach { dao.put(it.copy(noteId = c)) }
             c
         }
     }
 
-    suspend fun typing(id: String, title: String, body: String, tags: String? = null) = editing {
-        db.withTransaction { if (dao.typing(id, title, body, now()) > 0 && tags != null) writeTags(id, tags) }
+    suspend fun typing(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null) = editing {
+        db.withTransaction { if (dao.typing(id, title, body, now()) > 0) { if (tags != null) writeTags(id, tags); if (fields != null) writeFields(id, fields) } }
+    }
+
+    /** Ô để trống thì không lưu dòng nào. Nhãn lấy theo mẫu đang dùng; ô ngoài mẫu giữ nhãn cũ. */
+    private suspend fun writeFields(id: String, fields: Map<String, String>) {
+        val form = Form.of(dao.get(id)?.note?.template); val old = dao.fields(id).associateBy { it.key }
+        dao.clearFields(id)
+        val order = form?.slots?.map { it.key }.orEmpty()
+        fields.filterValues { it.isNotBlank() }.entries.sortedBy { e -> order.indexOf(e.key).let { if (it < 0) 100 + (old[e.key]?.position ?: 0) else it } }
+            .forEachIndexed { i, (k, v) -> dao.put(Field(id, k, form?.slot(k)?.label ?: old[k]?.label ?: k, v.trim().take(4000), i)) }
+    }
+    /** Đổi hoặc bỏ mẫu trên nháp. Mọi giá trị đã điền đều được giữ, chỉ đổi nhãn khi mẫu mới có ô cùng ý nghĩa. */
+    suspend fun form(id: String, form: Form?) = editing {
+        db.withTransaction { dao.get(id)?.takeIf { it.note.state == "draft" }?.let { f -> dao.update(f.note.copy(template = form?.code, updatedAt = now())); writeFields(id, f.fields.associate { it.key to it.value }) }; Unit }
     }
 
     /** Nháp có khác bản gốc không. Nháp mới thì hỏi: có gì để giữ không. */
     suspend fun changed(id: String): Boolean {
         val d = dao.get(id) ?: return false
-        val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty() || dao.intakeOf(id).isNotEmpty()
-        return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId ||
+        val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty() || d.rawFields.isNotEmpty() || dao.intakeOf(id).isNotEmpty()
+        return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId || d.note.template != p.note.template || d.fields.map { it.key to it.value } != p.fields.map { it.key to it.value } ||
             d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id } || dao.intakeOf(id).any { it.state != Intake.DONE }
     }
 
@@ -73,15 +87,16 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
      * Lưu nháp trong một giao dịch: hoặc đổi hết, hoặc không đổi gì. Trả về id ghi nhớ đã lưu, null nếu chưa có gì để lưu.
      * Bấm nhiều lần vẫn là một bản ghi vì cùng một id.
      */
-    suspend fun save(id: String, title: String, body: String, tags: String? = null): String? = editing {
+    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null): String? = editing {
         var dropped = emptyList<String>()
         val out = blobLock.withLock {
             val r = db.withTransaction {
                 val d = dao.get(id) ?: return@withTransaction null
                 val t = title.trim()
                 val b = body.trimEnd()
-                if (t.isEmpty() && b.isBlank() && d.files.isEmpty() && dao.intakeOf(id).isEmpty()) return@withTransaction null
+                if (t.isEmpty() && b.isBlank() && d.files.isEmpty() && (fields?.values?.all { it.isBlank() } ?: d.rawFields.isEmpty()) && dao.intakeOf(id).isEmpty()) return@withTransaction null
                 if (tags != null) writeTags(id, tags)
+                if (fields != null) writeFields(id, fields)
                 val url = Text.firstUrl("$b\n$t")
                 val p = d.note.parentId?.let { dao.get(it) }
                 if (p == null) {
@@ -100,9 +115,10 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val names = dao.get(id)!!.tags
                 dao.clearTags(p.note.id)
                 names.forEach { dao.insert(it.copy(noteId = p.note.id)) }
+                dao.clearFields(p.note.id); dao.fields(id).forEach { dao.put(it.copy(noteId = p.note.id)) }
                 dao.moveIntake(id, p.note.id)   // tệp đang chép dở đi theo sang ghi nhớ thật
                 dao.delete(id)
-                dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, updatedAt = now()))
+                dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, template = d.note.template, updatedAt = now()))
                 index(p.note.id)
                 dropped = gone.map { it.sha256 }
                 p.note.id
@@ -325,7 +341,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         if (f.note.state != "saved") return
         val text = dao.pieces(id).groupBy { it.attachmentId }
         val facts = dao.facts(id).filter { it.state == Known.OK }.joinToString("\n") { it.value }
-        dao.insert(NoteFts(id, Text.book(f.note.title), Text.index(f.tags.joinToString("\n") { it.name }), Text.book(f.note.body + "\n" + f.note.source + "\n" + facts),
+        dao.insert(NoteFts(id, Text.book(f.note.title), Text.index(f.tags.joinToString("\n") { it.name }), Text.book(f.note.body + "\n" + f.note.source + "\n" + facts + "\n" + f.fields.joinToString("\n") { it.value }),
             f.files.joinToString(" ") { a -> Text.book(a.name + "\n" + text[a.id].orEmpty().joinToString("\n") { it.text }) }))
     }
 
@@ -382,6 +398,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             val c = uid(); val t = now()
             dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, createdAt = t, updatedAt = t))
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
+            f.fields.forEach { dao.put(it.copy(noteId = c)) }
+            dao.dossiersOf(id).forEach { dao.insert(Link(it, c, t)) }
             val twin = HashMap<String, String>()
             f.files.forEach { a ->
                 val n = uid(); twin[a.id] = n
@@ -440,7 +458,52 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     }
     suspend fun unconfirm(k: Known) = db.withTransaction { dao.dropFact(k.id); index(k.noteId) }
 
-    /** Tối đa bốn ghi nhớ thật sự liên quan: cùng mã hoặc số, cùng tag, hoặc trùng ít nhất hai từ đáng kể trong tiêu đề. Chỉ cùng nhóm thì không đủ. */
+    // ---- Hồ sơ ----
+
+    suspend fun addDossier(name: String, about: String = ""): String { val t = now(); return uid().also { dao.put(Dossier(it, name.trim().take(120), about.trim(), createdAt = t, updatedAt = t)) } }
+    suspend fun editDossier(id: String, change: (Dossier) -> Dossier) = db.withTransaction { dao.dossier(id)?.let { dao.put(change(it).copy(id = id, updatedAt = now())) }; Unit }
+    /** Ghim không tính là cập nhật nội dung. */
+    suspend fun pinDossier(id: String, on: Boolean) = db.withTransaction { dao.dossier(id)?.let { dao.put(it.copy(pinned = on)) }; Unit }
+    /** Đưa vào hồ sơ. Trả về đúng những ghi nhớ vừa thêm, để Hoàn tác không gỡ nhầm cái đã có từ trước. */
+    suspend fun link(id: String, notes: List<String>): List<String> = db.withTransaction {
+        if (dao.dossier(id) == null) return@withTransaction emptyList()
+        val t = now(); notes.filter { dao.get(it) != null && dao.insert(Link(id, it, t)) >= 0 }.also { if (it.isNotEmpty()) dao.touch(id, t) }
+    }
+    suspend fun unlink(id: String, notes: List<String>) = db.withTransaction { notes.forEach { dao.unlink(id, it) }; dao.touch(id, now()) }
+    /** Chỉ bỏ hồ sơ và liên kết. Ghi nhớ và tệp giữ nguyên. Trả về hàm dựng lại đúng như cũ. */
+    suspend fun removeDossier(id: String): suspend () -> Unit {
+        val d = dao.dossier(id) ?: return {}; val l = dao.inDossier(id)
+        dao.deleteDossier(id)
+        return { db.withTransaction { dao.put(d.copy(cover = d.cover?.takeIf { dao.file(it) != null })); l.forEach { if (dao.get(it) != null) dao.insert(Link(id, it, now())) } } }
+    }
+
+    // ---- Gợi ý nhắc ----
+
+    /** Ghi nhớ có ngày hết hạn sắp tới mà chưa có lời nhắc. sure: ngày người dùng đã điền hoặc xác nhận; ngược lại là máy đọc được. */
+    data class Expiring(val full: Full, val day: java.time.LocalDate?, val fact: Fact, val sure: Boolean) { val key get() = full.note.id + ":" + fact.value }
+
+    /** Chỉ xem ghi nhớ có từ về hạn dùng, không quét cả sổ. Đã có lời nhắc (kể cả đã xong) thì không gợi ý nữa. */
+    suspend fun expiring(today: java.time.LocalDate = java.time.LocalDate.now(), max: Int = 5): List<Expiring> = withContext(Dispatchers.Default) {
+        val byWord = listOf("bao hanh", "het han", "han dung", "han su dung", "hsd").flatMap { dao.ids("\"$it\"") }
+        val ids = (dao.withDates() + byWord).distinct(); val out = ArrayList<Expiring>()
+        for (c in ids.chunked(200)) for (f in dao.byIds(c)) {
+            if (f.note.state != "saved" || f.note.deletedAt != null || f.note.archived || f.reminder != null) continue
+            val end = FactKind.DATE; val known = dao.facts(f.note.id)
+            val field = f.fields.firstOrNull { it.key == "expires" }
+            val x = when {
+                field != null -> Facts.day(field.value)?.let { Expiring(f, it, Fact(end, field.value, field.value, field.label), true) }
+                else -> known.firstOrNull { it.state == Known.OK && it.kind == end.code && it.label == "Ngày hết hạn" }?.let { k -> Expiring(f, Facts.day(k.value), Fact(end, k.value, k.raw, k.label, null, k.attachmentId, k.page), true) }
+                    ?: run {
+                        val parts = listOf(Part(f.note.title + "\n" + f.note.body)) + dao.pieces(f.note.id).map { Part(it.text.take(20_000), it.attachmentId, it.page) }
+                        Facts.of(parts).firstOrNull { g -> g.kind == end && g.label == "Ngày hết hạn" && known.none { it.key == g.key } }?.let { Expiring(f, if (it.doubt == null) Facts.day(it.value) else null, it, false) }
+                    }
+            }
+            if (x != null && (x.day == null || x.day.isAfter(today))) out += x
+        }
+        out.sortedWith(compareBy(nullsLast()) { it.day }).take(max)
+    }
+
+    /** Tối đa bốn ghi nhớ thật sự liên quan: cùng hồ sơ, cùng mã hoặc số, cùng tag, hoặc trùng ít nhất hai từ đáng kể trong tiêu đề. Chỉ cùng nhóm thì không đủ. */
     suspend fun related(id: String, max: Int = 4): List<Kin> = withContext(Dispatchers.Default) {
         val f = dao.get(id) ?: return@withContext emptyList()
         val score = HashMap<String, Int>(); val why = HashMap<String, String>()
@@ -450,6 +513,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         val known = dao.facts(id); val dead = known.filter { it.state == Known.HIDDEN }.map { it.key }.toSet()
         val codes = known.filter { it.state == Known.OK }.mapNotNull { k -> FactKind.of(k.kind)?.let { it to k.value } } + Facts.of(parts).filter { it.key !in dead }.map { it.kind to it.value }
         codes.filter { it.first in same }.distinct().take(6).forEach { (k, v) -> val n = Text.index(v); if (n.length >= 6) give(dao.ids("\"$n\"").takeIf { it.size <= 20 }.orEmpty(), 5, "Cùng ${k.label.replaceFirstChar { it.lowercase() }}") }
+        dao.dossiersOf(id).forEach { d -> give(dao.inDossier(d).takeIf { it.size <= 60 }.orEmpty(), 4, "Cùng hồ sơ ${dao.dossier(d)?.name}") }
         f.tags.forEach { t -> give(dao.tagged(t.norm).takeIf { it.size <= 40 }.orEmpty(), 3, "Cùng tag #${t.name}") }
         val words = Text.index(f.note.title).split(' ').filter { (it.length >= 3 && it.any { c -> c.isLetter() } || it.length >= 4) && it !in COMMON }.distinct().take(8)
         words.forEach { w -> give(dao.inTitle("\"$w\"").takeIf { it.size <= 30 }.orEmpty(), 2, "Tiêu đề gần giống") }
@@ -460,11 +524,12 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     // ---- Tìm ----
 
-    /** Ghi nhớ khớp đủ mọi từ khóa. Từ nằm trong tên nhóm cũng tính, ví dụ "pajero mua sam". */
-    private suspend fun full(l: List<Term>, groups: List<Collection>): List<Meta> {
+    /** Ghi nhớ khớp đủ mọi từ khóa. Từ nằm trong tên nhóm hay tên hồ sơ cũng tính, ví dụ "pajero mua sam". */
+    private suspend fun full(l: List<Term>, groups: List<Collection>, dossiers: List<Dossier>): List<Meta> {
         fun named(t: Term) = groups.filter { Text.hits(it.name, listOf(t)).isNotEmpty() }
-        if (l.none { named(it).isNotEmpty() }) return dao.matches(Text.match(l))
-        val ids = l.map { t -> dao.ids(Text.match(listOf(t))).toHashSet().apply { named(t).forEach { addAll(dao.inGroup(it.id)) } } }.reduce { a, b -> a.apply { retainAll(b) } }
+        fun held(t: Term) = dossiers.filter { Text.hits(it.name, listOf(t)).isNotEmpty() }
+        if (l.none { named(it).isNotEmpty() || held(it).isNotEmpty() }) return dao.matches(Text.match(l))
+        val ids = l.map { t -> dao.ids(Text.match(listOf(t))).toHashSet().apply { named(t).forEach { addAll(dao.inGroup(it.id)) }; held(t).forEach { addAll(dao.inDossier(it.id)) } } }.reduce { a, b -> a.apply { retainAll(b) } }
         return if (ids.isEmpty()) emptyList() else dao.metas().filter { it.id in ids }
     }
 
@@ -484,16 +549,16 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         val terms = Text.terms(q)
         // Chưa gõ gì nhưng đã chọn bộ lọc: liệt kê mọi ghi nhớ đúng bộ lọc.
         if (terms.isEmpty() && !f.narrows) return@withContext Found(0, emptyList())
-        val tagged = f.tag?.let { dao.tagged(it).toHashSet() }
-        fun ok(m: Meta) = pass(m, f) && (tagged == null || m.id in tagged)
+        val tagged = f.tag?.let { dao.tagged(it).toHashSet() }; val held = f.dossier?.let { dao.inDossier(it).toHashSet() }
+        fun ok(m: Meta) = pass(m, f) && (tagged == null || m.id in tagged) && (held == null || m.id in held)
         suspend fun load(l: List<Meta>) = l.take(limit).map { it.id }.let { ids -> val m = ids.chunked(500).flatMap { dao.byIds(it) }.associateBy { it.note.id }; ids.mapNotNull { m[it] } }
         if (terms.isEmpty()) {
             val all = dao.metas().filter(::ok).sortedByDescending { it.createdAt }
             return@withContext Found(all.size, load(all).map { Hit(it, null, "", null, 0) })
         }
-        val groups = dao.groups()
+        val groups = dao.groups(); val dossiers = dao.dossiers()
         val ways = listOf(terms) + Text.spellings(q)
-        val found = LinkedHashMap<String, Meta>(); ways.forEach { w -> full(w, groups).forEach { found.putIfAbsent(it.id, it) } }
+        val found = LinkedHashMap<String, Meta>(); ways.forEach { w -> full(w, groups, dossiers).forEach { found.putIfAbsent(it.id, it) } }
         val near = LinkedHashSet<String>(); val marks = ArrayList(ways.flatten().distinct())
         // Xếp hạng theo cách viết đã khớp; gần đúng thì theo từ thật giống nhất, cùng một thang điểm.
         var ranked = ways
@@ -522,16 +587,16 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             all.sortedWith(compareByDescending<Meta> { s[it.id] ?: 0 }.thenByDescending { it.createdAt })
         }
         val used = if (found.isEmpty()) emptyList() else near.toList()
-        Found(all.size, load(order).map { n -> locate(n, if (near.isNotEmpty()) marks else ways.singleOrNull() ?: ways.firstOrNull { covers(n, it) } ?: marks, groups).copy(marks = marks) }, used)
+        Found(all.size, load(order).map { n -> locate(n, if (near.isNotEmpty()) marks else ways.singleOrNull() ?: ways.firstOrNull { covers(n, it) } ?: marks, groups, dossiers).copy(marks = marks) }, used)
     }
 
     /** Cách viết này có mặt trong phần chữ của ghi nhớ không; dùng để tô và chỉ đúng chỗ khớp. */
     private suspend fun covers(f: Full, l: List<Term>): Boolean {
-        val all = listOf(f.note.title, f.note.body, f.note.source) + f.tags.map { it.name } + f.files.map { it.name } + dao.pieces(f.note.id).map { it.text } + dao.facts(f.note.id).map { it.value }
+        val all = listOf(f.note.title, f.note.body, f.note.source) + f.tags.map { it.name } + f.files.map { it.name } + dao.pieces(f.note.id).map { it.text } + dao.facts(f.note.id).map { it.value } + f.fields.map { it.value }
         return l.any { t -> all.any { Text.hits(it, listOf(t)).isNotEmpty() } }
     }
 
-    private suspend fun locate(f: Full, terms: List<Term>, groups: List<Collection> = emptyList()): Hit {
+    private suspend fun locate(f: Full, terms: List<Term>, groups: List<Collection> = emptyList(), dossiers: List<Dossier> = emptyList()): Hit {
         fun count(s: String) = terms.count { Text.hits(s, listOf(it)).isNotEmpty() }
         val body = Text.snippet(f.note.body, terms)
         val inTitle = count(f.note.title)
@@ -556,6 +621,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             body != null -> "Nội dung"
             named >= 0 -> "Tên tệp"
             groups.any { it.id == f.note.collectionId && count(it.name) > 0 } -> "Nhóm"
+            f.fields.any { count(it.value) > 0 } -> f.fields.first { count(it.value) > 0 }.label
+            dossiers.any { d -> count(d.name) > 0 && f.note.id in dao.inDossier(d.id) } -> "Hồ sơ"
             dao.facts(f.note.id).any { it.state == Known.OK && count(it.value) > 0 } -> "Thông tin đã xác nhận"
             else -> "Nguồn"
         }

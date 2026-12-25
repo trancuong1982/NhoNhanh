@@ -59,7 +59,7 @@ fun Main(app: App, open: MutableState<String?>) {
     // Chạm nhanh nhiều lần (nút hoặc widget) chỉ mở một ghi nhớ mới.
     var madeAt by remember { mutableLongStateOf(0L) }
     fun once(): Boolean { val t = android.os.SystemClock.elapsedRealtime(); if (t - madeAt < 1500) return false; madeAt = t; return true }
-    fun create(start: String) { if (once()) scope.launch { go("edit:${app.repo.newDraft()}:$start") } }
+    fun create(start: String, dossier: String? = null) { if (once()) scope.launch { val d = app.repo.newDraft(); if (dossier != null) app.repo.link(dossier, listOf(d)); go("edit:$d:$start") } }
     fun record() { if (once()) go("rec:${java.util.UUID.randomUUID()}") }
     BackHandler(stack.size > 1) { back() }
     // Mở từ thông báo hoặc widget: đặt lên trên màn đang dở, bấm Quay lại là về đúng chỗ cũ.
@@ -89,19 +89,20 @@ fun Main(app: App, open: MutableState<String?>) {
             if (o.state != SaveState.FAILED) stack.filter { it.startsWith(mine) }.forEach { leave(it) }
             if (o.state == SaveState.EMPTY) continue
             val ok = o.state == SaveState.DONE
-            say = if (ok) Say("Đã lưu ghi nhớ đang viết", "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags); Unit })
+            say = if (ok) Say("Đã lưu ghi nhớ đang viết", "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields); Unit })
             if (arg[0] !in TABS) toast(ctx, say!!.text)
         }
     }
     // key(r): không cho màn mới dùng lại khung của màn cũ. Nếu dùng lại, Scaffold bị tháo trước khi trạng thái kịp lưu, và Quay lại sẽ mất từ khóa, bộ lọc, chỗ cuộn.
     // Nền và màu chữ mặc định đặt một chỗ cho mọi màn, nếu không chữ sẽ đen trên nền tối.
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
-        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> leave(r); if (stack.last() != "note:$id") say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, "Đã lưu") }, onClose = { leave(r) }) }
+        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> leave(r); val top = stack.last().substringBefore(':'); if (top in TABS) say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, "Đã lưu") }, onClose = { leave(r) }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
         "note" -> key(r) { Detail(app, arg[1], ::go, ::back) { say = it } }
         "view" -> key(r) { Viewer(app, arg[1], arg[2], arg[3].toInt(), arg[4].toInt(), android.net.Uri.decode(arg[5]), ::back) }
         "rec" -> key(r) { RecordScreen(app, arg[1], { swap(r, "edit:${arg[1]}:") }, { leave(r) }) }
+        "dos" -> key(r) { DossierScreen(app, arg[1], ::go, ::back, { say = it }) { create("note", arg[1]) } }
         "unread" -> Unread(app, ::go, ::back)
         "drafts" -> Drafts(app, ::go, ::back)
         "settings" -> Settings(app, ::go, ::back)
@@ -133,7 +134,7 @@ fun Main(app: App, open: MutableState<String?>) {
                     "lib" -> Library(app, arg.getOrNull(1), ::go) { say = it }
                     "find" -> Find(app, ::go)
                     "due" -> Due(app, ::go)
-                    else -> Home(app, ::go, ::tab, ::create, ::record)
+                    else -> Home(app, ::go, ::tab, { create(it) }, ::record)
                 }
             }
         }

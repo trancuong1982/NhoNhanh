@@ -17,7 +17,7 @@ import vn.tomtom.nhonhanh.data.Repo
 enum class SaveState { SAVING, DONE, EMPTY, FAILED }
 
 /** Một lần bấm Lưu: mang số riêng và giữ đúng nội dung tại lúc bấm. Sống ngoài màn hình nên màn nào đang mở cũng không ảnh hưởng. */
-data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null) {
+data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null, val fields: Map<String, String>? = null) {
     val busy get() = state == SaveState.SAVING || state == SaveState.DONE
 }
 
@@ -73,13 +73,13 @@ class App : Application() {
     val saves = MutableStateFlow<Map<String, SaveOp>>(emptyMap())
     private val count = java.util.concurrent.atomic.AtomicLong()
     /** Trả về false nếu nháp này đang được lưu: bấm đôi không tạo lần lưu thứ hai. */
-    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false): Boolean {
-        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared); var mine = false
+    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null): Boolean {
+        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields); var mine = false
         saves.update { m -> mine = m[draft]?.busy != true; if (mine) m + (draft to op) else m }
         if (!mine) return false
         scope.launch {
             // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
-            val r = runCatching { repo.typing(draft, title, body, tags); repo.save(draft, title, body, tags) }
+            val r = runCatching { repo.typing(draft, title, body, tags, fields); repo.save(draft, title, body, tags, fields) }
             val id = r.getOrNull()
             saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = if (r.isFailure) SaveState.FAILED else if (id == null) SaveState.EMPTY else SaveState.DONE, saved = id)) else m }
         }

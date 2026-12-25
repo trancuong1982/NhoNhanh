@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vn.tomtom.nhonhanh.App
+import vn.tomtom.nhonhanh.core.Hint
 import vn.tomtom.nhonhanh.core.Plan
 import vn.tomtom.nhonhanh.core.Repeat
 import vn.tomtom.nhonhanh.data.Full
@@ -45,6 +46,10 @@ fun Due(app: App, go: (String) -> Unit) {
     val all by remember { app.repo.dao.active() }.collectAsState(null)
     var plan by remember { mutableStateOf<Full?>(null) }
     plan?.let { f -> PlanDialog(app, f) { plan = null } }
+    // Gợi ý nhắc hết hạn. Chỉ hiện trong app; lời nhắc thật chỉ có khi người dùng bấm Lưu nhắc.
+    val ends by produceState(emptyList<vn.tomtom.nhonhanh.data.Repo.Expiring>(), all) { if (all != null) value = runCatching { app.repo.expiring() }.getOrDefault(emptyList()) }
+    var ending by remember { mutableStateOf<vn.tomtom.nhonhanh.data.Repo.Expiring?>(null) }
+    ending?.let { x -> PlanDialog(app, x.full, x.day!! to true) { ending = null } }
     var later by remember { mutableStateOf<Full?>(null) }
     later?.let { f -> LaterDialog(app, f) { later = null } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
@@ -69,12 +74,24 @@ fun Due(app: App, go: (String) -> Unit) {
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row2(app, f, whenText(f.reminder!!.plan), Modifier.clickable { go("note:${f.note.id}") })
         } }
-        if (due.isEmpty() && soon.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
+        if (due.isEmpty() && soon.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
         // Ghi nhớ cũ hiện trong app thôi, không gửi thông báo.
         val old = System.currentTimeMillis() - 90 * 86_400_000L
         val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)
+        val skip by app.prefs.skipped.collectAsState()
+        val hints = ends.filter { it.key !in skip }
+        if (cold.isNotEmpty() || hints.isNotEmpty()) Text("Nên xem lại", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        hints.forEach { x -> key(x.key) {
+            Panel {
+                Row2(app, x.full, "Hết hạn ${x.fact.value}" + (if (x.sure) "" else ", máy đọc được") + (if (x.day == null) ", cần kiểm lại năm" else ""), Modifier.clickable { go("note:${x.full.note.id}") })
+                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+                    if (x.day != null) Button({ ending = x }, Modifier.weight(1f)) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, Modifier.weight(1f)) { Text("Kiểm lại") }
+                    FilledTonalButton({ app.prefs.skip(x.key) }, Modifier.weight(1f)) { Text("Bỏ qua") }
+                }
+            }
+        } }
         if (cold.isNotEmpty()) {
-            Text("Đã lưu lâu chưa xem", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Đã lưu lâu chưa xem", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Panel { cold.forEach { f -> Row2(app, f, "Lưu ngày " + day(f.note.createdAt), Modifier.clickable { go("note:${f.note.id}") }) } }
         }
     }
@@ -84,10 +101,14 @@ fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlanDialog(app: App, f: Full, start: Long? = null, close: () -> Unit) {
+fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
-    var at by remember { mutableStateOf(start ?: old?.at) }
+    fun nine(d: LocalDate) = d.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    // Ngày lấy từ ghi nhớ: hạn thì mời nhắc trước 7 ngày cho kịp, ngày hẹn thì đúng ngày. Đây mới là gợi ý, chưa lưu gì.
+    val near = day?.let { Hint.before(it.first, LocalDate.now()) }.orEmpty()
+    val first = day?.let { (d, end) -> if (end) (near.firstOrNull { it.first == "Trước 7 ngày" } ?: near.lastOrNull())?.second else d }?.let { nine(it) }
+    var at by remember { mutableStateOf(first ?: old?.at) }
     var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     AlertDialog(onDismissRequest = close, title = { Text(if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
@@ -95,6 +116,8 @@ fun PlanDialog(app: App, f: Full, start: Long? = null, close: () -> Unit) {
             NotifyBanner(app)
             Text(at?.let { moment(it) } ?: "Chọn lúc cần xem lại", style = MaterialTheme.typography.titleMedium)
             val today = LocalDate.now()
+            if (day != null) Text((if (day.second) "Hết hạn ngày " else "Ngày trong ghi nhớ: ") + "%02d/%02d/%04d".format(day.first.dayOfMonth, day.first.monthValue, day.first.year), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (near.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { near.forEach { (l, d) -> FilterChip(at == nine(d), { at = nine(d) }, { Text(l) }) } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SuggestionChip({ at = System.currentTimeMillis() + 3_600_000 }, { Text("Sau 1 giờ") })
                 if (LocalTime.now().hour < 20) SuggestionChip({ put(today, 20) }, { Text("Tối nay 20:00") })

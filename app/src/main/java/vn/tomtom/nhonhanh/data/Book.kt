@@ -24,7 +24,10 @@ object Book {
         "notes" to "SELECT COUNT(*) FROM note WHERE state='saved'", "drafts" to "SELECT COUNT(*) FROM note WHERE state='draft'",
         "images" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'image/%'", "pdfs" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime='application/pdf'",
         "audios" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'audio/%'", "attachments" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL",
-        "tags" to "SELECT COUNT(DISTINCT norm) FROM tag", "collections" to "SELECT COUNT(*) FROM collection", "reminders" to "SELECT COUNT(*) FROM reminder", "facts" to "SELECT COUNT(*) FROM fact")
+        "tags" to "SELECT COUNT(DISTINCT norm) FROM tag", "collections" to "SELECT COUNT(*) FROM collection", "reminders" to "SELECT COUNT(*) FROM reminder", "facts" to "SELECT COUNT(*) FROM fact",
+        "fields" to "SELECT COUNT(*) FROM field", "dossiers" to "SELECT COUNT(*) FROM dossier", "links" to "SELECT COUNT(*) FROM dossier_note")
+    /** Bảng chỉ có từ 0.5.0. Sổ do bản cũ để lại, chưa nâng cấp, thì mục đó tính là không có gì. */
+    private val LATER = mapOf("facts" to "fact", "fields" to "field", "dossiers" to "dossier", "links" to "dossier_note")
 
     fun <T> open(f: File, use: (SQLiteDatabase) -> T): T = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use(use)
     fun has(d: SQLiteDatabase, table: String) = one(d, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='$table'") != "0"
@@ -52,9 +55,7 @@ object Book {
         none("SELECT 1 FROM note n WHERE collectionId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM collection c WHERE c.id=n.collectionId)", "Ghi nhớ trỏ tới nhóm không tồn tại")
         none("SELECT 1 FROM attachment WHERE size<0 OR position<0 OR textState NOT IN ('none','pending','running','done','partial','failed')", "Tệp đính kèm có trạng thái sai")
         none("SELECT 1 FROM piece WHERE page<0 OR state NOT IN ('waiting','reading','done','empty','failed')", "Trang có trạng thái sai")
-        // Sổ do bản cũ để lại (chưa nâng cấp) thì chưa có bảng này.
-        val facts = has(d, "fact")
-        if (facts) none("SELECT 1 FROM fact WHERE page<0 OR value='' OR state NOT IN ('ok','hidden')", "Thông tin đã xác nhận có trạng thái sai")
+        if (has(d, "fact")) none("SELECT 1 FROM fact WHERE page<0 OR value='' OR state NOT IN ('ok','hidden')", "Thông tin đã xác nhận có trạng thái sai")
         val lost = ArrayList<Lost>()
         val seen = HashMap<String, Boolean>()
         d.rawQuery("SELECT a.sha256, a.size, a.name, CASE WHEN n.title<>'' THEN n.title ELSE substr(n.body,1,60) END FROM attachment a JOIN note n ON n.id=a.noteId WHERE a.originId IS NULL OR n.parentId IS NOT NULL", null).use { q ->
@@ -66,7 +67,7 @@ object Book {
             }
         }
         val idx = one(d, "SELECT COUNT(*) FROM note WHERE state='saved' AND id NOT IN (SELECT noteId FROM note_fts)") == "0" && one(d, "SELECT COUNT(*) FROM note_fts") == one(d, COUNTS[0].second)
-        Report(COUNTS.associate { (k, q) -> k to if (k == "facts" && !facts) 0 else one(d, q).toInt() }, lost.distinctBy { it.sha + it.note }, bad, idx)
+        Report(COUNTS.associate { (k, q) -> k to if (LATER[k]?.let { !has(d, it) } == true) 0 else one(d, q).toInt() }, lost.distinctBy { it.sha + it.note }, bad, idx)
     }
 
     fun sha(f: File): String { val m = MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; m.update(b, 0, n) } }; return m.digest().joinToString("") { "%02x".format(it) } }
