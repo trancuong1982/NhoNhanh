@@ -27,6 +27,7 @@ import vn.tomtom.nhonhanh.data.*
 import vn.tomtom.nhonhanh.data.Collection
 
 private val TYPES = listOf(Kind.ALL, Kind.IMAGE, Kind.DOC, Kind.AUDIO, Kind.TEXT, Kind.CHECK, Kind.LINK)
+fun faceOfKind(k: Kind) = when (k) { Kind.IMAGE, Kind.SHOT -> Ic.image to Hue.BLUE; Kind.DOC -> Ic.doc to Hue.TEAL; Kind.AUDIO -> Ic.audio to Hue.RED; Kind.TEXT -> Ic.note to Hue.ORANGE; Kind.CHECK -> Ic.check to Hue.GREEN; Kind.LINK -> Ic.link to Hue.PURPLE; else -> Ic.lib to Hue.INDIGO }
 fun fits(f: Full, k: Kind) = when (k) {
     Kind.ALL -> true
     Kind.IMAGE -> f.files.any { it.isImage }
@@ -119,14 +120,14 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         } else if (place == "active") Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             Box {
                 FilterChip(type != Kind.ALL, { types = true }, { Text(if (type == Kind.ALL) "Mọi loại ▾" else type.label + " ▾") })
-                DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }) } }
+                DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, tint = h.ink()) }) } }
             }
             (listOfNotNull("*" to "Tất cả", if (group.startsWith("#")) group to group else null, "pin" to "Đã ghim", "in" to "Hộp đến", "fav" to "Yêu thích") + collections.filter { !it.hidden || it.id == group }.map { it.id to it.name }).forEach { (k, l) ->
-                FilterChip(group == k, { group = k }, { Text(l) })
+                FilterChip(group == k, { group = k }, { Text(l) }, leadingIcon = when { k == "*" || k.startsWith("#") -> null; else -> { { val (i, h) = when (k) { "pin" -> Ic.pin to Hue.INDIGO; "in" -> Ic.inbox to Hue.INDIGO; "fav" -> Ic.star to Hue.AMBER; else -> faceOf(l) }; Icon(i, null, Modifier.size(18.dp), tint = h.ink()) } } })
             }
         }
         if (group == "in" && place == "active" && sel.isEmpty() && list.size > 1) Text("Nhấn giữ để chọn nhiều ghi nhớ rồi xếp nhóm, thêm tag một lần.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.")
+        if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.", Ic.folder)
         fun tap(f: Full) { val i = f.note.id; if (sel.isNotEmpty()) sel = if (i in sel) sel - i else sel + i else go("note:$i") }
         val pad = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp)
         fun where(f: Full) = (listOf(names[f.note.collectionId] ?: "Hộp đến") + f.tags.take(3).map { "#" + it.name }).joinToString("  ")
@@ -134,7 +135,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(list, { it.note.id }) { f ->
                 Panel(Modifier.pick(f)) {
-                    Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp))
+                    Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp), hueOf(f))
                     Column(Modifier.padding(12.dp, 10.dp)) {
                         Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("${kindOf(f)}, ${day(f.note.createdAt)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

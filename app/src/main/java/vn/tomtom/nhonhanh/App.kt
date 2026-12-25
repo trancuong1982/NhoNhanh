@@ -52,6 +52,7 @@ class App : Application() {
     }
 
     val prefs by lazy { Prefs(this) }
+    val update by lazy { Update(this, scope) }
 
     // ---- Đổi sổ ----
 

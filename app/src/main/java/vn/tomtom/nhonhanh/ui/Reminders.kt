@@ -69,7 +69,7 @@ fun Due(app: App, go: (String) -> Unit) {
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row2(app, f, whenText(f.reminder!!.plan), Modifier.clickable { go("note:${f.note.id}") })
         } }
-        if (due.isEmpty() && soon.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.")
+        if (due.isEmpty() && soon.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
         // Ghi nhớ cũ hiện trong app thôi, không gửi thông báo.
         val old = System.currentTimeMillis() - 90 * 86_400_000L
         val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)

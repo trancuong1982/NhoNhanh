@@ -32,11 +32,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vn.tomtom.nhonhanh.App
-import vn.tomtom.nhonhanh.BuildConfig
 import vn.tomtom.nhonhanh.SaveState
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
-import vn.tomtom.nhonhanh.data.Collection
 
 /** Thanh báo ngắn phía dưới: lời báo và tối đa hai nút. */
 class Say(val text: String, vararg val acts: Pair<String, () -> Unit>)
@@ -107,6 +105,7 @@ fun Main(app: App, open: MutableState<String?>) {
         "unread" -> Unread(app, ::go, ::back)
         "drafts" -> Drafts(app, ::go, ::back)
         "settings" -> Settings(app, ::go, ::back)
+        "groups" -> Groups(app, ::back)
         "backup" -> BackupScreen(app, ::back)
         else -> Scaffold(
             bottomBar = {
@@ -146,7 +145,7 @@ private val TABS = listOf("home", "lib", "find", "due")
 /** Thanh bốn mục. Chữ của máy lớn thì nhãn vẫn lớn đúng cỡ và tự xuống hai dòng, thanh cao lên; không thu nhỏ chữ. */
 @Composable
 private fun Tabs(at: String, open: (String) -> Unit) {
-    val l = listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại"))
+    val l = listOf(Triple("home", if (at == "home") Ic.homeOn else Ic.home, "Tổng quan"), Triple("lib", if (at == "lib") Ic.libOn else Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", if (at == "due") Ic.bell else Ic.bellOff, "Nhắc lại"))
     if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) {
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Icon(i, null) }, label = { Text(t, maxLines = 1, softWrap = false) }) } }
         return
@@ -178,8 +177,8 @@ internal fun UnreadLine(l: List<Unfinished>, open: () -> Unit) = Notice(unreadTe
 private fun Unread(app: App, go: (String) -> Unit, back: () -> Unit) {
     val list by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Tệp chưa đọc xong", style = MaterialTheme.typography.titleLarge) }
-        if (list.isEmpty()) Empty("Đã đọc hết", "Mọi ảnh và PDF đều đã được đọc chữ.")
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Tệp chưa đọc xong", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        if (list.isEmpty()) Empty("Đã đọc hết", "Mọi ảnh và PDF đều đã được đọc chữ.", Ic.done, Hue.GREEN)
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.id }) { u ->
                 Panel(Modifier.clickable { go("note:${u.noteId}") }) {
@@ -207,83 +206,11 @@ private fun Drafts(app: App, go: (String) -> Unit, back: () -> Unit) {
     var drop by remember { mutableStateOf<Full?>(null) }
     drop?.let { d -> Confirm("Bỏ nháp này?", if (d.note.parentId != null) "Ghi nhớ gốc vẫn giữ nguyên." else "Nội dung và tệp trong nháp sẽ mất.", "Bỏ nháp", { drop = null }) { drop = null; app.scope.launch { app.repo.discard(d.note.id) } } }
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge) }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.note.id }) { d ->
                 Panel(Modifier.clickable { go("edit:${d.note.id}:") }) { Row2(app, d, (if (d.note.parentId != null) "Đang sửa ghi nhớ cũ, " else "Chưa lưu, ") + day(d.note.updatedAt)) { IconBtn(Ic.close, "Bỏ nháp") { drop = d } } }
             }
         }
     }
-}
-
-@Composable
-private fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
-    val repo = app.repo
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val list by remember { repo.dao.collections() }.collectAsState(emptyList())
-    val used by produceState(0L) { value = withContext(Dispatchers.IO) { repo.files.usedBytes() } }
-    var editing by remember { mutableStateOf<Collection?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<Collection?>(null) }
-
-    if (adding) NameDialog("Thêm nhóm", "", { adding = false }) { n -> adding = false; scope.launch { repo.addCollection(n, list.size) } }
-    editing?.let { c -> NameDialog("Đổi tên nhóm", c.name, { editing = null }) { n -> editing = null; scope.launch { repo.dao.update(c.copy(name = n.trim())) } } }
-    removing?.let { c -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("Xóa nhóm ${c.name}?") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Ghi nhớ bên trong không bị xóa. Chuyển chúng sang:")
-            (listOf<Pair<String?, String>>(null to "Hộp đến") + list.filter { it.id != c.id }.map { it.id to it.name }).forEach { (id, n) ->
-                TextButton({ removing = null; scope.launch { repo.removeCollection(c.id, id) } }) { Text(n) }
-            }
-        } }, confirmButton = { TextButton({ removing = null }) { Text("Không xóa") } }) }
-
-    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.back, "Quay lại") { back() }
-            Text("Cài đặt", style = MaterialTheme.typography.titleLarge)
-        }
-        Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Text("Nhóm", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Panel { list.forEach { c ->
-                var menu by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(c.name + if (c.hidden) " (đang ẩn)" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    Box {
-                        IconBtn(Ic.more, "Tùy chọn nhóm ${c.name}") { menu = true }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text("Đổi tên") }, { menu = false; editing = c })
-                            DropdownMenuItem({ Text(if (c.hidden) "Hiện lại" else "Ẩn") }, { menu = false; scope.launch { repo.dao.update(c.copy(hidden = !c.hidden)) } })
-                            DropdownMenuItem({ Text("Xóa hoặc gộp") }, { menu = false; removing = c })
-                        }
-                    }
-                }
-            } }
-            OutlinedButton({ adding = true }) { Text("Thêm nhóm") }
-            Text("Tổng quan và tìm kiếm", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            var quick by remember { mutableStateOf(false) }
-            if (quick) QuickDialog(app) { quick = false }
-            val now by app.prefs.quick.collectAsState()
-            Text("Nút ghi nhanh: " + now.joinToString(", ") { quickOf(it).second })
-            OutlinedButton({ quick = true }) { Text("Đổi nút ghi nhanh") }
-            val seen by app.prefs.showSeen.collectAsState()
-            CheckLine(seen, "Hiện Đã xem gần đây trên Tổng quan") { app.prefs.setShowSeen(!seen) }
-            val keep by app.prefs.keepSearch.collectAsState()
-            CheckLine(keep, "Nhớ từ khóa đã tìm (tắt là xóa luôn)") { app.prefs.setKeepSearch(!keep) }
-            Text("Dữ liệu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Tệp đã lưu chiếm ${bytes(used)}. Mọi thứ nằm trong máy này, app không có quyền dùng Internet. Chữ trong ảnh được đọc ngay trong máy.")
-            OutlinedButton({ go("backup") }) { Text("Sao lưu và khôi phục") }
-            Text("Riêng tư", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            LockSettings(app)
-            Text("Giới thiệu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("Nhớ Nhanh ${BuildConfig.VERSION_NAME} (${BuildConfig.COMMIT})\nTác giả: Tom Tom\nLưu trong vài giây, tìm lại bất cứ lúc nào.")
-            OutlinedButton({ openLink(ctx, "https://github.com/trancuong1982/NhoNhanh/releases") }) { Text("Mở trang tải bản mới") }
-        }
-    }
-}
-
-@Composable
-private fun NameDialog(title: String, start: String, close: () -> Unit, ok: (String) -> Unit) {
-    var n by remember { mutableStateOf(start) }
-    AlertDialog(onDismissRequest = close, title = { Text(title) }, text = { OutlinedTextField(n, { n = it.take(40) }, singleLine = true, label = { Text("Tên nhóm") }) },
-        confirmButton = { TextButton({ ok(n) }, enabled = n.isNotBlank()) { Text("Lưu") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
 }

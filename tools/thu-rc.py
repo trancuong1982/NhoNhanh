@@ -76,7 +76,7 @@ def khong_giu():
     ca("Don't keep activities", kt()); ca("Don't keep activities và xoay", kt(lambda: (xoay(), thang()))); bat_lai(0)
 def ca_khoa():
     sh("locksettings set-pin 2580"); home(); tap("Cài đặt"); y = scroll_to("Khóa app"); w = int(re.search(r"(\d+)x", sh("wm size"))[1]); sh(f"input tap {w-90} {y[1]+60}"); time.sleep(2)
-    sh("input text 2580"); sh("input keyevent 66"); time.sleep(2); wait("Khóa ngay"); tap("Khóa ngay")
+    sh("input text 2580"); sh("input keyevent 66"); time.sleep(2); scroll_to("Khóa ngay"); tap("Khóa ngay")
     def vao(): home(); time.sleep(1.5); sh("input text 2580"); sh("input keyevent 66"); time.sleep(2)
     global backup_screen; cu_bs = backup_screen
     def backup_screen(): vao(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")

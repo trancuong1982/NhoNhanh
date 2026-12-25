@@ -251,12 +251,12 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             // Bấm Ghi chú là gõ được ngay, không phải chạm thêm vào ô.
             LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp)) }, enabled = !lock)
-                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp)) }, enabled = !lock)
-                AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp)) }, enabled = !lock)
-                AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp)) }, enabled = !lock)
-                AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Thêm tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp)) }, enabled = !lock)
-                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp)) }, enabled = !lock)
+                AssistChip({ paste() }, { Text("Dán") }, leadingIcon = { Icon(Ic.paste, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.SLATE.ink()) }, enabled = !lock)
+                AssistChip({ talking = true }, { Text("Nói") }, leadingIcon = { Icon(Ic.mic, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.PURPLE.ink()) }, enabled = !lock)
+                AssistChip({ takePhoto() }, { Text("Chụp ảnh") }, leadingIcon = { Icon(Ic.cam, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.BLUE.ink()) }, enabled = !lock)
+                AssistChip({ pickImages() }, { Text("Chọn ảnh") }, leadingIcon = { Icon(Ic.image, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.TEAL.ink()) }, enabled = !lock)
+                AssistChip({ docs.launch(arrayOf("*/*")) }, { Text("Thêm tệp") }, leadingIcon = { Icon(Ic.file, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
+                AssistChip({ body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }, { Text("Ô đánh dấu") }, leadingIcon = { Icon(Ic.check, null, Modifier.size(20.dp), tint = if (lock) LocalContentColor.current else Hue.GREEN.ink()) }, enabled = !lock)
             }
             if (!bare && isNew && !lock) Hints(app, full, title, body, collections) { g, t ->
                 if (g != null) ui.launch { repo.move(listOf(id), g) }

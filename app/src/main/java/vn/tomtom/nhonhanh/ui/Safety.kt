@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +51,7 @@ fun Gate(app: App, auto: Boolean = true, content: @Composable () -> Unit) {
     LaunchedEffect(Unit) { if (auto && !asked) { asked = true; open() } }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Tile(Ic.lock, Hue.INDIGO, 84.dp)
             Text("Nhớ Nhanh đang khóa", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             if (can) Button({ open() }, Modifier.heightIn(min = 52.dp)) { Text("Mở khóa") }
             else {
@@ -88,6 +90,7 @@ fun Changing(app: App) {
         properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LockSettings(app: App) {
     val ctx = LocalContext.current
@@ -95,15 +98,11 @@ fun LockSettings(app: App) {
     var grace by remember { mutableLongStateOf(app.lock.grace) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK) { app.lock.set(!on); on = app.lock.on } }
     val secure = onResume { app.lock.available() }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Khóa app", style = MaterialTheme.typography.bodyLarge)
-            Text(if (secure) "Mở bằng vân tay, khuôn mặt hoặc mã khóa của máy. Khi bật, widget và thông báo ẩn nội dung. Khóa này che giao diện, không mã hóa dữ liệu trong máy."
-                else "Máy chưa đặt khóa màn hình. Đặt khóa cho máy trước rồi mới bật được.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(on, { app.lock.prompt()?.let { ask.launch(it) } ?: toast(ctx, "Hãy đặt khóa màn hình cho máy trước") }, enabled = secure)
-    }
-    if (on) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Cả dòng là một công tắc: vùng chạm lớn, TalkBack đọc tên kèm trạng thái.
+    Line(Ic.lock, Hue.PURPLE, "Khóa app", if (secure) "Mở bằng vân tay, khuôn mặt hoặc mã khóa của máy. Khi bật, widget và thông báo ẩn nội dung. Khóa này che giao diện, không mã hóa dữ liệu trong máy."
+                else "Máy chưa đặt khóa màn hình. Đặt khóa cho máy trước rồi mới bật được.",
+        Modifier.toggleable(on, secure, androidx.compose.ui.semantics.Role.Switch) { app.lock.prompt()?.let { ask.launch(it) } ?: toast(ctx, "Hãy đặt khóa màn hình cho máy trước") }) { Switch(on, null, enabled = secure) }
+    if (on) FlowRow(Modifier.padding(start = 68.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(0L to "Khóa ngay", 60_000L to "Sau 1 phút", 300_000L to "Sau 5 phút").forEach { (v, l) -> FilterChip(grace == v, { grace = v; app.lock.grace = v }, { Text(l) }) }
     }
 }
@@ -261,10 +260,13 @@ fun BackupScreen(app: App, back: () -> Unit) {
             text = { Text((if (s.lost.isEmpty()) "Bản đầy đủ, đã kiểm từng tệp. " else "BẢN KHÔNG HOÀN CHỈNH. ${BackupJob.lostText(s.lost)}\n\n") + "${BackupJob.describe(s.m)}\n\nToàn bộ dữ liệu đang có sẽ được thay bằng bản này. App giữ lại dữ liệu đang có để quay lại nếu cần, và bỏ bản giữ cũ hơn.", Modifier.verticalScroll(rememberScrollState())) })
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Sao lưu và khôi phục", style = MaterialTheme.typography.titleLarge) }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Sao lưu và khôi phục", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Tile(Ic.cloud, Hue.GREEN, 52.dp)
+                Text(if (app.backupJob.last > 0) "Lần sao lưu gần nhất: " + moment(app.backupJob.last) else "Chưa sao lưu lần nào", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
             Text("Một tệp chứa toàn bộ ghi nhớ, ảnh, PDF, âm thanh, chữ đã đọc, nhóm, tag và lời nhắc. Hãy cất ở Drive hoặc máy tính, đừng chỉ để trong điện thoại này.")
-            Text(if (app.backupJob.last > 0) "Lần sao lưu gần nhất: " + moment(app.backupJob.last) else "Chưa sao lưu lần nào", fontWeight = FontWeight.SemiBold)
             if (busy != null) { Text("${busy.text} ${(busy.p * 100).toInt()}%. Đừng đóng app."); LinearProgressIndicator({ busy.p }, Modifier.fillMaxWidth()) }
             Button({ ask = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Sao lưu có mật khẩu") }
             TextButton({ plain = true }, enabled = busy == null) { Text("Sao lưu không mật khẩu") }

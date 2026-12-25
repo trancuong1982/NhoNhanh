@@ -89,8 +89,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 if (!trashed) {
                     val off = MaterialTheme.colorScheme.onSurfaceVariant
                     val on = MaterialTheme.colorScheme.primary
-                    IconBtn(Ic.star, if (n.favorite) "Bỏ yêu thích" else "Yêu thích", if (n.favorite) on else off) { scope.launch { repo.edit(id) { it.copy(favorite = !it.favorite) } } }
-                    IconBtn(Ic.pin, if (n.pinned) "Bỏ ghim" else "Ghim", if (n.pinned) on else off) { scope.launch { repo.edit(id) { it.copy(pinned = !it.pinned) } } }
+                    IconBtn(if (n.favorite) Ic.star else Ic.starOff, if (n.favorite) "Bỏ yêu thích" else "Yêu thích", if (n.favorite) Hue.AMBER.ink() else off) { scope.launch { repo.edit(id) { it.copy(favorite = !it.favorite) } } }
+                    IconBtn(if (n.pinned) Ic.pin else Ic.pinOff, if (n.pinned) "Bỏ ghim" else "Ghim", if (n.pinned) on else off) { scope.launch { repo.edit(id) { it.copy(pinned = !it.pinned) } } }
                     Box {
                         IconBtn(Ic.more, "Tùy chọn khác") { menu = true }
                         DropdownMenu(menu, { menu = false }) {
@@ -106,16 +106,16 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             }
         },
         bottomBar = {
-            Row(Modifier.navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-                val m = Modifier.weight(1f).heightIn(min = 48.dp)
+            Row(Modifier.navigationBarsPadding().padding(16.dp, 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 val p = PaddingValues(6.dp)
                 if (trashed) {
                     Button({ scope.launch { repo.restore(id) } }, m) { Text("Khôi phục") }
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
                 } else {
-                    FilledTonalButton({ change() }, m, contentPadding = p) { Text("Sửa") }
-                    FilledTonalButton({ planning = true }, m, contentPadding = p) { Text("Nhắc lại") }
-                    FilledTonalButton({ sharing = true }, m, contentPadding = p) { Text("Chia sẻ") }
+                    FilledTonalButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
+                    FilledTonalButton({ planning = true }, m, contentPadding = p) { Act(Ic.bell, "Nhắc lại") }
+                    FilledTonalButton({ sharing = true }, m, contentPadding = p) { Act(Ic.share, "Chia sẻ") }
                 }
             }
         },
@@ -171,13 +171,17 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     }
 }
 
+/** Icon trên, chữ dưới: chữ lớn 200% vẫn còn chỗ. */
+@Composable
+private fun Act(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String) = Column(Modifier.padding(vertical = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Icon(icon, null, Modifier.size(22.dp)); Text(t) }
+
 @Composable
 private fun FileRow(app: App, a: Attachment) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     Panel(Modifier.fillMaxWidth().clickable { scope.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }) {
         Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Thumb(app, null, iconOf(a), Modifier.size(52.dp))
+            Thumb(app, null, iconOf(a), Modifier.size(52.dp), hueOf(a))
             Column(Modifier.weight(1f)) {
                 Text(a.name, fontWeight = FontWeight.Medium)
                 Text("${bytes(a.size)}, chạm để mở bằng app khác", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -322,7 +326,7 @@ private fun BigImage(app: App, a: Attachment, i: Int, count: Int, open: () -> Un
     Column(Modifier.clickable(onClickLabel = "Xem toàn màn hình", onClick = open)) {
         val b = img
         if (b != null) Image(b, if (a.isPdf) "PDF ${a.name}" else "Ảnh ${i + 1}, ${a.name}", Modifier.fillMaxWidth().heightIn(max = 340.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)))
-        else Thumb(app, null, iconOf(a), Modifier.fillMaxWidth().height(120.dp))
+        else Thumb(app, null, iconOf(a), Modifier.fillMaxWidth().height(120.dp), hueOf(a))
         val t = if (a.isPdf) a.name + (a.pages?.let { ", $it trang" } ?: "") + app.prefs.place(a.id).let { if (it > 0) ", đang xem trang ${it + 1}" else "" } else if (count > 1) "Ảnh ${i + 1} trên $count" else null
         if (t != null) Text(t, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

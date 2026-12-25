@@ -152,8 +152,17 @@ class Chang2Test {
         for (d in listOf(90f, 180f, 270f, 8f)) { val id = luu(anh("x$d.png", xoay(d))); doc(id); Log.i("NNDO", "OCR XOAY $d: " + repo.dao.pieces(id).single().text.replace("\n", " | ")); assertEquals("xoay $d", 1, repo.search("778899").total); repo.purge(id) }
         val mo = luu(anh("mo.png", Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, 40, 24, true), 1000, 600, true))); doc(mo); assertTrue(repo.dao.get(mo)!!.files.single().let { it.textState == "done" && repo.files.file(it.sha256).exists() })
     }
-    @Test fun khongCoQuyenMang() {
+    /** Mạng chỉ dành cho việc hỏi bản mới. Thư viện đi kèm không còn nơi gửi, và chưa bấm thì app không gửi byte nào. */
+    @Test fun mangChiDeHoiBanMoi() {
         val p = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!.toList()
-        Log.i("NNDO", "QUYEN $p"); assertFalse(Manifest.permission.INTERNET in p); assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in p)
+        Log.i("NNDO", "QUYEN $p"); assertTrue(Manifest.permission.INTERNET in p); assertFalse(Manifest.permission.ACCESS_NETWORK_STATE in p)
+        val s = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_SERVICES).services.orEmpty().map { it.name }
+        assertTrue("còn đường gửi thống kê: $s", s.none { "TransportBackendDiscovery" in it })
+        val id = runBlocking { val i = luu(anh("mang.png", ve(1000, 600, listOf(Triple("Số seri ABX 778899", 60f, 200f)), 64f))); doc(i); i }
+        val gui = android.net.TrafficStats.getUidTxBytes(android.os.Process.myUid()); Log.i("NNDO", "MANG đã gửi $gui byte trước khi bấm"); assertTrue("đã gửi $gui byte", gui <= 0)
+        // Máy chủ khác api.github.com không được tin, dù app có quyền mạng.
+        val khac = runCatching { (java.net.URL("https://www.google.com/").openConnection() as java.net.HttpURLConnection).run { connectTimeout = 8000; readTimeout = 8000; responseCode } }
+        Log.i("NNDO", "MANG máy chủ khác: $khac"); assertTrue("nối được máy chủ khác: $khac", khac.isFailure)
+        runBlocking { repo.purge(id) }
     }
 }

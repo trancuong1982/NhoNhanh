@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Không xin quyền Internet, bộ nhớ, camera: chụp ảnh qua app camera, chọn tệp qua trình chọn của hệ thống. -->
+<!-- Internet chỉ để hỏi có bản mới khi người dùng bấm (Update.kt, xml/mang.xml). Không xin quyền bộ nhớ, camera: chụp ảnh qua app camera, chọn tệp qua trình chọn của hệ thống. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- Thư viện đọc chữ tự thêm hai quyền mạng; gỡ ra để ảnh không có đường nào rời khỏi máy. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Thư viện đọc chữ tự thêm quyền này; app không cần. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
@@ -18,8 +18,11 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/mang"
         android:supportsRtl="true"
         android:theme="@style/Theme.NhoNhanh">
+        <!-- Phần gửi thống kê đi kèm thư viện đọc chữ của Google: gỡ nơi khai báo máy chủ, thư viện không còn đường gửi. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
