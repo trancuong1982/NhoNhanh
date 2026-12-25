@@ -1,0 +1,2 @@
+adb install -r app/build/outputs/apk/debug/app-debug.apk; adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk; adb shell mkdir -p /sdcard/nnshot
+for k in 1 2 3 4 5 6; do for c in CaBienTest ChamLuuTest TienIchTest ManHinhTest MatKhauTest; do adb shell am instrument -w -e class vn.tomtom.nhonhanh.$c vn.tomtom.nhonhanh.thu.test/androidx.test.runner.AndroidJUnitRunner > k.txt; echo "TH $k $c $(grep -E '^OK|^Tests run|crashed' k.txt | head -1)"; grep -E -A2 "^[0-9]+\) |shortMsg|longMsg" k.txt | cut -c1-300 | sed "s/^/TH    /"; done; done
