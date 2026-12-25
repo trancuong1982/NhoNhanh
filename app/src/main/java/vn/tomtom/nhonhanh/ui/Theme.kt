@@ -40,17 +40,17 @@ private val Type = Typography().run { copy(
 /** Màu theo nghĩa, dùng giống nhau ở mọi màn: ảnh xanh dương, ghi chú cam, ghi âm đỏ, tài liệu xanh ngọc... Icon trắng trên các màu này đều đủ tương phản. */
 enum class Hue(val solid: Color) {
     INDIGO(Color(0xFF4B4FC4)), BLUE(Color(0xFF2F6FED)), ORANGE(Color(0xFFC2570C)), RED(Color(0xFFC9304A)), TEAL(Color(0xFF0B7F8C)),
-    GREEN(Color(0xFF1B8553)), PURPLE(Color(0xFF8A3FC9)), AMBER(Color(0xFF9A6A00)), SLATE(Color(0xFF5B6478));
+    GREEN(Color(0xFF1B8553)), PURPLE(Color(0xFF8A3FC9)), AMBER(Color(0xFFC27C00)), SLATE(Color(0xFF5B6478));
     /** Nền nhạt và nét đậm cùng tông, cho hình đại diện và nhãn. */
     @Composable fun soft(): Color = if (isSystemInDarkTheme()) lerp(Color(0xFF1B1C24), solid, .38f) else lerp(Color.White, solid, .13f)
-    @Composable fun ink(): Color = if (isSystemInDarkTheme()) lerp(solid, Color.White, .62f) else lerp(solid, Color.Black, .12f)
+    @Composable fun ink(): Color = if (isSystemInDarkTheme()) lerp(solid, Color.White, .62f) else lerp(solid, Color.Black, .25f)
 }
 val Brand: Brush get() = Brush.linearGradient(listOf(Color(0xFF4B4FC4), Color(0xFF2F6FED)))
 
 /** Icon và màu của nhóm. Nhóm có sẵn có hình riêng; nhóm tự đặt dùng thư mục, màu cố định theo tên. */
 fun faceOf(name: String): Pair<ImageVector, Hue> = when (val k = vn.tomtom.nhonhanh.core.Text.index(name).trim()) {
     "cong viec" -> Ic.work to Hue.BLUE; "ca nhan" -> Ic.person to Hue.PURPLE; "gia dinh" -> Ic.family to Hue.GREEN; "mua sam" -> Ic.cart to Hue.ORANGE
-    "du lich" -> Ic.flight to Hue.TEAL; "y tuong" -> Ic.bulb to Hue.AMBER; "tai lieu" -> Ic.doc to Hue.RED; "khac" -> Ic.other to Hue.SLATE
+    "du lich" -> Ic.flight to Hue.TEAL; "y tuong" -> Ic.bulb to Hue.AMBER; "tai lieu" -> Ic.doc to Hue.INDIGO; "khac" -> Ic.other to Hue.SLATE
     else -> Ic.folder to Hue.entries[Math.floorMod(k.hashCode(), Hue.entries.size)]
 }
 

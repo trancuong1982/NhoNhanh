@@ -260,7 +260,7 @@ fun BackupScreen(app: App, back: () -> Unit) {
             text = { Text((if (s.lost.isEmpty()) "Bản đầy đủ, đã kiểm từng tệp. " else "BẢN KHÔNG HOÀN CHỈNH. ${BackupJob.lostText(s.lost)}\n\n") + "${BackupJob.describe(s.m)}\n\nToàn bộ dữ liệu đang có sẽ được thay bằng bản này. App giữ lại dữ liệu đang có để quay lại nếu cần, và bỏ bản giữ cũ hơn.", Modifier.verticalScroll(rememberScrollState())) })
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Sao lưu và khôi phục", style = MaterialTheme.typography.titleLarge) }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Sao lưu và khôi phục", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Tile(Ic.cloud, Hue.GREEN, 52.dp)
