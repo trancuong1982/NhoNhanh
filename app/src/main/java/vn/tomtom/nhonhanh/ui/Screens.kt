@@ -177,7 +177,7 @@ internal fun UnreadLine(l: List<Unfinished>, open: () -> Unit) = Notice(unreadTe
 private fun Unread(app: App, go: (String) -> Unit, back: () -> Unit) {
     val list by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Tệp chưa đọc xong", style = MaterialTheme.typography.titleLarge) }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Tệp chưa đọc xong", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (list.isEmpty()) Empty("Đã đọc hết", "Mọi ảnh và PDF đều đã được đọc chữ.", Ic.done, Hue.GREEN)
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.id }) { u ->
@@ -206,7 +206,7 @@ private fun Drafts(app: App, go: (String) -> Unit, back: () -> Unit) {
     var drop by remember { mutableStateOf<Full?>(null) }
     drop?.let { d -> Confirm("Bỏ nháp này?", if (d.note.parentId != null) "Ghi nhớ gốc vẫn giữ nguyên." else "Nội dung và tệp trong nháp sẽ mất.", "Bỏ nháp", { drop = null }) { drop = null; app.scope.launch { app.repo.discard(d.note.id) } } }
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge) }
+        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.note.id }) { d ->
                 Panel(Modifier.clickable { go("edit:${d.note.id}:") }) { Row2(app, d, (if (d.note.parentId != null) "Đang sửa ghi nhớ cũ, " else "Chưa lưu, ") + day(d.note.updatedAt)) { IconBtn(Ic.close, "Bỏ nháp") { drop = d } } }

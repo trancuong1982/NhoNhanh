@@ -106,8 +106,8 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             }
         },
         bottomBar = {
-            Row(Modifier.navigationBarsPadding().padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-                val m = Modifier.weight(1f).heightIn(min = 48.dp)
+            Row(Modifier.navigationBarsPadding().padding(16.dp, 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 val p = PaddingValues(6.dp)
                 if (trashed) {
                     Button({ scope.launch { repo.restore(id) } }, m) { Text("Khôi phục") }

@@ -58,4 +58,11 @@ class CapNhatTest {
             if (m == 1) ui.onNodeWithText(t).performScrollTo(); ui.onNodeWithText(t).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             if (it.first == 412 && it.second == 1f) chup("5$m-${if (m == 0) "the-cap-nhat" else "nhom"}-${if (it.third) "toi" else "sang"}") } }
     }
+    @Test fun caiDatDuMucVaMoDuocNhom() {
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("settings") }) } }
+        ui.waitUntil(10_000) { ui.onAllNodesWithText("8 nhóm", substring = true).fetchSemanticsNodes().isNotEmpty() }; chup("52-cai-dat-tren")
+        listOf("Sao lưu và khôi phục", "Khóa app", "Mở trang tải").forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }; chup("53-cai-dat-duoi")
+        ui.onNodeWithText("Nhóm").performScrollTo().performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("Thêm nhóm").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription("Quay lại").performClick(); ui.waitUntil(5000) { ui.onAllNodesWithText("Kiểm tra bản mới").fetchSemanticsNodes().isNotEmpty() }
+    }
 }
