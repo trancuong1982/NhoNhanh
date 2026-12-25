@@ -48,7 +48,8 @@ fun FormFields(app: App, note: Full, form: Form?, body: String, values: Map<Stri
     Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Text(form?.let { "${it.label}: điền ô nào cũng được" } ?: "Thông tin đã điền", fontWeight = FontWeight.SemiBold)
         form?.slots?.forEach { s -> key(s.key) { One(s, values[s.key].orEmpty(), lock) { set(s.key, it) }
-            hints[s.key]?.let { h -> SuggestionChip({ set(s.key, h.value) }, { Text("Gợi ý: ${h.value}") }, enabled = !lock) } } }
+            // Ô vừa có chữ thì gợi ý của nó tắt ngay, không đợi lượt tính sau.
+            hints[s.key]?.takeIf { values[s.key].isNullOrBlank() }?.let { h -> SuggestionChip({ set(s.key, h.value) }, { Text("Gợi ý: ${h.value}") }, enabled = !lock) } } }
         if (form != null && rest.isNotEmpty()) Text("Giữ lại từ mẫu trước", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         rest.forEach { f -> key(f.key) { One(Slot(f.key, f.label, long = f.value.length > 60), values[f.key].orEmpty(), lock) { set(f.key, it) } } }
     } }
