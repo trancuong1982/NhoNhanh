@@ -26,6 +26,6 @@ while time.time() - t < 240:
 shot("that-2-da-tai"); l = [x.strip() for x in sh(f"ls {TAI}").splitlines()]; assert ten in l, f"LOI: không thấy {ten}: {l} | {texts()}"
 time.sleep(3); adb("pull", f"{TAI}/{ten}", "/tmp/tai.apk"); tai = open("/tmp/tai.apk", "rb").read(); h = hashlib.sha256(tai).hexdigest()
 assert h == hashlib.sha256(stable).hexdigest(), h; say(f"trình duyệt tải đúng APK production, SHA-256 {h}")
-adb("install", "-r", "/tmp/tai.apk"); v = sh(f"dumpsys package {P} | grep -m1 versionName").strip(); assert v == f"versionName={so}", v
+adb("install", "-r", "/tmp/tai.apk"); v = next(l.strip() for l in sh(f"dumpsys package {P}").splitlines() if "versionName=" in l); assert v == f"versionName={so}", v
 home(); wait("ghi_nho_truoc_cap_nhat"); shot("that-3-sau-cap-nhat"); assert not find("Có bản mới", False); khong_dung(); say(f"cài đè tệp vừa tải, {v}, ghi nhớ còn nguyên, hết mời cập nhật")
 print("CAP NHAT THAT: TAT CA DAT")
