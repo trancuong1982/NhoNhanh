@@ -4,6 +4,15 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập. App chỉ dùng Internet khi bạn bấm **Kiểm tra bản mới**: hỏi GitHub số phiên bản, không gửi nội dung nào của bạn.
 
+## Bản 0.5.0-rc1
+
+Bản ứng viên để nghiệm thu, chưa phải Stable.
+
+- Nhận diện thông tin trong ghi nhớ kèm nguồn, tìm kiếm xếp hạng và gần đúng, ghi nhớ liên quan
+- Hồ sơ, sáu mẫu ghi nhớ, nhắc lại có mục Nên xem lại
+- Cài đặt sáu mục, năm widget theo giao diện mới; bảng chọn widget hiện đúng tên từng loại
+- Bản ứng viên thấy được bản chính thức cùng số khi bấm Kiểm tra bản mới
+
 ## Bản 0.4.2
 
 - Kiểm tra bản mới chặt hơn: chỉ nhận đúng thẻ và đúng tệp cài chính thức; trả lời lạ thì báo lỗi, không báo đang mới nhất

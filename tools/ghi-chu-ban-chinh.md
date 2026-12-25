@@ -1,13 +1,20 @@
+**Đây là bản ứng viên (RC) để nghiệm thu, chưa phải bản Stable.** Đã thử trên máy ảo Android bằng chính APK này. Chưa kiểm trên điện thoại thật.
+
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
-**Mới so với 0.4.0**
+**Mới so với 0.4.2**
 
-- Giao diện mới: màu theo loại nội dung, bộ icon mới, Cài đặt chia theo mục.
-- Kiểm tra bản mới. App chỉ kết nối tới GitHub khi bạn bấm, và không gửi nội dung nào của bạn.
+- Nhận ra số điện thoại, email, ngày, số tiền, liên kết trong ghi chú và chữ đọc từ ảnh, kèm chỗ lấy ra. Bạn xác nhận rồi app mới dùng.
+- Tìm kiếm xếp kết quả sát nhất lên trước. Không có kết quả đúng thì hiện riêng phần gần đúng.
+- Hồ sơ: gom nhiều ghi nhớ về một việc, ví dụ một chiếc xe hay một chuyến đi.
+- Sáu mẫu ghi nhớ: liên hệ, mua sắm, bảo hành, cuộc họp, giấy tờ, chuyến đi.
+- Nhắc lại chia ba phần: Đến hạn, Sắp tới, Nên xem lại.
+- Cài đặt chia sáu mục và thêm được widget ngay trong app. Năm widget đổi icon, màu theo loại nội dung.
 
 **Cài đặt**
 
-- Đang dùng 0.4.0: mở tệp APK để cài đè, dữ liệu giữ nguyên.
+- Đang dùng 0.4.0 hoặc 0.4.2: sao lưu trước, rồi mở tệp APK để cài đè, dữ liệu giữ nguyên.
+- Cài bản này rồi thì không cài lùi về 0.4.2 được nếu không gỡ app, và tệp sao lưu làm từ bản này không dùng cho 0.4.2. Vì vậy hãy sao lưu bằng bản đang dùng trước khi cài.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
 - Muốn mang dữ liệu sang: ở bản thử chọn Sao lưu có mật khẩu, sang bản chính chọn Khôi phục từ tệp.
 - Chưa mở lại đủ dữ liệu ở bản chính thì đừng gỡ bản thử và đừng xóa tệp sao lưu.
@@ -17,9 +24,6 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 - Chưa tự chép lời từ file ghi âm.
 - Khóa app không đồng nghĩa dữ liệu được mã hóa. Dữ liệu trong máy không được app mã hóa riêng; tệp sao lưu có mật khẩu thì được mã hóa.
 - Bản sao lưu không gồm lịch sử tìm kiếm.
-
-**Về ca chạm Lưu không ăn đã ghi ở bản 0.4.0**
-
-- Đã đo 1.582 cú chạm được lưu và 29 cú chạm hụt trên máy ảo: cả 29 cú đều rơi ngoài nút, vì bàn phím vừa mở đẩy nút lên. Không có cú nào trúng nút mà app bỏ qua.
+- Gợi ý và nhận diện chạy bằng quy tắc ngay trong máy, có thể sót hoặc sai. Hãy xem lại trước khi xác nhận.
 
 **Nguồn gốc**
