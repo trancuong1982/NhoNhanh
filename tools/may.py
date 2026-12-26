@@ -106,3 +106,24 @@ def cho_mang(sec=240):
         if time.time() - t > 60 * (lan + 1): sh("svc wifi disable"); time.sleep(3); sh("svc wifi enable"); lan += 1
         time.sleep(5)
     raise SystemExit("LOI MOI TRUONG: máy ảo không có mạng, chưa thử được app")
+# ---- Thông báo và đồng hồ của máy ----
+def tb(s): return [l for l in sh("dumpsys notification --noredact").splitlines() if s in l and "android.t" in l]
+def doi_tb(s, sec=600):
+    t = time.time()
+    while time.time() - t < sec:
+        if tb(s): return
+        time.sleep(5)
+    raise SystemExit(f"LOI: không có thông báo {s}")
+def toi(phut): sh("settings put global auto_time 0"); g = int(sh("date +%s")) + phut * 60; sh(f"su 0 date @{g}")
+def keo():
+    """Mở khay thông báo và mở rộng thông báo của Nhớ Nhanh để thấy các nút."""
+    sh("cmd statusbar collapse"); time.sleep(1); sh("cmd statusbar expand-notifications"); time.sleep(2)
+def nut(t):
+    keo()
+    for _ in range(6):
+        c = find(t)
+        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(2); return
+        l = [c for x, d, k, c, _ in nodes() if d == "Expand" or x == "Expand"]
+        if l: sh(f"input tap {l[0][0]} {l[0][1]}")
+        time.sleep(1.5)
+    shot("loi"); raise SystemExit(f"LOI: thông báo không có nút {t}: {texts()}")

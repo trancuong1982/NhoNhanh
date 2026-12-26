@@ -13,8 +13,8 @@ jobs:
     env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
     steps:
       - run: |
-          gh release download thu/0.3.1-thu.46 -p '*.apk' -O cu.apk
-          echo "db5fae537852642814a86bcbdc7bdadaac6286ff545f4ea5f1213a0103764b60  cu.apk" | sha256sum -c
+          gh release download v0.6.0 -p '*.apk' -O cu.apk
+          echo "962e1682aa691e3ac0b826c8f2479d8753f569c93834d3555a430eceb9749f9e  cu.apk" | sha256sum -c
       - uses: actions/upload-artifact@v4
         with: { name: ban-cu, path: cu.apk }
   chay:
@@ -28,4 +28,21 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-rc.py ra/cu.apk }
+        env: { NN_MA_APP: vn.tomtom.nhonhanh }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-tim.py ra/cu.apk; R=$?; adb pull /sdcard/nnky || true; exit $R }
+      - if: always()
+        run: sudo apt-get install -y -qq python3-pil >/dev/null; /usr/bin/python3 tools/anh-ra-log.py nnky 'tk-*.png' 'loi.png' || true
+  bai-thu:
+    # Bài thử mới trên đúng mã đã giao, chưa sửa gì: phải hỏng đúng chỗ thì mới là tái hiện được.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: gradle connectedDebugAndroidTest --no-daemon -Pandroid.testInstrumentationRunnerArguments.class=vn.tomtom.nhonhanh.GhiNhoTamTest }

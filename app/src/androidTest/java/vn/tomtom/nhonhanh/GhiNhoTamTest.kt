@@ -203,4 +203,31 @@ class GhiNhoTamTest {
         hep(true) { Main(app, remember { mutableStateOf<String?>("note:$id") }) }; cho("Đã hoàn thành"); ui.onNodeWithText(KEEP).performScrollTo().assertIsDisplayed(); chup("92-chi-tiet-200")
         hep(false) { PlanDialog(app, runBlocking { f(id) }, save = { _, _ -> }) {} }; cho("Lưu tạm đến khi hoàn thành"); ui.onNodeWithText("Lưu lâu dài").performScrollTo(); ui.onNodeWithText("Lưu tạm đến khi hoàn thành").performScrollTo().assertIsDisplayed(); chup("93-chon-che-do-200")
     }
+
+    // ---- Màn Tìm kiếm đang mở thì ghi nhớ đổi trạng thái từ thông báo ----
+
+    private fun denHan(b: String, p: Repeat = Repeat.NONE) = runBlocking { val now = System.currentTimeMillis(); ghi(b, true, Plan(now + 60_000, p, now + 60_000)).also { a -> app.remind.sync(a, now + 61_000); doi { "Hoàn thành" in nut(a) } } }
+    private fun tim(q: String?) { man("do:find"); cho("Bộ lọc"); if (q != null) ui.onNode(hasSetTextAction()).performTextInput(q) }
+    private fun loc(che: String) { ui.onNode(hasText("Bộ lọc", substring = true) and hasClickAction()).performClick(); cho("Xem kết quả"); ui.onNodeWithText(che).performScrollTo().performClick(); ui.onNodeWithText("Xem kết quả").performClick(); het("Xem kết quả") }
+    @Test fun dangTimMaHoanThanhTuThongBaoThiKetQuaTheoKip() {
+        val a = denHan("Kiểm quỳnh lấy áo mưa"); runBlocking { ghi("Kiểm quỳnh sổ đỏ", false) }
+        tim("quỳnh"); cho("2 kết quả"); cho("lấy áo mưa"); bam(a, "Hoàn thành"); doi { trongRac(a) && treo(a, 2) != null }
+        het("lấy áo mưa"); cho("1 kết quả"); cho("sổ đỏ"); chup("94-tim-sau-hoan-thanh")
+        bam(a, "Hoàn tác", 2); doi { !trongRac(a) }; cho("lấy áo mưa"); cho("2 kết quả"); ui.onNodeWithText("lấy áo mưa", substring = true).performClick(); cho("Đã hoàn thành"); cho("lưu tạm")
+    }
+    @Test fun dangLocTamLauDaiMaHoanThanhTuThongBao() {
+        val a = denHan("Lọc quỳnh trả áo", Repeat.DAY); runBlocking { ghi("Lọc quỳnh hộ khẩu", false) }
+        // Không gõ từ khóa, chỉ lọc: danh sách cũng phải theo kịp.
+        tim(null); loc("Tạm"); cho("1 kết quả"); cho("trả áo"); assertFalse(co("hộ khẩu")); bam(a, "Hoàn thành"); doi { trongRac(a) && treo(a, 2) != null }; het("trả áo"); cho("Không có kết quả"); chup("95-loc-tam-sau-hoan-thanh")
+        bam(a, "Hoàn tác", 2); cho("trả áo"); cho("1 kết quả")
+        val b = denHan("Lọc quỳnh gửi thư"); cho("2 kết quả"); tim("quỳnh"); loc("Lâu dài"); cho("1 kết quả"); cho("hộ khẩu"); assertFalse(co("gửi thư")); bam(b, "Hoàn thành"); doi { trongRac(b) && treo(b, 2) != null }; Thread.sleep(800); assertTrue(co("1 kết quả")); assertTrue(co("hộ khẩu"))
+        bam(b, "Hoàn tác", 2); doi { !trongRac(b) }; Thread.sleep(800); assertTrue(co("1 kết quả")); assertFalse("hoàn tác không đưa ghi nhớ tạm vào bộ lọc Lâu dài", co("gửi thư"))
+        // Đổi chế độ ở nơi khác: hai bộ lọc đổi theo.
+        runBlocking { r.mode(b, false) }; cho("2 kết quả"); cho("gửi thư")
+    }
+    /** Đúng khoảnh khắc danh sách chưa kịp đổi: sửa sổ từ một kết nối khác nên màn không được báo. Chạm vào cũng không được mở ghi nhớ trong Thùng rác. */
+    @Test fun chamKetQuaCuKhongMoGhiNhoTrongThungRac() {
+        val a = runBlocking { ghi("Chạm quỳnh lấy bánh") }; tim("quỳnh"); cho("1 kết quả"); sql("UPDATE note SET deletedAt=5 WHERE id='$a'"); assertTrue(co("lấy bánh"))
+        ui.onNodeWithText("lấy bánh", substring = true).performClick(); cho("Không có kết quả"); assertFalse(co("Khôi phục")); assertFalse(co("lấy bánh"))
+    }
 }

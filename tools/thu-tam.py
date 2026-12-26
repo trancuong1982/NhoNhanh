@@ -9,26 +9,6 @@ def sql(q): o = sh(f"""su {uid} sqlite3 {DB} "{q}" 2>&1""").strip(); assert "rro
 def tam(b): return sql(f"SELECT temp FROM note WHERE body='{b}' AND state='saved'")
 def rac(b): return sql(f"SELECT deletedAt IS NOT NULL FROM note WHERE body='{b}' AND state='saved'") == "1"
 def lich(b): return sql(f"SELECT COUNT(*) FROM reminder r JOIN note n ON n.id=r.noteId WHERE n.body='{b}'") == "1"
-def tb(s): return [l for l in sh("dumpsys notification --noredact").splitlines() if s in l and "android.t" in l]
-def doi_tb(s, sec=600):
-    t = time.time()
-    while time.time() - t < sec:
-        if tb(s): return
-        time.sleep(5)
-    raise SystemExit(f"LOI: không có thông báo {s}")
-def toi(phut): sh("settings put global auto_time 0"); g = int(sh("date +%s")) + phut * 60; sh(f"su 0 date @{g}")
-def keo():
-    """Mở khay thông báo và mở rộng thông báo của Nhớ Nhanh để thấy các nút."""
-    sh("cmd statusbar collapse"); time.sleep(1); sh("cmd statusbar expand-notifications"); time.sleep(2)
-def nut(t):
-    keo()
-    for _ in range(6):
-        c = find(t)
-        if c: sh(f"input tap {c[0]} {c[1]}"); time.sleep(2); return
-        l = [c for x, d, k, c, _ in nodes() if d == "Expand" or x == "Expand"]
-        if l: sh(f"input tap {l[0][0]} {l[0][1]}")
-        time.sleep(1.5)
-    shot("loi"); raise SystemExit(f"LOI: thông báo không có nút {t}: {texts()}")
 home(); assert tam("cu_lau_dai") == "0"; say("cài đè từ bản trước: ghi nhớ cũ là lưu lâu dài")
 def mo():
     """Đưa app lên mà không buộc dừng: buộc dừng thì Android gỡ hết thông báo của app."""
