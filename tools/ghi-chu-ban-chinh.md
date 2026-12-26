@@ -2,6 +2,12 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Đây là bản ứng viên để thử, chưa phải bản chính thức.** Hãy sao lưu trước khi cài.
 
+**Sửa so với 0.6.0-rc2**
+
+- Lưu & nhắc mà lưu lỗi: giờ đã chọn được giữ cùng nháp, kể cả khi màn hình bị dựng lại hay app bị tắt. Giờ đó đã qua thì app hỏi lại.
+- Nhận tệp mà không chép được tệp nào: app báo chưa lưu, giữ nháp và không hẹn nhắc.
+- Nhận từ app khác mà chỉ lưu được một phần: có hộp báo rõ thiếu mấy tệp.
+
 **Mới và sửa so với 0.6.0-rc1**
 
 - Màn lưu có hai nút: Lưu, và Lưu & nhắc để lưu rồi hẹn giờ xem lại trong một lần.
@@ -26,7 +32,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Cài đặt**
 
-- Đang dùng 0.4.0, 0.4.2, 0.5.0 hoặc 0.6.0-rc1: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
+- Đang dùng 0.4.0, 0.4.2, 0.5.0, 0.6.0-rc1 hoặc rc2: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
 - Tệp sao lưu làm từ bản này không mở được ở 0.5.0 và rc1. Android cũng không cho cài lùi nếu không gỡ app, vì vậy hãy giữ tệp sao lưu làm từ bản đang dùng.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
 

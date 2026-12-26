@@ -130,7 +130,8 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
     val near = day?.let { Hint.before(it.first, LocalDate.now()) }.orEmpty()
     val first = day?.let { (d, end) -> if (end) (near.firstOrNull { it.first == "Trước 7 ngày" } ?: near.lastOrNull())?.second else d }?.let { nine(it) }
     // Giờ đang chọn giữ được khi màn hình bị dựng lại. Giờ cũ đã qua thì để trống, buộc chọn lại.
-    fun at0() = mutableStateOf(first ?: old?.at?.takeIf { save == null || it > System.currentTimeMillis() }); fun rep0() = mutableStateOf(old?.repeat ?: Repeat.NONE)
+    fun at0() = mutableStateOf(first ?: old?.at?.takeIf { save == null || it > System.currentTimeMillis() })
+    fun rep0() = mutableStateOf(old?.repeat ?: Repeat.NONE)
     // Chỉ hộp của màn soạn được dựng lại cùng màn hình. Hộp ở nơi khác tự đóng, nên không giữ, kẻo lần mở sau hiện giờ cũ.
     var at by if (save != null) rememberSaveable { at0() } else remember { at0() }
     var rep by if (save != null) rememberSaveable { rep0() } else remember { rep0() }

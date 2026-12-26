@@ -68,6 +68,8 @@ jobs:
           # Bản ứng viên trước, đã giao để nghiệm thu.
           gh release download v0.6.0-rc1 -p '*.apk' -O curc.apk
           echo "8c41f8c73a0744d439f024a2174c77292206e5f894312e7f8b8b00038eeb3152  curc.apk" | sha256sum -c
+          gh release download v0.6.0-rc2 -p '*.apk' -O curc2.apk
+          echo "422b4dfbb90647cfe24e86259be146b9f72cc701fe0a7fd0e5e82acc92c1de5a  curc2.apk" | sha256sum -c
           # Hai bản đã công khai trước đó.
           gh release download v0.4.2 -p '*.apk' -O cu42.apk
           echo "9176c932cb8b1ef7e2e59e3c95b4f6b1bf56e5843b9b132f78f4c8f07112b250  cu42.apk" | sha256sum -c
@@ -91,6 +93,8 @@ jobs:
           - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
           - { ten: nang-cap-tu-042, lenh: 'python3 tools/thu-nang-cap.py ra/cu42.apk ra/1.apk' }
           - { ten: nang-cap-tu-rc1, lenh: 'python3 tools/thu-nang-cap.py ra/curc.apk ra/1.apk' }
+          - { ten: nang-cap-tu-rc2, lenh: 'python3 tools/thu-nang-cap.py ra/curc2.apk ra/1.apk' }
+          - { ten: luu-loi, lenh: 'python3 tools/thu-luu-loi.py ra/1.apk' }
           - { ten: ho-so-tu-050, lenh: 'python3 tools/thu-ho-so.py ra/cu.apk ra/1.apk' }
           - { ten: ho-so-tu-rc1, lenh: 'python3 tools/thu-ho-so.py ra/curc.apk ra/1.apk' }
           - { ten: ngay, lenh: 'python3 tools/thu-ngay.py ra/1.apk' }
@@ -123,8 +127,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
-      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du"]'), matrix.ten) }}
-        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'loi.png' || true
+      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi"]'), matrix.ten) }}
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }
