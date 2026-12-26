@@ -20,6 +20,20 @@ def bom():
     su(f"rm -f {DB}-wal {DB}-shm; cat /data/local/tmp/moi.db > {DB}; chown {chu} {DB}")
 def mo():
     sh(f"am force-stop {P}"); time.sleep(1.5); return int(re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {P}/vn.tomtom.nhonhanh.MainActivity"))[1])
+def moc(l): l = sorted(l); return f"p50 {S.median(l):.0f}, p95 {l[min(len(l) - 1, int(len(l) * .95))]} ms"
+def am():
+    """Mở lại khi app còn trong bộ nhớ."""
+    sh("input keyevent 3"); time.sleep(1.2); return int(re.search(r"TotalTime: (\d+)", sh(f"am start -W -n {P}/vn.tomtom.nhonhanh.MainActivity"))[1])
+def khung():
+    """Độ mượt khi cuộn Thư viện, theo bộ đếm khung hình của Android."""
+    x = sh(f"dumpsys gfxinfo {P}"); g = lambda k: re.search(k, x)[1]
+    return f"{g(r'Total frames rendered: (.+)')} khung, trễ {g(r'Janky frames: (.+)')}, p50 {g(r'50th percentile: (.+)')}, p95 {g(r'95th percentile: (.+)')}"
+def doc_chu(ten):
+    """CPU của app khi nhận một ảnh chia sẻ, lưu và đọc chữ trong ảnh."""
+    i = re.search(r"_id=(\d+)", sh("content query --uri content://media/external/images/media --projection _id"))
+    if not i: print("DO không có ảnh để đo đọc chữ", flush=True); return
+    home(); p, a = cpu(); sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/{i[1]} --grant-read-uri-permission -n {P}/vn.tomtom.nhonhanh.ShareActivity")
+    tap("Lưu"); time.sleep(25); q, b = cpu(); print(f"DO {ten}: CPU khi lưu và đọc chữ một ảnh {(b - a) if p == q else 'không đo được'} ms", flush=True)
 def cpu():
     p = sh(f"pidof {P}").strip(); x = sh(f"cat /proc/{p}/stat").rsplit(")", 1)[1].split(); return p, (int(x[11]) + int(x[12])) * 10
 def pss(): return int(re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))[1]) / 1024
@@ -27,14 +41,14 @@ def mang(): u = re.search(r"(?:appId|userId)=(\d+)", sh(f"dumpsys package {P}"))
 def do(ten):
     assert "gia0" in su(f"sqlite3 {DB} \"select id from note where id=\\\"gia0\\\"\"") or True
     mo(); time.sleep(25); l = [mo() for _ in range(LAN)]; time.sleep(20); wait("Nhớ Nhanh"); r = pss()
-    tap("Thư viện"); time.sleep(2)
+    w = [am() for _ in range(LAN)]; tap("Thư viện"); time.sleep(3); sh(f"dumpsys gfxinfo {P} reset")
     for _ in range(6): sh("input swipe 500 1600 500 400 200"); time.sleep(.4)
-    time.sleep(5); r2 = pss(); tap("Tìm kiếm"); typ(0, "giat"); time.sleep(4); assert find("kết quả", False), texts(); r3 = pss()
+    kh = khung(); time.sleep(5); r2 = pss(); tap("Tìm kiếm"); typ(0, "giat"); time.sleep(4); assert find("kết quả", False), texts(); r3 = pss()
     sh("input keyevent 3"); time.sleep(20); p, a = cpu(); time.sleep(300); q, b = cpu(); assert p == q
     lam = [x.strip() for x in sh("dumpsys power").splitlines() if P in x and "WAKE_LOCK" in x]; hen = [x for x in sh("dumpsys alarm").splitlines() if P in x and "tag=" in x and "walarm" in x]
-    print(f"DO {ten}: mở nguội {LAN} lần, giữa {S.median(l):.0f} ms, thấp {min(l)}, cao {max(l)} | bộ nhớ: Tổng quan {r:.0f} MB, sau khi cuộn Thư viện {r2:.0f} MB, sau khi tìm {r3:.0f} MB | chạy nền 5 phút: CPU {b-a} ms, giữ máy thức {len(lam)}, hẹn báo thức {len(hen)}, dòng mạng {len(mang())}", flush=True)
+    print(f"DO {ten}: mở nguội {LAN} lần {moc(l)} | mở lại {LAN} lần {moc(w)} | cuộn Thư viện: {kh} | bộ nhớ: Tổng quan {r:.0f} MB, sau khi cuộn Thư viện {r2:.0f} MB, sau khi tìm {r3:.0f} MB | chạy nền 5 phút: CPU {b-a} ms, giữ máy thức {len(lam)}, hẹn báo thức {len(hen)}, dòng mạng {len(mang())}", flush=True); doc_chu(ten)
 def cai_cu(): adb("uninstall", P, ok=False); adb("install", sys.argv[1]); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); bom()
-chuan_bi()
+chuan_bi(); sh("mkdir -p /sdcard/Pictures"); adb("push", "/tmp/chu.png", "/sdcard/Pictures/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary")
 for x in sys.argv[1:3]: print(f"DO dung lượng {os.path.basename(x)}: {os.path.getsize(x):,} byte", flush=True)
 cai_cu(); do("cũ, lượt 1"); shot("hn-cu")
 adb("install", "-r", sys.argv[2]); t = mo(); print(f"DO mới, lần mở đầu ngay sau khi nâng cấp {SO} ghi nhớ: {t} ms", flush=True); wait("Nhớ Nhanh"); time.sleep(60); do("mới, lượt 1"); shot("hn-moi")
