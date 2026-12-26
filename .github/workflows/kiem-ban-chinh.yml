@@ -66,8 +66,8 @@ jobs:
           gh release download v0.4.0 -p '*.apk' -O cu40.apk
           echo "5eb829745dcbd61fe7194ad1577b6504d4bee1fc52d42ea3ea9241efac894316  cu40.apk" | sha256sum -c
           # Bản ứng viên trước, đã giao để nghiệm thu: cài đè lên nó cũng phải giữ đủ.
-          gh release download v0.5.0-rc2 -p '*.apk' -O curc.apk
-          echo "1a6f8d6576b956450fc0c39d09b2670202d99e98c4add82e67eb80e4df18ce0c  curc.apk" | sha256sum -c
+          gh release download v0.5.0-rc3 -p '*.apk' -O curc.apk
+          echo "1cf1de93cb45e1c6dec581ea8056855f2d54de8aa468e949b978466cbbe42fae  curc.apk" | sha256sum -c
           # Bản Stable mới nhất, lấy không cần đăng nhập, như người dùng.
           gh api repos/$GH_REPO/releases/latest --jq '.tag_name' | tee the.txt; T=$(cat the.txt); curl -fsSL -o stable.apk https://github.com/$GH_REPO/releases/download/$T/NhoNhanh-${T#v}.apk; sha256sum stable.apk
       - uses: actions/upload-artifact@v4
@@ -86,7 +86,7 @@ jobs:
           - { ten: cap-nhat-ma-moi, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
           - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
           - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
-          - { ten: nang-cap-tu-rc2, lenh: 'python3 tools/thu-nang-cap.py ra/curc.apk ra/1.apk' }
+          - { ten: nang-cap-tu-rc3, lenh: 'python3 tools/thu-nang-cap.py ra/curc.apk ra/1.apk' }
           - { ten: widget, lenh: 'python3 tools/thu-widget.py ra/cu.apk ra/1.apk' }
           - { ten: khoa, lenh: 'python3 tools/thu-khoa.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }

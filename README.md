@@ -4,22 +4,12 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập. App chỉ dùng Internet khi bạn bấm **Kiểm tra bản mới**: hỏi GitHub số phiên bản, không gửi nội dung nào của bạn.
 
-## Bản 0.5.0-rc3
+## Bản 0.5.0
 
-Bản ứng viên để nghiệm thu, chưa phải Stable. Thông tin đã xác nhận mà nguồn đổi hoặc mất thì phải kiểm lại trước khi dùng, kể cả ở Nên xem lại. Cấu trúc dữ liệu không đổi so với rc2.
-
-## Bản 0.5.0-rc2
-
-Bản ứng viên để nghiệm thu, chưa phải Stable. Sửa các lỗi báo ở rc1: đổi mẫu làm sai nghĩa của ô, tìm gần đúng bị chặn khi có bộ lọc, thông tin chưa xác nhận dùng được ngay, ảnh bìa không còn thuộc hồ sơ, ô của mẫu không nhớ nguồn.
-
-## Bản 0.5.0-rc1
-
-Bản ứng viên để nghiệm thu, chưa phải Stable.
-
-- Nhận diện thông tin trong ghi nhớ kèm nguồn, tìm kiếm xếp hạng và gần đúng, ghi nhớ liên quan
-- Hồ sơ, sáu mẫu ghi nhớ, nhắc lại có mục Nên xem lại
-- Cài đặt sáu mục, năm widget theo giao diện mới; bảng chọn widget hiện đúng tên từng loại
-- Bản ứng viên thấy được bản chính thức cùng số khi bấm Kiểm tra bản mới
+- Nhận diện thông tin trong ghi nhớ kèm nguồn; phải xác nhận trước khi gọi, sao chép hay đặt nhắc, nguồn đổi thì phải kiểm lại
+- Tìm kiếm xếp hạng, tìm gần đúng trong phạm vi đang lọc, tách riêng số chỉ trùng một phần
+- Hồ sơ, sáu mẫu ghi nhớ, ghi nhớ liên quan, nhắc lại có mục Nên xem lại
+- Cài đặt sáu mục, năm widget theo giao diện mới
 
 ## Bản 0.4.2
 

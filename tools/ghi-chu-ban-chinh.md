@@ -1,5 +1,3 @@
-**Đây là bản ứng viên (RC) để nghiệm thu, chưa phải bản Stable.** Đã thử trên máy ảo Android bằng chính APK này. Chưa kiểm trên điện thoại thật.
-
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
 **Mới so với 0.4.2**
@@ -11,13 +9,10 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 - Nhắc lại chia ba phần: Đến hạn, Sắp tới, Nên xem lại.
 - Cài đặt chia sáu mục và thêm được widget ngay trong app. Năm widget đổi icon, màu theo loại nội dung.
 
-**Sửa so với 0.5.0-rc1**
+**Khi dùng thông tin nhận ra**
 
-- Đổi mẫu không còn biến serial thành mã hóa đơn hay ngày mua thành ngày họp. Ô khác nghĩa giữ nhãn cũ ở phần Thông tin từ mẫu trước.
-- Tìm gần đúng hoạt động đúng khi đang lọc theo hồ sơ, nhóm, loại, tag hoặc thời gian.
 - Gọi, soạn thư, mở bản đồ, mở link, sao chép, tạo nhắc từ thông tin chưa xác nhận đều qua bước kiểm lại giá trị.
-- Nguồn đã đổi hoặc không còn thì thông tin được đánh dấu, giá trị giữ nguyên, và phải kiểm lại trước khi gọi, sao chép hay đặt nhắc. Nên xem lại cũng vậy.
-- Ảnh bìa hồ sơ chỉ lấy từ ghi nhớ đang nằm trong hồ sơ.
+- Nguồn đã đổi hoặc không còn thì giá trị vẫn giữ, có cảnh báo, và phải kiểm lại trước khi dùng.
 - Ô của mẫu lấy từ ảnh hoặc PDF có nút Xem nguồn.
 
 **Cài đặt**
@@ -30,6 +25,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Giới hạn**
 
+- Bài thử tự động chạy trên máy ảo Android 8, 14 và 15; APK này được thử trên máy ảo Android 14.
 - Chưa tự chép lời từ file ghi âm.
 - Khóa app không đồng nghĩa dữ liệu được mã hóa. Dữ liệu trong máy không được app mã hóa riêng; tệp sao lưu có mật khẩu thì được mã hóa.
 - Bản sao lưu không gồm lịch sử tìm kiếm.
