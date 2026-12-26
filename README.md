@@ -4,6 +4,10 @@ Lưu trong vài giây, tìm lại bất cứ lúc nào. Tác giả: Tom Tom.
 
 App Android ghi nhớ cá nhân, chạy hoàn toàn trong máy: không quảng cáo, không đăng nhập. App chỉ dùng Internet khi bạn bấm **Kiểm tra bản mới**: hỏi GitHub số phiên bản, không gửi nội dung nào của bạn.
 
+## Bản 0.5.0-rc2
+
+Bản ứng viên để nghiệm thu, chưa phải Stable. Sửa các lỗi báo ở rc1: đổi mẫu làm sai nghĩa của ô, tìm gần đúng bị chặn khi có bộ lọc, thông tin chưa xác nhận dùng được ngay, ảnh bìa không còn thuộc hồ sơ, ô của mẫu không nhớ nguồn.
+
 ## Bản 0.5.0-rc1
 
 Bản ứng viên để nghiệm thu, chưa phải Stable.
