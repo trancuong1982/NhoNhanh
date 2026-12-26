@@ -10,6 +10,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 - Sáu mẫu ghi nhớ: liên hệ, mua sắm, bảo hành, cuộc họp, giấy tờ, chuyến đi.
 - Nhận ra số điện thoại, email, ngày, số tiền, liên kết trong ghi chú và chữ đọc từ ảnh. Bạn xác nhận rồi app mới dùng.
 - Tìm kiếm xếp kết quả sát nhất lên trước. Serial, số điện thoại chỉ trùng một phần được ghi rõ.
+- Kết quả tìm đổi theo ngay khi bạn bấm Hoàn thành hoặc Hoàn tác trên thông báo.
 - Thư viện lọc theo loại, nhóm, tag, ngày bằng bốn nút.
 - Xem ghi nhớ: ảnh và PDF lên trước, vuốt qua nhiều ảnh, tìm trong PDF, tới thẳng số trang.
 - Bản ghi âm nghe thử và đặt tên được trước khi lưu.
@@ -23,7 +24,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Cài đặt**
 
-- Đang dùng 0.4.0, 0.4.2, 0.5.0 hoặc một bản 0.6.0-rc: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
+- Đang dùng 0.4.0, 0.4.2, 0.5.0, 0.6.0 hoặc một bản 0.6.0-rc: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
 - Tệp sao lưu làm từ bản này không mở được ở 0.5.0 trở về trước. Android cũng không cho cài lùi nếu không gỡ app, vì vậy hãy giữ tệp sao lưu làm từ bản đang dùng.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
 

@@ -263,6 +263,8 @@ interface NoteDao {
 
     @Query(META + " AND n.id IN (SELECT noteId FROM note_fts WHERE note_fts MATCH :q)") suspend fun matches(q: String): List<Meta>
     @Query(META) suspend fun metas(): List<Meta>
+    /** Phát lại mỗi khi có ghi nhớ hay lịch nhắc thay đổi, từ bất cứ đâu, kể cả nút trên thông báo. Con số không mang ý nghĩa; chỉ dùng để biết lúc cần tìm lại. */
+    @Query("SELECT (SELECT COUNT(*) FROM note) + (SELECT COUNT(*) FROM reminder)") fun changes(): Flow<Int>
     @Query("SELECT noteId FROM note_fts WHERE note_fts MATCH :q") suspend fun ids(q: String): List<String>
     @Query("SELECT id FROM note WHERE collectionId=:id") suspend fun inGroup(id: String): List<String>
     @Query("SELECT * FROM collection ORDER BY position, name") suspend fun groups(): List<Collection>

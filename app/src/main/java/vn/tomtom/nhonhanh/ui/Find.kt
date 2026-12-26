@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.launch
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.Days
 import vn.tomtom.nhonhanh.core.Text as T
@@ -64,24 +66,31 @@ fun Find(app: App, go: (String) -> Unit) {
     val tags by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
     val folders by remember { app.repo.dao.folders() }.collectAsState(emptyList())
     val sources by remember { app.repo.dao.sources() }.collectAsState(emptyList())
+    val changed by remember { app.repo.dao.changes().scan(0) { n, _ -> n + 1 } }.collectAsState(0)   // đếm số lần dữ liệu đổi khi màn đang mở
+    var again by remember { mutableIntStateOf(0) }                         // chạm phải kết quả đã cũ: tìm lại
+    val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val terms = remember(q) { T.terms(q) }
     fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null; dossier = null; temp = null }
     LaunchedEffect(Unit) { if (q.isEmpty() && found == null) focus.requestFocus() }
     val (day0, zone) = today()
     val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source, dossier, temp)
-    LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }) {
+    LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }, changed, again) {
         if (terms.isEmpty() && !filter.narrows) { found = null; return@LaunchedEffect }
         if (found != null) delay(120)
         found = Answer(q, filter, app.repo.search(q, filter, limit))
     }
-    /** Chỉ mở khi kết quả còn thuộc đúng từ khóa và bộ lọc đang hiện; xét lại ngay lúc chạm. */
+    /** Chỉ mở khi kết quả còn thuộc đúng từ khóa và bộ lọc đang hiện, và ghi nhớ còn trong sổ; xét lại ngay lúc chạm. */
     val ask by rememberUpdatedState(filter)
     fun open(from: Answer, x: Hit) {
-        if (from.q != q || from.filter != ask) return
-        app.prefs.searched(from.q)
-        val at = x.full.files.firstOrNull { it.id == x.fileId }
-        if (at != null && !at.isAudio) go("view:${x.full.note.id}:${at.id}:${x.page}:0:${android.net.Uri.encode(from.q)}") else go("note:${x.full.note.id}")
+        scope.launch {
+            val n = app.repo.dao.get(x.full.note.id)?.note
+            if (n == null || n.state != "saved" || n.deletedAt != null) { again++; return@launch }
+            if (from.q != q || from.filter != ask) return@launch
+            app.prefs.searched(from.q)
+            val at = x.full.files.firstOrNull { it.id == x.fileId }
+            if (at != null && !at.isAudio) go("view:${x.full.note.id}:${at.id}:${x.page}:0:${android.net.Uri.encode(from.q)}") else go("note:${x.full.note.id}")
+        }
     }
     // Mỗi điều kiện đang bật là một chip, chạm để bỏ riêng điều kiện đó.
     val on = listOfNotNull<Pair<String, () -> Unit>>(
