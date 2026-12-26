@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -264,7 +265,7 @@ private fun Read(app: App, a: Attachment, pieces: List<Piece>, locked: Boolean, 
                 TextButton({ open(p.page) }) { Text(if (locked) "Xem chữ" else "Xem và sửa chữ") }
                 TextButton({
                     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Nhớ Nhanh", withText.joinToString("\n\n") { it.text })); toast(ctx, "Đã sao chép")
-                }) { Text("Sao chép") }
+                }) { Text("Sao chép chữ") }
             }
         }
     }
@@ -376,7 +377,7 @@ private fun BigImage(app: App, a: Attachment, i: Int, count: Int, open: () -> Un
     Column(Modifier.clickable(onClickLabel = "Xem toàn màn hình", onClick = open)) {
         val b = img
         if (b != null) Image(b, if (a.isPdf) "PDF ${a.name}" else "Ảnh ${i + 1}, ${a.name}", Modifier.fillMaxWidth().heightIn(max = 340.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)))
-        else Thumb(app, null, iconOf(a), Modifier.fillMaxWidth().height(120.dp), hueOf(a))
+        else Thumb(app, null, iconOf(a), Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = if (a.isPdf) "PDF ${a.name}" else "Ảnh ${i + 1}, ${a.name}" }, hueOf(a))
         val t = if (a.isPdf) a.name + (a.pages?.let { ", $it trang" } ?: "") + app.prefs.place(a.id).let { if (it > 0) ", đang xem trang ${it + 1}" else "" } else if (count > 1) "Ảnh ${i + 1} trên $count" else null
         if (t != null) Text(t, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

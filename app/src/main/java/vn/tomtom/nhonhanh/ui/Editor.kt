@@ -101,13 +101,16 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { app.import(id, it) }
     val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) app.import(id, listOf(u)) }
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { app.import(id, it) }
+    // Sắp thêm ảnh hay tệp thì hạ bàn phím, để lúc quay lại thấy ngay tệp vừa thêm.
+    val focusing = androidx.compose.ui.platform.LocalFocusManager.current
     fun takePhoto() {
+        focusing.clearFocus()
         val dir = File(ctx.cacheDir, "cam").apply { mkdirs() }
         val u = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", File(dir, "Anh_${System.currentTimeMillis()}.jpg"))
         camera = u.toString()
         runCatching { shoot.launch(u) }.onFailure { camera = null; toast(ctx, "Máy không có app chụp ảnh") }
     }
-    fun pickImages() = pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun pickImages() { focusing.clearFocus(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
     /** Chỉ đọc bộ nhớ tạm đúng lúc người dùng bấm Dán. */
     fun paste() {
@@ -259,7 +262,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 TextButton({ app.scope.launch { repo.detach(a) } }, enabled = !lock) { Text("Bỏ bản ghi này", Modifier.semantics { contentDescription = "Bỏ tệp ${a.name}" }) }
             } } }
             // Một ảnh thì xem to, nhiều ảnh thì xếp hàng. Mỗi tệp tự nói đang chép, đang đọc chữ hay đã xong.
-            val side = if (looks.size == 1 && coming.isEmpty() && !looks[0].let { !it.isImage && !it.isPdf }) 200.dp else 112.dp
+            val side = if (looks.size == 1 && coming.isEmpty() && !looks[0].let { !it.isImage && !it.isPdf }) 160.dp else 112.dp
             if (looks.isNotEmpty() || coming.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                 looks.forEach { a ->
                     Column(Modifier.width(side)) {
@@ -291,7 +294,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             // Sáu công cụ trong một khối: chữ thường thì một hàng, chữ lớn thì tự chia hàng.
             Tools(!lock, listOf(
                 Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.PURPLE, "Nói thành chữ") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.TEAL, "Chọn ảnh") { pickImages() },
-                Tool(Ic.file, Hue.GREEN, "Thêm tệp") { docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
+                Tool(Ic.file, Hue.GREEN, "Thêm tệp") { focusing.clearFocus(); docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
             val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
             // Mọi thứ không bắt buộc nằm sau một nút. Đã chọn gì thì tóm tắt ngay dưới nút, không cần mở ra.

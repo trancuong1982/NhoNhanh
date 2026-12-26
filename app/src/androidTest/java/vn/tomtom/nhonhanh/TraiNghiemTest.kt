@@ -69,7 +69,7 @@ class TraiNghiemTest {
     /** Lỗi cụ thể của 0.5: chỉ chọn được 20 hồ sơ, 20 tag, 15 nguồn đầu tiên. */
     @Test fun boLocChonDuocMoiTagHoSoNguon() {
         runBlocking {
-            repeat(35) { i -> ghi("Ghi nhớ số $i", "", "Tag${"%02d".format(i)}", "Nguồn${"%02d".format(i)}") }
+            repeat(35) { i -> ghi("Ghi nhớ số $i", "", "Tag${"%02d".format(i)}", "Nguồn${"%02d".format(i % 30)}") }
             repeat(25) { i -> r.addDossier("Hồ sơ ${"%02d".format(i)}", "") }; val d = r.dao.dossiers().first { it.name == "Hồ sơ 00" }.id; r.link(d, listOf(r.dao.active().first().first { it.name == "Ghi nhớ số 7" }.note.id))
         }
         man("do:find"); cho("Bộ lọc")
@@ -78,8 +78,7 @@ class TraiNghiemTest {
             ui.onAllNodes(hasSetTextAction()).onLast().performTextInput(tim); ui.waitForIdle(); ui.onAllNodesWithText(chon).onLast().performClick(); cho("Đang có 1 kết quả"); ui.onNodeWithText("Xem kết quả").performClick(); cho("Bộ lọc (1)"); assertNotNull(muc)
         }
         loc("Tag", r.let { runBlocking { it.dao.allTags().first().size } }, "tag34", "#Tag34"); cho("Ghi nhớ số 34"); ui.onNodeWithContentDescription("Bỏ lọc #Tag34", useUnmergedTree = true).performClick(); het("Ghi nhớ số 34")
-        // Hai danh sách 35 mục (tag và nguồn): nút của nguồn nằm sau, nên chọn hồ sơ trước rồi kiểm nguồn qua dữ liệu.
-        loc("Hồ sơ", 25, "so 00", "Hồ sơ 00"); cho("Ghi nhớ số 7"); assertEquals(35, runBlocking { r.dao.sources().first().size })
+        loc("Hồ sơ", 25, "so 00", "Hồ sơ 00"); cho("Ghi nhớ số 7"); assertEquals(30, runBlocking { r.dao.sources().first().size })
     }
     @Test fun thuVienLocTheoTagNgayVaBoLoc() {
         runBlocking { ghi("Lốp xe mới", "", "Xe"); val b = ghi("Lốp xe cũ", "", "Xe"); r.edit(b) { it.copy(createdAt = System.currentTimeMillis() - 100 * 86_400_000L) }; ghi("Thực đơn", "", "Ăn") }

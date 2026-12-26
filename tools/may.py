@@ -35,7 +35,7 @@ def texts(): return [t or d for t, d, *_ in nodes() if t or d]
 def find(s, exact=True, n=0):
     l = [c for t, d, k, c, _ in nodes() if (s in (t, d) if exact else s in t or s in d)]
     return l[n] if len(l) > n else None
-def shot(n): sh(f"mkdir -p /sdcard/nnky; screencap -p /sdcard/nnky/{n}.png")
+def shot(n): sh(f"mkdir -p /sdcard/nnky; touch /sdcard/nnky/.nomedia; screencap -p /sdcard/nnky/{n}.png")
 def wait(s, exact=True, sec=40):
     t = time.time()
     while time.time() - t < sec:
