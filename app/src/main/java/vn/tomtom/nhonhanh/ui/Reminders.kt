@@ -48,13 +48,14 @@ fun Due(app: App, go: (String) -> Unit) {
     var plan by remember { mutableStateOf<Full?>(null) }
     plan?.let { f -> PlanDialog(app, f) { plan = null } }
     // Gợi ý nhắc hết hạn. Chỉ hiện trong app; lời nhắc thật chỉ có khi người dùng bấm Lưu nhắc.
-    val ends by produceState(emptyList<vn.tomtom.nhonhanh.data.Repo.Expiring>(), all) { if (all != null) value = runCatching { app.repo.expiring() }.getOrDefault(emptyList()) }
+    var turn by remember { mutableIntStateOf(0) }   // vừa xác nhận xong thì tính lại, để cảnh báo không nằm lại
+    val ends by produceState(emptyList<vn.tomtom.nhonhanh.data.Repo.Expiring>(), all, turn) { if (all != null) value = runCatching { app.repo.expiring() }.getOrDefault(emptyList()) }
     var ending by remember { mutableStateOf<vn.tomtom.nhonhanh.data.Repo.Expiring?>(null) }
-    // Ngày do máy đọc hoặc chưa xác nhận thì phải kiểm trước, rồi mới tới lúc đặt nhắc.
+    // Ngày chưa xác nhận, hoặc đã xác nhận nhưng nguồn đổi hay mất, thì phải kiểm trước, rồi mới tới lúc đặt nhắc.
     var checking by remember { mutableStateOf<vn.tomtom.nhonhanh.data.Repo.Expiring?>(null) }
-    checking?.let { x -> CheckDialog(app, x.fact.label, x.fact.kind, x.fact.value, x.fact.raw, null, vn.tomtom.nhonhanh.core.Spot(if (x.fact.file == null) vn.tomtom.nhonhanh.core.Trace.TEXT else vn.tomtom.nhonhanh.core.Trace.FILE, x.fact.file, x.fact.page), "tạo nhắc", { checking = null }) { v ->
+    checking?.let { x -> CheckDialog(app, x.fact.label, x.fact.kind, x.fact.value, x.fact.raw, null, x.spot, "tạo nhắc", { checking = null }) { v ->
         checking = null; val d = vn.tomtom.nhonhanh.core.Facts.day(v)
-        app.scope.launch { if (x.field) app.repo.checkField(x.full.note.id, "expires", v) else app.repo.confirm(x.full.note.id, x.fact, v) }
+        app.scope.launch { app.repo.checked(x, v); turn++ }
         if (d != null && d.isAfter(LocalDate.now())) ending = x.copy(day = d, sure = true) else toast(ctx, "Ngày này đã qua nên không tạo nhắc")
     } }
     ending?.let { x -> PlanDialog(app, x.full, x.day!! to true) { ending = null } }
@@ -92,8 +93,9 @@ fun Due(app: App, go: (String) -> Unit) {
         hints.forEach { x -> key(x.key) {
             Panel {
                 Row2(app, x.full, "Hết hạn ${x.fact.value}" + (if (x.sure) "" else ", chưa xác nhận") + (if (x.day == null) ", cần kiểm lại năm" else ""), Modifier.clickable { go("note:${x.full.note.id}") })
+                lostText(x.spot)?.let { Text(it, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
                 Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-                    if (x.day != null) Button({ if (x.sure) ending = x else checking = x }, Modifier.weight(1f)) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, Modifier.weight(1f)) { Text("Kiểm lại") }
+                    if (x.day != null) Button({ if (x.fit) ending = x else checking = x }, Modifier.weight(1f)) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, Modifier.weight(1f)) { Text("Kiểm lại") }
                     FilledTonalButton({ app.prefs.skip(x.key) }, Modifier.weight(1f)) { Text("Bỏ qua") }
                 }
             }

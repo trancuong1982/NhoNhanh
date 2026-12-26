@@ -29,6 +29,7 @@ def dat(nhan, lop, toi, sang):
         for _ in range(12):
             if find("Nhớ Nhanh"): break
             sh("input swipe 540 1700 540 1000 300"); time.sleep(1)
+        if not find(nhan) and not find("Nhớ Nhanh"): print("KQ bảng chọn chưa cuộn tới Nhớ Nhanh, mở lại", flush=True); continue
         if not find(nhan): tap("Nhớ Nhanh"); time.sleep(2)
         for _ in range(8):
             c = find(nhan)

@@ -83,13 +83,14 @@ private fun One(s: Slot, v: String, lock: Boolean, set: (String) -> Unit) {
         trailingIcon = if (date) { { IconBtn(Ic.event, "Chọn ngày cho ${s.label}") { if (!lock) { val d = Facts.day(v) ?: LocalDate.now(); DatePickerDialog(ctx, { _, y, m, x -> set("%02d/%02d/%04d".format(x, m + 1, y)) }, d.year, d.monthValue - 1, d.dayOfMonth).show() } } } } else null)
 }
 
-/** Các ô đã điền trên màn chi tiết, có thao tác đúng với từng loại. Ô lấy từ gợi ý phải được xác nhận trước khi dùng; ô từ mẫu trước nằm riêng với nhãn cũ. */
+/** Các ô đã điền trên màn chi tiết, có thao tác đúng với từng loại. Ô lấy từ gợi ý phải được xác nhận trước khi dùng, nguồn đổi thì phải kiểm lại; ô từ mẫu trước nằm riêng với nhãn cũ. */
 @Composable
 fun FieldsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit) {
     val l = full.fields; if (l.isEmpty()) return
     val form = Form.of(full.note.template); val ctx = LocalContext.current; val id = full.note.id
     val parts = remember(full, pieces) { partsOf(full, pieces) }; val waiting = waitingOf(full)
-    val spots by produceState(emptyMap<String, Spot>(), parts, l, waiting) { value = withContext(Dispatchers.Default) { l.associate { it.key to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) } } }
+    val traced by produceState<Map<String, Spot>?>(null, parts, l, waiting) { value = withContext(Dispatchers.Default) { l.associate { it.key to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) } } }
+    val spots = traced ?: return
     var checking by remember { mutableStateOf<Pair<Field, Use?>?>(null) }
     checking?.let { (f, use) -> val spot = spots[f.key] ?: Spot(Trace.NONE)
         CheckDialog(app, f.label, Form.kindOf(f.key), f.value, f.raw, null, spot, use?.verb, { checking = null }) { v -> checking = null; app.scope.launch { app.repo.checkField(id, f.key, v, spot.lost) }; use?.run?.invoke(v) }
@@ -99,9 +100,10 @@ fun FieldsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view
         Panel(Modifier.fillMaxWidth()) { some.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val spot = spots[f.key] ?: Spot(Trace.WAIT); val k = Form.kindOf(f.key); val use = useOf(ctx, k, f.value, f.key == "expires", locked, remind)
-            fun go(u: Use) { if (f.sure) u.run(f.value) else checking = f to u }
+            val fit = f.sure && !spot.lost
+            fun go(u: Use) { if (fit) u.run(f.value) else checking = f to u }
             val from = fromText(full, spot.file, spot.page); val src = spot.file?.let { s -> full.files.firstOrNull { it.id == s && !it.isAudio } }
-            val shut = !f.sure && locked
+            val shut = !fit && locked
             InfoRow(f.label, f.value, if (!f.sure) "Chưa xác nhận" + (from?.let { ", lấy từ $it" } ?: "") else from?.let { "Lấy từ $it" }, lostText(spot), null,
                 if (use.label == "Sao chép" || shut) null else use.label to { go(use) }, listOfNotNull(
                     if (!f.sure && !locked && !spot.lost) "Đúng, xác nhận" to { app.scope.launch { app.repo.checkField(id, f.key, f.value) }; Unit } else null,

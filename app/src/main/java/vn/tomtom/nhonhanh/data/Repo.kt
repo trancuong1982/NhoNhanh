@@ -25,6 +25,11 @@ data class Found(val total: Int, val hits: List<Hit>, val near: List<String> = e
 /** Ghi nhớ liên quan và lý do, để người dùng hiểu vì sao nó hiện ra. */
 data class Kin(val full: Full, val why: String)
 
+/** Chữ nguồn hiện có của ghi nhớ: phần người dùng viết trước, rồi từng trang theo thứ tự tệp. */
+fun partsOf(full: Full, pieces: List<Piece>): List<Part> = listOf(Part(full.note.title + "\n" + full.note.body)) +
+    pieces.filter { it.text.isNotBlank() }.sortedBy { p -> full.files.indexOfFirst { it.id == p.attachmentId } * 100_000L + p.page }.map { Part(it.text.take(20_000), it.attachmentId, it.page) }
+fun waitingOf(full: Full) = full.files.filter { it.textState == TextState.PENDING || it.textState == TextState.RUNNING }.map { it.id }.toSet()
+
 /** onChange được gọi sau khi một ghi nhớ đổi trạng thái, để cập nhật lịch nhắc. onFiles: có tệp mới cần đọc chữ. */
 class Repo(private val db: Db, val files: FileStore, private val onChange: suspend (String) -> Unit = {}, private val onFiles: () -> Unit = {}) {
     val dao = db.dao()
@@ -503,8 +508,17 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     // ---- Gợi ý nhắc ----
 
-    /** Ghi nhớ có ngày hết hạn sắp tới mà chưa có lời nhắc. sure: ngày người dùng đã điền hoặc xác nhận; ngược lại là máy đọc được. */
-    data class Expiring(val full: Full, val day: java.time.LocalDate?, val fact: Fact, val sure: Boolean, val field: Boolean = false) { val key get() = full.note.id + ":" + fact.value }
+    /**
+     * Ghi nhớ có ngày hết hạn sắp tới mà chưa có lời nhắc. sure: ngày người dùng đã điền hoặc xác nhận; ngược lại là máy đọc được.
+     * spot: nguồn hiện ra sao. field, row: ngày nằm ở ô của mẫu hay ở thông tin đã xác nhận nào. stale: nguồn cũ của ô ấy không còn khớp.
+     */
+    data class Expiring(val full: Full, val day: java.time.LocalDate?, val fact: Fact, val sure: Boolean, val spot: Spot, val field: Boolean = false, val row: Known? = null, val stale: Boolean = false) {
+        val key get() = full.note.id + ":" + fact.value
+        /** Đặt nhắc thẳng được, không phải kiểm lại. */
+        val fit get() = sure && !spot.lost
+    }
+    /** Người dùng đã kiểm ngày này: ghi vào đúng chỗ nó đang nằm. Nguồn cũ không còn khớp thì thôi gắn với nguồn đó. */
+    suspend fun checked(x: Expiring, value: String) { if (x.field) checkField(x.full.note.id, "expires", value, x.stale) else if (x.row != null && x.spot.lost) recheck(x.row, value) else confirm(x.full.note.id, x.fact, value) }
 
     /** Chỉ xem ghi nhớ có từ về hạn dùng, không quét cả sổ. Đã có lời nhắc (kể cả đã xong) thì không gợi ý nữa. */
     suspend fun expiring(today: java.time.LocalDate = java.time.LocalDate.now(), max: Int = 5): List<Expiring> = withContext(Dispatchers.Default) {
@@ -513,14 +527,21 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         for (c in ids.chunked(200)) for (f in dao.byIds(c)) {
             if (f.note.state != "saved" || f.note.deletedAt != null || f.note.archived || f.reminder != null) continue
             val end = FactKind.DATE; val known = dao.facts(f.note.id)
+            val parts = partsOf(f, dao.pieces(f.note.id)); val waiting = waitingOf(f)
+            /** Ngày máy đọc được từ nguồn hiện tại, chưa ai xác nhận. */
+            fun read(): Pair<Fact, java.time.LocalDate?>? = Facts.of(parts).firstOrNull { g -> g.kind == end && g.label == "Ngày hết hạn" && known.none { it.key == g.key } }?.let { it to if (it.doubt == null) Facts.day(it.value) else null }
+            fun at(g: Fact) = Spot(if (g.file == null) Trace.TEXT else Trace.FILE, g.file, g.page)
+            fun past(d: java.time.LocalDate?) = d != null && !d.isAfter(today)
             val field = f.fields.firstOrNull { it.key == "expires" }
-            val x = when {
-                field != null -> Facts.day(field.value)?.let { Expiring(f, it, Fact(end, field.value, field.raw ?: field.value, field.label, null, field.attachmentId, field.page), field.sure, true) }
-                else -> known.firstOrNull { it.state == Known.OK && it.kind == end.code && it.label == "Ngày hết hạn" }?.let { k -> Expiring(f, Facts.day(k.value), Fact(end, k.value, k.raw, k.label, null, k.attachmentId, k.page), true) }
-                    ?: run {
-                        val parts = listOf(Part(f.note.title + "\n" + f.note.body)) + dao.pieces(f.note.id).map { Part(it.text.take(20_000), it.attachmentId, it.page) }
-                        Facts.of(parts).firstOrNull { g -> g.kind == end && g.label == "Ngày hết hạn" && known.none { it.key == g.key } }?.let { Expiring(f, if (it.doubt == null) Facts.day(it.value) else null, it, false) }
-                    }
+            val x = if (field != null) Facts.day(field.value)?.let { d ->
+                val spot = Facts.trace(field.raw, field.fromFile, field.attachmentId, field.page, parts, waiting)
+                // Hạn cũ đã qua mà nguồn ghi hạn mới thì mời kiểm hạn mới, không im lặng.
+                val g = if (spot.lost && past(d)) read() else null
+                if (g != null) Expiring(f, g.second, g.first, false, at(g.first), true, stale = true) else Expiring(f, d, Fact(end, field.value, field.raw ?: field.value, field.label, null, field.attachmentId, field.page), field.sure, spot, true, stale = spot.lost)
+            } else {
+                val l = known.filter { it.state == Known.OK && it.kind == end.code && it.label == "Ngày hết hạn" }.map { it to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) }.sortedBy { it.second.lost }
+                val ok = l.firstOrNull(); val g = if (ok == null || ok.second.lost && past(Facts.day(ok.first.value))) read() else null
+                if (g != null) Expiring(f, g.second, g.first, false, at(g.first)) else ok?.let { (k, s) -> Expiring(f, Facts.day(k.value), Fact(end, k.value, k.raw, k.label, null, k.attachmentId, k.page), true, s, row = k) }
             }
             if (x != null && (x.day == null || x.day.isAfter(today))) out += x
         }

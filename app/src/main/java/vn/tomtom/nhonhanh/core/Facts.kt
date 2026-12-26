@@ -87,7 +87,8 @@ object Facts {
         }
         val own = parts.filter { it.file == null }; val inFiles = parts.filter { it.file != null }
         if (file != null && inFiles.any { it.file == file && it.page == page && has(it) }) return Spot(Trace.FILE, file, page)
-        if (file != null && file in waiting) return Spot(Trace.WAIT, file, page)
+        // Trang đã có chữ mà không còn khớp là đã đổi thật, dù tệp đang được đọc lại.
+        if (file != null && file in waiting && inFiles.none { it.file == file && it.page == page }) return Spot(Trace.WAIT, file, page)
         if (!fromFile && own.any(::has)) return Spot(Trace.TEXT)
         inFiles.firstOrNull(::has)?.let { return Spot(Trace.FILE, it.file, it.page) }
         if (own.any(::has)) return Spot(Trace.TEXT)

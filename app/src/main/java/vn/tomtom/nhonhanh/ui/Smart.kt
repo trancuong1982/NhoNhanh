@@ -41,7 +41,9 @@ private fun face(k: FactKind): Pair<ImageVector, Hue> = when (k) {
 }
 
 /** Một dòng: gợi ý của máy (row null) hoặc thông tin người dùng đã xác nhận. */
-private class Item(val f: Fact, val row: Known?, val spot: Spot) { val sure get() = row != null; val doubt get() = if (sure) null else f.doubt }
+private class Item(val f: Fact, val row: Known?, val spot: Spot) { val sure get() = row != null
+    /** Dùng thẳng được: đã xác nhận và nguồn vẫn như lúc xác nhận. Nguồn đổi hoặc mất thì phải kiểm lại. */
+    val fit get() = sure && !spot.lost; val doubt get() = if (sure) null else f.doubt }
 
 /** Một thao tác dùng giá trị. verb ghép sau "Xác nhận và". Chỉ mở app khác với giá trị điền sẵn, không tự gọi hay gửi. */
 internal class Use(val label: String, val verb: String, val run: (String) -> Unit)
@@ -59,11 +61,6 @@ internal fun useOf(c: Context, k: FactKind?, v: String, end: Boolean, locked: Bo
     }
 }
 internal fun copyUse(c: Context) = Use("Sao chép", "sao chép") { copyText(c, it) }
-
-/** Chữ nguồn hiện có của ghi nhớ: phần người dùng viết trước, rồi từng trang theo thứ tự tệp. */
-internal fun partsOf(full: Full, pieces: List<Piece>): List<Part> = listOf(Part(full.note.title + "\n" + full.note.body)) +
-    pieces.filter { it.text.isNotBlank() }.sortedBy { p -> full.files.indexOfFirst { it.id == p.attachmentId } * 100_000L + p.page }.map { Part(it.text.take(20_000), it.attachmentId, it.page) }
-internal fun waitingOf(full: Full) = full.files.filter { it.textState == TextState.PENDING || it.textState == TextState.RUNNING }.map { it.id }.toSet()
 
 /** "ảnh 2", "PDF trang 3". Bản đang sửa mang bản sao của tệp nên khớp cả theo tệp gốc. */
 internal fun fromText(full: Full, file: String?, page: Int): String? {
@@ -103,6 +100,7 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
     val seen by produceState<Pair<List<Fact>, Map<String, Spot>>?>(null, parts, rows, waiting) {
         value = withContext(Dispatchers.Default) { Facts.of(parts) to rows.associate { it.id to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) } }
     }
+    if (seen == null) return   // chưa đối chiếu xong thì chưa đưa nút dùng giá trị nào ra
     val done = rows.map { it.key }.toSet()
     val sure = rows.filter { it.state == Known.OK }.mapNotNull { k -> FactKind.of(k.kind)?.let { Item(Fact(it, k.value, k.raw, k.label, null, k.attachmentId, k.page), k, seen?.second?.get(k.id) ?: Spot(Trace.WAIT)) } }
     // Link đã có nút mở riêng thì không nhắc lại. Giá trị đã xác nhận thì không gợi ý thêm lần nữa.
@@ -123,9 +121,9 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val (icon, hue) = face(x.f.kind); val use = useOf(ctx, x.f.kind, x.f.value, x.f.label == "Ngày hết hạn", locked, remind)
                 val src = x.spot.file?.let { s -> full.files.firstOrNull { it.id == s && !it.isAudio } }
-                // Chưa xác nhận thì mọi nút dùng giá trị đều đi qua bước kiểm. Trong thùng rác thì chỉ xem.
-                fun go(u: Use) { if (x.sure) u.run(x.f.value) else checking = x to u }
-                val main: Pair<String, () -> Unit>? = if (!x.sure && locked) null else if (x.doubt != null) "Kiểm lại" to { checking = x to null } else use.label to { go(use) }
+                // Chưa xác nhận, hoặc nguồn đã đổi, thì mọi nút dùng giá trị đều đi qua bước kiểm. Trong thùng rác thì chỉ xem.
+                fun go(u: Use) { if (x.fit) u.run(x.f.value) else checking = x to u }
+                val main: Pair<String, () -> Unit>? = if (!x.fit && locked) null else if (x.doubt != null) "Kiểm lại" to { checking = x to null } else use.label to { go(use) }
                 InfoRow(null, x.f.value, listOfNotNull(if (x.sure) "Đã xác nhận" else "Chưa xác nhận", x.f.label.replaceFirstChar { it.lowercase() }, x.doubt?.lowercase(), fromText(full, x.spot.file, x.spot.page)).joinToString(", "), lostText(x.spot).takeIf { x.sure },
                     icon to hue, main, listOfNotNull(
                         if (!x.sure && x.doubt == null && !locked) "Đúng, xác nhận" to { app.scope.launch { app.repo.confirm(id, x.f) }; Unit } else null,
@@ -187,7 +185,7 @@ internal fun CheckDialog(app: App, label: String, kind: FactKind?, value: String
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when {
                 spot.at == Trace.GONE -> "Tệp nguồn không còn trong ghi nhớ. Chỉ xác nhận nếu bạn chắc giá trị này đúng."
-                spot.at == Trace.CHANGED -> "Trong nguồn không còn “${raw.orEmpty()}”. Chỉ xác nhận nếu bạn chắc giá trị này vẫn đúng."
+                spot.at == Trace.CHANGED -> "Trong nguồn không còn “${raw.orEmpty()}”. Hãy sửa theo nguồn mới, hoặc xác nhận nếu giá trị này vẫn đúng."
                 doubt == "Thiếu năm" -> "Trong nguồn chỉ ghi “$raw”, thiếu năm. Hãy nhập đủ ngày/tháng/năm."
                 doubt != null -> "Trong nguồn ghi “$raw”. Hãy kiểm lại năm trước khi dùng."
                 raw.isNullOrBlank() -> "Sửa nếu chưa đúng."
