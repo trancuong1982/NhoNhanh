@@ -119,6 +119,8 @@ class App : Application() {
     /** Mở lại app bằng tiến trình mới để dữ liệu vừa khôi phục được nạp từ đầu. Là biến để bài thử dừng lại được ở đây. */
     var restart: () -> Unit = { Reopen.go(this) }
     val rec = MutableStateFlow(Rec())
+    /** Nhãn gợi ý đã tính của các ảnh chưa đặt tên, để cuộn danh sách không nháy tên. Chỉ nằm trong bộ nhớ. */
+    val labels = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** Số bản ghi âm gốc chưa đưa được vào ghi nhớ. */
     val rawCount = MutableStateFlow(0)

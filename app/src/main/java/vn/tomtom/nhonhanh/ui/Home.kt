@@ -106,7 +106,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         val b = if (showSeen) seen.take(2) else emptyList(); val ib = b.map { it.note.id }.toSet()
         val a = if ("pin" in off) emptyList() else pinned.filter { it.note.id !in ib }.take(3); val ia = ib + a.map { it.note.id }
         val c = if ("new" in off) emptyList() else all.orEmpty().filter { it.note.id !in ia }.take(4)
-        if (b.isNotEmpty()) Fold(app, "seen", "Tiếp tục") { Rows(app, b, go) { it.note.viewedAt ?: it.note.createdAt } }
+        if (b.isNotEmpty()) Fold(app, "seen", "Vừa xem") { Rows(app, b, go) { it.note.viewedAt ?: it.note.createdAt } }
         if (c.isNotEmpty()) Fold(app, "new", "Mới lưu", "Xem tất cả" to { tab("lib") }) { Rows(app, c, go) { it.note.createdAt } }
         if (a.isNotEmpty()) Fold(app, "pin", "Đã ghim", "Xem tất cả" to { go("lib:pin") }) { Rows(app, a, go) { it.note.createdAt } }
         val folders by remember { dao.folders() }.collectAsState(emptyList())

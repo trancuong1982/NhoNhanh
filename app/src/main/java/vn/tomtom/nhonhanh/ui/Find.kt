@@ -37,25 +37,6 @@ import java.time.*
 /** Kết quả gắn chặt với từ khóa và bộ lọc đã sinh ra nó. */
 private class Answer(val q: String, val filter: Filter, val found: Found)
 
-/** Ngày hôm nay và múi giờ của máy. Tự đổi khi qua nửa đêm hoặc khi người dùng đổi múi giờ, kể cả lúc màn đang mở. */
-@Composable
-private fun today(): Pair<LocalDate, ZoneId> {
-    val ctx = LocalContext.current
-    fun read() = LocalDate.now() to ZoneId.systemDefault()
-    var v by remember { mutableStateOf(read()) }
-    DisposableEffect(ctx) {
-        val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: Context, i: android.content.Intent) { v = read() } }
-        androidx.core.content.ContextCompat.registerReceiver(ctx, r, android.content.IntentFilter().apply { listOf(android.content.Intent.ACTION_TIME_TICK, android.content.Intent.ACTION_TIME_CHANGED, android.content.Intent.ACTION_TIMEZONE_CHANGED).forEach { addAction(it) } }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { ctx.unregisterReceiver(r) }
-    }
-    val o = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    DisposableEffect(o) {
-        val l = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) v = read() }
-        o.lifecycle.addObserver(l); onDispose { o.lifecycle.removeObserver(l) }
-    }
-    return v
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Find(app: App, go: (String) -> Unit) {
@@ -184,7 +165,7 @@ fun Find(app: App, go: (String) -> Unit) {
                         Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
                             Thumb(app, f.files.firstOrNull { it.id == x.fileId } ?: f.files.firstOrNull(), iconOf(f), Modifier.size(60.dp), hueOf(f))
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                                Text(marked(f.name, x.marks), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(marked(nameOf(app, f), x.marks), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 x.snippet?.let { if (it != f.name) Text(marked(it, x.marks), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                                 if (x.part) Text(PART, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                                 Text(listOfNotNull(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

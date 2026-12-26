@@ -193,6 +193,8 @@ data class Known(
 @Entity(tableName = "note_fts")
 data class NoteFts(val noteId: String, val title: String, val tags: String, val body: String, val files: String)
 
+const val UNNAMED = "Ảnh chưa đặt tên"
+
 data class Full(
     @Embedded val note: Note,
     @Relation(parentColumn = "id", entityColumn = "noteId") val rawFiles: List<Attachment>,
@@ -202,9 +204,11 @@ data class Full(
 ) {
     val fields get() = rawFields.sortedBy { it.position }
     val files get() = rawFiles.sortedBy { it.position }
+    /** Không có chữ nào của người dùng để làm tên. Màn hình thay bằng nhãn gợi ý từ chữ trong ảnh; dữ liệu và tiêu đề không đổi. */
+    val unnamed get() = name == UNNAMED && note.title.isBlank()
     val name: String get() = note.title.ifBlank {
         fields.firstOrNull { it.key in vn.tomtom.nhonhanh.core.Form.NAMES }?.value?.take(80) ?: note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
-            ?: files.firstOrNull()?.let { if (it.isImage) "Ảnh chưa đặt tên" else it.name }
+            ?: files.firstOrNull()?.let { if (it.isImage) UNNAMED else it.name }
             ?: note.url ?: "Chưa đặt tên"
     }
 }
@@ -273,6 +277,11 @@ interface NoteDao {
     @Query("SELECT * FROM dossier") suspend fun dossiers(): List<Dossier>
     @Query("SELECT dossierId FROM dossier_note WHERE noteId=:id") fun watchDossiersOf(id: String): Flow<List<String>>
     @Query("SELECT dossierId FROM dossier_note WHERE noteId=:id") suspend fun dossiersOf(id: String): List<String>
+    @Query("SELECT * FROM dossier_note WHERE noteId=:id") suspend fun links(id: String): List<Link>
+    @Query("SELECT id FROM note WHERE parentId=:id") suspend fun copyId(id: String): String?
+    @Query("SELECT COUNT(*) FROM note WHERE id=:id AND state='saved'") suspend fun isSaved(id: String): Boolean
+    /** Chữ đọc được trong ảnh đầu tiên có chữ, để làm nhãn gợi ý cho ảnh chưa đặt tên. */
+    @Query("SELECT substr(COALESCE(p.userText, p.machineText), 1, 2000) FROM piece p JOIN attachment a ON a.id=p.attachmentId WHERE a.noteId=:id AND a.mime LIKE 'image/%' AND trim(COALESCE(p.userText, p.machineText, ''))<>'' ORDER BY a.position LIMIT 1") fun watchSeen(id: String): Flow<String?>
     @Query("SELECT noteId FROM dossier_note WHERE dossierId=:id") suspend fun inDossier(id: String): List<String>
     @Transaction @Query("SELECT note.* FROM note JOIN dossier_note l ON l.noteId=note.id WHERE l.dossierId=:id AND state='saved' AND deletedAt IS NULL ORDER BY l.addedAt DESC, note.createdAt DESC") fun watchInDossier(id: String): Flow<List<Full>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insert(l: Link): Long
@@ -393,7 +402,7 @@ abstract class Db : RoomDatabase() {
     var valve: Valve? = null; private set
 
     companion object {
-        const val VERSION = 7
+        const val VERSION = 8
         /** Cách dựng chỉ mục tìm. Đổi cách dựng thì tăng số này, app tự dựng lại lúc mở. Ghi trong chính tệp sổ, nên sổ khôi phục hay quay lại cũng tự biết. */
         const val INDEX = 2
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
@@ -505,10 +514,18 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        /**
+         * Bảng không đổi. Nháp sửa dở của bản trước chưa mang hồ sơ của bản gốc; chép sang để lúc lưu không làm ghi nhớ rời hồ sơ.
+         * Hồ sơ đã chọn thêm trên nháp vẫn giữ. Bản sao lưu cũ khi khôi phục cũng đi qua bước này.
+         */
+        val M7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("INSERT OR IGNORE INTO dossier_note(dossierId, noteId, addedAt) SELECT l.dossierId, d.id, l.addedAt FROM dossier_note l JOIN note d ON d.parentId=l.noteId WHERE d.state='draft'")
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7, M7_8).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

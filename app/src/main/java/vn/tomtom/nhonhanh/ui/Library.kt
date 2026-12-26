@@ -43,7 +43,7 @@ fun fits(f: Full, k: Kind) = when (k) {
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) {
+fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, say: (Say) -> Unit) {
     val repo = app.repo
     val scope = rememberCoroutineScope()
     var place by rememberSaveable { mutableStateOf("active") }
@@ -69,8 +69,10 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     val collections by remember { repo.dao.collections() }.collectAsState(emptyList())
     val names = remember(collections) { collections.associate { it.id to it.name } }
     val src by remember(place) { when (place) { "archived" -> repo.dao.archived(); "trash" -> repo.dao.trash(); else -> repo.dao.active() } }.collectAsState(null)
-    val list = remember(src, group, type, oldest, tag, days) {
-        val since = if (days == 0) 0L else Days.since(days, java.time.LocalDate.now(), java.time.ZoneId.systemDefault())
+    // Cùng đồng hồ với màn Tìm kiếm: tự tính lại khi qua nửa đêm, đổi múi giờ hoặc quay lại app.
+    val (day0, zone) = today()
+    val list = remember(src, group, type, oldest, tag, days, day0, zone) {
+        val since = if (days == 0) 0L else Days.since(days, day0, zone)
         src.orEmpty().filter { fits(it, type) && it.note.createdAt >= since && (tag == null || it.tags.any { t -> t.norm == tag }) &&
             (group == "*" || (group == "pin" && it.note.pinned) || (group == "fav" && it.note.favorite) || (group == "in" && it.note.collectionId == null) || it.note.collectionId == group) }.let { if (oldest) it.reversed() else it }
     }
@@ -98,6 +100,8 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (sel.isEmpty()) {
                 Title(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f))
+                // Nằm trên thanh tiêu đề, không nổi đè lên thẻ và ô chọn.
+                if (place == "active") FilledIconButton(create, Modifier.size(48.dp)) { Icon(Ic.plus, "Ghi nhớ mới") }
                 if (!folders) IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
                 Box {
                     IconBtn(Ic.more, "Tùy chọn") { menu = true }
@@ -160,21 +164,23 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
         if (group == "in" && place == "active" && sel.isEmpty() && list.size > 1) Text("Nhấn giữ để chọn nhiều ghi nhớ rồi xếp nhóm, thêm tag một lần.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.", Ic.folder)
         fun tap(f: Full) { val i = f.note.id; if (sel.isNotEmpty()) sel = if (i in sel) sel - i else sel + i else go("note:$i") }
-        val pad = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp)
+        val pad = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp)
         fun where(f: Full) = (listOf(names[f.note.collectionId] ?: "Hộp đến") + f.tags.take(3).map { "#" + it.name } + listOfNotNull(f.files.map { it.textState }.let { t -> if (TextState.PENDING in t || TextState.RUNNING in t) "đang đọc chữ" else if (TextState.FAILED in t) "chưa đọc được chữ" else null })).joinToString("  ")
+        /** "Hôm nay" trên thẻ cũng phải đổi khi sang ngày mới. */
+        @Composable fun on(f: Full) = remember(day0, zone, f.note.createdAt) { day(f.note.createdAt) }
         @Composable fun Modifier.pick(f: Full) = selectable(f, sel).combinedClickable(onLongClick = { sel = sel + f.note.id }, onLongClickLabel = "Chọn") { tap(f) }
         if (grid) LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             gridItems(list, { it.note.id }) { f ->
                 Panel(Modifier.pick(f)) {
                     Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp), hueOf(f))
                     Column(Modifier.padding(12.dp, 10.dp)) {
-                        Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${kindOf(f)}, ${day(f.note.createdAt)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(nameOf(app, f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("${kindOf(f)}, ${on(f)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
         } else LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, "${kindOf(f)}, ${day(f.note.createdAt)}", more = where(f)) } }
+            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, "${kindOf(f)}, ${on(f)}", more = where(f)) } }
         }
     }
 }
@@ -193,19 +199,35 @@ fun MoveDialog(list: List<Collection>, close: () -> Unit, pick: (String?) -> Uni
         list.forEach { c -> TextButton({ pick(c.id) }) { Text(c.name) } }
     } }, confirmButton = { TextButton(close) { Text("Đóng") } })
 
-/** Gõ tag mới hoặc chạm tag đã dùng. */
+/**
+ * Chọn tag đã dùng và tạo tag mới là hai chỗ riêng. Ô Tìm chỉ để lọc danh sách: chữ gõ ở đó không bao giờ thành tag.
+ * Tag mới chỉ có khi người dùng tự mở ô Tên tag mới và gõ vào đó.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagDialog(app: App, close: () -> Unit, ok: (String) -> Unit) {
-    val known by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
-    var typed by rememberSaveable { mutableStateOf("") }
-    var sel by remember { mutableStateOf(setOf<String>()) }
+    val all by remember { app.repo.dao.allTags() }.collectAsState(null)
+    val known = all.orEmpty()
+    var q by rememberSaveable { mutableStateOf("") }
+    var fresh by rememberSaveable { mutableStateOf<String?>(null) }   // null: chưa mở ô tạo tag mới
+    var sel by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(all) { if (all?.isEmpty() == true && fresh == null) fresh = "" }
+    val made = fresh.orEmpty().split(',', '\n', '#').map { it.trim() }.filter { T.index(it).isNotEmpty() }
     AlertDialog(onDismissRequest = close, title = { Text("Thêm tag") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text("Tag mới, cách nhau bằng dấu phẩy") })
-            if (known.size > 20) Text("Gõ vài chữ để tìm trong ${known.size} tag đã dùng.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val w = T.index(typed.substringAfterLast(',')).trim()
-                (known.filter { it in sel } + known.filter { it !in sel && (w.isEmpty() || w in T.index(it)) }.take(20)).forEach { t -> FilterChip(t in sel, { sel = if (t in sel) sel - t else sel + t }, { Text("#$t") }) } }
+            if (known.isNotEmpty()) {
+                val w = T.index(q).trim(); val fit = known.filter { it !in sel && (w.isEmpty() || w in T.index(it)) }
+                if (known.size > 8) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text("Tìm tag đã dùng") }, leadingIcon = { Icon(Ic.find, null) }, trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ tìm tag") { q = "" } })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (sel.toList() + fit.take(20)).forEach { t -> FilterChip(t in sel, { sel = if (t in sel) sel - t else sel + t }, { Text("#$t") }) } }
+                if (fit.isEmpty() && w.isNotEmpty()) Text("Không có tag nào khớp.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (fit.size > 20) Text("Còn ${fit.size - 20} tag khác. Gõ tên để tìm.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val f = fresh
+            if (f == null) TextButton({ fresh = "" }, contentPadding = PaddingValues(horizontal = 4.dp)) { Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Tạo tag mới") }
+            else OutlinedTextField(f, { fresh = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), label = { Text("Tên tag mới") }, supportingText = { Text("Nhiều tag thì cách nhau bằng dấu phẩy") })
         }
-    }, confirmButton = { TextButton({ ok((sel + typed).joinToString(",")) }, enabled = sel.isNotEmpty() || typed.split(',', '#').any { T.index(it).isNotEmpty() }) { Text("Thêm") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
+    }, confirmButton = { TextButton({
+        // Tên mới trùng tag đã có, chỉ khác dấu hay hoa thường, thì dùng đúng tag cũ.
+        ok((sel + made.map { m -> known.firstOrNull { T.index(it) == T.index(m) } ?: m }).joinToString(","))
+    }, enabled = sel.isNotEmpty() || made.isNotEmpty()) { Text("Thêm") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
 }

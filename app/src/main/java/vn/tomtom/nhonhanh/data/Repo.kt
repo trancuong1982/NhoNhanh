@@ -59,6 +59,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             f.files.forEach { dao.insert(it.copy(id = uid(), noteId = c, originId = it.id, textState = TextState.NONE)) }
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
             f.fields.forEach { dao.put(it.copy(noteId = c)) }
+            // Nháp mang theo hồ sơ của bản gốc: màn Sửa thấy đúng, thêm bớt trên nháp, bản gốc chỉ đổi khi bấm Lưu.
+            dao.links(id).forEach { dao.insert(it.copy(noteId = c)) }
             c
         }
     }
@@ -106,7 +108,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         val d = dao.get(id) ?: return false
         val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty() || d.rawFields.isNotEmpty() || dao.intakeOf(id).isNotEmpty()
         return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId || d.note.template != p.note.template || d.fields.map { it.key to it.value } != p.fields.map { it.key to it.value } ||
-            d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id } || dao.intakeOf(id).any { it.state != Intake.DONE }
+            d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id } || dao.dossiersOf(id).toSet() != dao.dossiersOf(p.note.id).toSet() || dao.intakeOf(id).any { it.state != Intake.DONE }
     }
 
     /**
@@ -142,6 +144,10 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 dao.clearTags(p.note.id)
                 names.forEach { dao.insert(it.copy(noteId = p.note.id)) }
                 dao.clearFields(p.note.id); dao.fields(id).forEach { dao.put(it.copy(noteId = p.note.id)) }
+                // Hồ sơ đổi cùng giao dịch với nội dung. Liên kết giữ nguyên thì không đụng tới, nên thứ tự trong hồ sơ không xáo trộn.
+                val want = dao.dossiersOf(id).toSet(); val had = dao.dossiersOf(p.note.id).toSet(); val t0 = now()
+                (had - want).forEach { dao.unlink(it, p.note.id); dao.touch(it, t0) }
+                (want - had).forEach { dao.insert(Link(it, p.note.id, t0)); dao.touch(it, t0) }
                 dao.moveIntake(id, p.note.id)   // tệp đang chép dở đi theo sang ghi nhớ thật
                 dao.delete(id)
                 dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, template = d.note.template, updatedAt = now()))
@@ -496,9 +502,10 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     /** Đưa vào hồ sơ. Trả về đúng những ghi nhớ vừa thêm, để Hoàn tác không gỡ nhầm cái đã có từ trước. */
     suspend fun link(id: String, notes: List<String>): List<String> = db.withTransaction {
         if (dao.dossier(id) == null) return@withTransaction emptyList()
-        val t = now(); notes.filter { dao.get(it) != null && dao.insert(Link(id, it, t)) >= 0 }.also { if (it.isNotEmpty()) dao.touch(id, t) }
+        val t = now(); notes.filter { dao.get(it) != null && dao.insert(Link(id, it, t)) >= 0 }.also { l -> l.forEach { n -> dao.copyId(n)?.let { dao.insert(Link(id, it, t)) } }; if (l.any { dao.isSaved(it) }) dao.touch(id, t) }
     }
-    suspend fun unlink(id: String, notes: List<String>) = db.withTransaction { notes.forEach { dao.unlink(id, it) }; dao.touch(id, now()) }
+    /** Đổi hồ sơ từ ngoài màn Sửa thì nháp đang sửa dở của ghi nhớ đó cũng theo, để lúc lưu nháp không đảo ngược thay đổi vừa rồi. */
+    suspend fun unlink(id: String, notes: List<String>) = db.withTransaction { notes.forEach { n -> dao.unlink(id, n); dao.copyId(n)?.let { dao.unlink(id, it) } }; if (notes.any { dao.isSaved(it) }) dao.touch(id, now()) }
     /** Chỉ bỏ hồ sơ và liên kết. Ghi nhớ và tệp giữ nguyên. Trả về hàm dựng lại đúng như cũ. */
     suspend fun removeDossier(id: String): suspend () -> Unit {
         val d = dao.dossier(id) ?: return {}; val l = dao.inDossier(id)

@@ -114,21 +114,13 @@ fun Main(app: App, open: MutableState<String?>) {
             bottomBar = {
                 Tabs(arg[0], app.repo.dao) { k -> if (r != k) tab(k) }
             },
-            floatingActionButton = {
-                if (arg[0] == "lib") ExtendedFloatingActionButton({ create("note") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                    // Chữ lớn thì chỉ còn dấu cộng, để không che nội dung.
-                    val wide = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
-                    Icon(Ic.plus, if (wide) null else "Ghi nhớ")
-                    if (wide) { Spacer(Modifier.width(8.dp)); Text("Ghi nhớ", style = MaterialTheme.typography.titleMedium) }
-                }
-            },
             snackbarHost = {
                 say?.let { x -> SayBar(x, Modifier) { if (say === x) say = null } }
             },
         ) { pad ->
             Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
                 when (arg[0]) {
-                    "lib" -> Library(app, arg.getOrNull(1), ::go) { say = it }
+                    "lib" -> Library(app, arg.getOrNull(1), ::go, { create("note") }) { say = it }
                     "find" -> Find(app, ::go)
                     "due" -> Due(app, ::go) { say = it }
                     else -> Home(app, ::go, ::tab, { create(it) }, ::record)

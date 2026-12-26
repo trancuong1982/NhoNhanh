@@ -68,7 +68,7 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
         Panel {
             Line(Ic.home, Hue.BLUE, "Các mục trên Tổng quan", if (off.isEmpty()) "Đang hiện đủ các mục" else "Đang ẩn: " + PARTS.filter { it.first in off }.joinToString(", ") { it.second }, Modifier.clickable { parts = true }) { Chevron() }
             Split()
-            Toggle(Ic.history, Hue.TEAL, "Hiện mục Tiếp tục", "Ghi nhớ vừa xem, ở đầu trang Tổng quan", seen) { app.prefs.setShowSeen(it) }
+            Toggle(Ic.history, Hue.TEAL, "Hiện mục Vừa xem", "Các ghi nhớ mới mở gần đây, ở đầu trang Tổng quan", seen) { app.prefs.setShowSeen(it) }
         }
         Head("Ghi nhanh")
         Panel {

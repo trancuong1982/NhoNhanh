@@ -130,7 +130,7 @@ def ca_so():
     home(); tap("Thư viện"); wait("Hồ sơ"); time.sleep(1); thay_duoc, truoc = set(), None
     w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
     for _ in range(12):
-        n = texts(); thay_duoc |= set(n)
+        n = texts(); thay_duoc |= {"Ảnh chưa đặt tên" if x.startswith("Ảnh “") else x for x in n}   # từ 0.6-rc2 ảnh chưa đặt tên hiện nhãn gợi ý
         if n == truoc: break
         truoc = n; sh(f"input swipe {w//2} {h*7//10} {w//2} {h*4//10} 400"); time.sleep(1)
     return thay_duoc & (SO_SAU | {"chen_ngang"})

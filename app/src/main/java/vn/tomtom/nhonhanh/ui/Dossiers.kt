@@ -48,7 +48,7 @@ fun DossierList(app: App, go: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     if (adding) DossierDialog("Tạo hồ sơ", "", "", { adding = false }) { n, a -> adding = false; scope.launch { go("dos:" + app.repo.addDossier(n, a)) } }
     val l = list ?: return
-    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (l.isEmpty()) item { Empty("Chưa có hồ sơ", "Gom ghi nhớ về cùng một việc vào một chỗ, ví dụ xe, chuyến đi hay một thiết bị. Một ghi nhớ nằm được trong nhiều hồ sơ.", Ic.folder, Hue.INDIGO) { Button({ adding = true }) { Text("Tạo hồ sơ") } } }
         else item { FilledTonalButton({ adding = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Tạo hồ sơ") } }
         items(l, { it.d.id }) { f -> Panel { FolderRow(app, f) { go("dos:${f.d.id}") } } }
@@ -135,7 +135,7 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
                 val show = if (!narrow) all.orEmpty() else r?.takeIf { it.first == ask }?.second?.hits?.map { it.full }.orEmpty()
                 items(show, { it.note.id }) { n ->
                     Panel(Modifier.clickable { go("note:${n.note.id}") }) { Row2(app, n, if (n.note.id in part) PART else "${kindOf(n)}, ${day(n.note.createdAt)}") {
-                        IconBtn(Ic.close, "Bỏ ${n.name} khỏi hồ sơ", MaterialTheme.colorScheme.onSurfaceVariant) { app.scope.launch { app.repo.unlink(id, listOf(n.note.id)) }; say(Say("Đã bỏ khỏi hồ sơ. Ghi nhớ vẫn còn trong Thư viện.", "Hoàn tác" to { app.scope.launch { app.repo.link(id, listOf(n.note.id)) } })) }
+                        IconBtn(Ic.close, "Bỏ ${nameOf(app, n)} khỏi hồ sơ", MaterialTheme.colorScheme.onSurfaceVariant) { app.scope.launch { app.repo.unlink(id, listOf(n.note.id)) }; say(Say("Đã bỏ khỏi hồ sơ. Ghi nhớ vẫn còn trong Thư viện.", "Hoàn tác" to { app.scope.launch { app.repo.link(id, listOf(n.note.id)) } })) }
                     } }
                 }
             }

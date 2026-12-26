@@ -2,6 +2,15 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Đây là bản ứng viên để thử, chưa phải bản chính thức.** Hãy sao lưu trước khi cài.
 
+**Sửa so với 0.6.0-rc1**
+
+- Sửa ghi nhớ cũ rồi thêm hoặc bớt hồ sơ: thay đổi được lưu đúng. Bỏ nháp thì hồ sơ giữ nguyên.
+- Tìm tag và tạo tag mới là hai chỗ riêng, chữ dùng để tìm không còn thành tag.
+- Thư viện lọc theo ngày tự tính lại khi qua nửa đêm, đổi múi giờ hoặc quay lại app.
+- Nút thêm ghi nhớ trong Thư viện nằm trên thanh tiêu đề, không che thẻ.
+- Ảnh chưa đặt tên hiện một đoạn chữ trong ảnh làm nhãn gợi ý. Tiêu đề không bị đổi.
+- Mục Tiếp tục đổi tên thành Vừa xem.
+
 **Mới so với 0.5.0**
 
 - Hướng dẫn một trang khi cài lần đầu, bỏ qua được và xem lại được trong Cài đặt.
@@ -16,8 +25,8 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Cài đặt**
 
-- Đang dùng 0.4.0, 0.4.2 hoặc 0.5.0: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
-- Cấu trúc dữ liệu không đổi so với 0.5.0. Android không cho cài lùi về bản cũ nếu không gỡ app, vì vậy đừng gỡ app khi chưa có tệp sao lưu.
+- Đang dùng 0.4.0, 0.4.2, 0.5.0 hoặc 0.6.0-rc1: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
+- Tệp sao lưu làm từ bản này không mở được ở 0.5.0 và rc1. Android cũng không cho cài lùi nếu không gỡ app, vì vậy hãy giữ tệp sao lưu làm từ bản đang dùng.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
 
 **Giới hạn**

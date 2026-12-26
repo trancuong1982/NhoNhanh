@@ -108,7 +108,7 @@ class HoSoMauTest {
             for (mk in listOf<String?>("mat-khau-gia", null)) {
                 val goi = ByteArrayOutputStream().also { Backup(app, p).export(x, it, mk?.toCharArray()) }.toByteArray(); val (p2, d2) = cho("b${mk?.length}")
                 Db.open(app, p2.db.path).let { b -> Repo(b, FileStore(app, d2)).run { save(newDraft(), "Sổ cũ", "") }; b.openHelper.writableDatabase.run { veSoCu(this); version = 4 }; b.close() }
-                val bk = Backup(app, p2); val mf = bk.prepare(goi.inputStream(), mk?.toCharArray()); assertEquals(listOf(1, 2, 1), listOf("dossiers", "links", "fields").map { mf.count(it) }); bk.commit(mf); assertNull(bk.swap.resume())
+                val bk = Backup(app, p2); val mf = bk.prepare(goi.inputStream(), mk?.toCharArray()); assertEquals("ba liên kết: hai ghi nhớ và một nháp đang sửa của ghi nhớ thứ nhất", listOf(1, 3, 1), listOf("dossiers", "links", "fields").map { mf.count(it) }); bk.commit(mf); assertNull(bk.swap.resume())
                 Db.open(app, p2.db.path).let { b -> val y = Repo(b, FileStore(app, d2)); y.dao.folders().first().single().let { assertEquals("Hồ sơ xe", it.d.name); assertTrue(it.d.pinned); assertEquals(2, it.n); assertEquals(cu.files[0].id, it.d.cover) }; assertEquals(1, y.search("zx112233", Filter(dossier = hs)).total); assertEquals("warranty", y.dao.get(m)!!.note.template); b.close() }
                 bk.undo(); assertNull(bk.swap.resume()); Db.open(app, p2.db.path).let { b -> assertEquals("Sổ cũ", Repo(b, FileStore(app, d2)).dao.active().first().single().note.title); b.close() }
             }

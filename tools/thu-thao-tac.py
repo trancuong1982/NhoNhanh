@@ -19,7 +19,7 @@ assert a, [(t, d) for t, d, *_ in nodes()]
 sh(f"input tap {a[0][0]} {a[0][1]}"); time.sleep(1); xong = [c for t, d, k, c, _ in nodes() if t.startswith("Add") or t == "Done"]; [sh(f"input tap {c[0]} {c[1]}") for c in xong[-1:]]; wait("Bỏ tệp", False, 20); cham("Lưu"); wait("Đã lưu"); het("lưu một ảnh màn hình", 3)
 time.sleep(12)   # để máy đọc xong chữ trong ảnh; đây không phải thao tác của người dùng
 home(); cham("Tìm kiếm"); t0 = time.time(); typ(0, "778899"); dem += 1; wait("Chữ trong ảnh", False, 20); cham("Chữ trong ảnh", False); wait("1 trên 1"); shot("tt-2-mo-dung-anh"); het("tìm chữ trong ảnh và mở đúng ảnh", 3)
-sh(f"am force-stop {P}"); home(); wait("Tiếp tục"); shot("tt-3-da-xem"); y = wait("Tiếp tục")[1]
+sh(f"am force-stop {P}"); home(); wait("Vừa xem"); shot("tt-3-da-xem"); y = wait("Vừa xem")[1]
 c = min((c for t, d, k, c, _ in nodes() if c[1] > y + 60 and ("ảnh" in t.lower())), key=lambda c: c[1]); sh(f"input tap {c[0]} {c[1]}"); dem += 1; wait("Chia sẻ"); het("mở lại ghi nhớ đã xem sau khi tắt app", 2)
 # Bàn phím thật đang mở thì nút Lưu vẫn nằm trên bàn phím và bấm được ngay.
 home(); cham("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(2); assert "mInputShown=true" in sh("dumpsys input_method"), "bấm Ghi chú mà bàn phím chưa mở"

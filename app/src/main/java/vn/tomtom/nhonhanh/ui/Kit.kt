@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.Text as T
 
@@ -109,4 +111,38 @@ fun PickOne(title: String, list: List<Choice>, now: String?, close: () -> Unit, 
             }
         }
     }, confirmButton = { TextButton(close) { Text("Đóng") } })
+}
+
+/** Một chỗ duy nhất hỏi ngày và múi giờ của máy. Là biến để bài thử đổi được ngày. */
+internal object Clock { @Volatile var now: () -> Pair<java.time.LocalDate, java.time.ZoneId> = { java.time.LocalDate.now() to java.time.ZoneId.systemDefault() } }
+
+/** Ngày hôm nay và múi giờ của máy. Tự đổi khi qua nửa đêm hoặc khi người dùng đổi múi giờ, kể cả lúc màn đang mở. */
+@Composable
+internal fun today(): Pair<java.time.LocalDate, java.time.ZoneId> {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    fun read() = Clock.now()
+    var v by remember { mutableStateOf(read()) }
+    DisposableEffect(ctx) {
+        val r = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { v = read() } }
+        androidx.core.content.ContextCompat.registerReceiver(ctx, r, android.content.IntentFilter().apply { listOf(android.content.Intent.ACTION_TIME_TICK, android.content.Intent.ACTION_TIME_CHANGED, android.content.Intent.ACTION_TIMEZONE_CHANGED).forEach { addAction(it) } }, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { ctx.unregisterReceiver(r) }
+    }
+    val o = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(o) {
+        val l = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) v = read() }
+        o.lifecycle.addObserver(l); onDispose { o.lifecycle.removeObserver(l) }
+    }
+    return v
+}
+
+/**
+ * Tên để hiện trên màn hình. Ảnh chưa đặt tên thì lấy một đoạn chữ trong ảnh, đặt trong ngoặc kép để phân biệt với tiêu đề người dùng đặt.
+ * Chỉ là nhãn: không ghi vào tiêu đề, và không dùng trong thông báo hay widget.
+ */
+@Composable
+fun nameOf(app: App, f: vn.tomtom.nhonhanh.data.Full): String {
+    if (!f.unnamed) return f.name
+    val id = f.note.parentId ?: f.note.id
+    val t by remember(id) { app.repo.dao.watchSeen(id).map { s -> s?.let { vn.tomtom.nhonhanh.core.Suggest.label(it) }.also { if (it == null) app.labels.remove(id) else { if (app.labels.size > 3000) app.labels.clear(); app.labels[id] = it } } }.flowOn(kotlinx.coroutines.Dispatchers.Default) }.collectAsState(app.labels[id])
+    return t?.let { "Ảnh “$it”" } ?: f.name
 }

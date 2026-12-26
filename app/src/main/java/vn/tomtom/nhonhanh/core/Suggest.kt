@@ -30,6 +30,14 @@ object Suggest {
         return Suggestion(t, g, tags)
     }
 
+    private val bar = Regex("^\\d{1,2}[:.]\\d{2}\\b.*|^[\\d\\s%:.,]+$")
+    /** Nhãn ngắn cho ảnh chưa đặt tên, lấy nguyên văn từ chữ trong ảnh. Bỏ thanh trạng thái của ảnh màn hình. null: không có dòng nào đủ rõ. */
+    fun label(seen: String): String? {
+        val l = seen.lineSequence().map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() && !bar.matches(it) }.toList(); val s = l.joinToString("\n")
+        val t = (name(s) ?: firstLine(s) ?: l.firstOrNull { x -> x.count { it.isLetterOrDigit() } >= 4 })?.trim() ?: return null
+        return if (t.length <= 42) t else t.take(42).let { c -> c.substringBeforeLast(' ', c).trimEnd(',', '.', ':', '-') } + "…"
+    }
+
     /** "Hóa đơn HONOR Magic8 Pro": loại giấy tờ có trong chữ, ghép tên món ở dòng đầu tiên có giá. Cả hai đều phải có thật trong nguồn. */
     private fun name(seen: String): String? {
         val all = " " + Text.index(seen) + " "

@@ -86,7 +86,7 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
             Row2(app, f, whenText(f.reminder!!.plan), Modifier.clickable { go("note:${f.note.id}") }) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
-                    IconBtn(Ic.more, "Tùy chọn nhắc của ${f.name}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
+                    IconBtn(Ic.more, "Tùy chọn nhắc của ${nameOf(app, f)}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem({ Text("Đổi lịch") }, { menu = false; plan = f }); DropdownMenuItem({ Text("Hủy nhắc") }, { menu = false; stop(f) })
                     }

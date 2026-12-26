@@ -19,7 +19,7 @@ def xem(w, t):
     kho(); wait("Bạn muốn tìm lại điều gì?"); shot(n("c1-tong-quan")); tap("Thư viện"); time.sleep(1.5); shot(n("c2-thu-vien"))
     tap("Tìm kiếm"); time.sleep(1.5); shot(n("c3-tim-kiem")); typ(0, "778899"); wait("Chữ trong ảnh", False); sh("input keyevent 4"); time.sleep(1); shot(n("c4-ket-qua")); tap("Bộ lọc"); wait("Loại nội dung"); shot(n("c5-bo-loc"))
     kho(); tap("Nhắc lại"); wait("Nên xem lại"); shot(n("c6-nhac-lai")); kho(); tap("Cài đặt"); time.sleep(1.5); shot(n("c7-cai-dat"))
-    kho(); tap("Thư viện"); time.sleep(1); tap("Ảnh chưa đặt tên"); wait("Chia sẻ"); time.sleep(1); shot(n("c8-chi-tiet-anh"))
+    kho(); tap("Thư viện"); time.sleep(1); tap("Ảnh “Serial ABX 778899”"); wait("Chia sẻ"); time.sleep(1); shot(n("c8-chi-tiet-anh"))
     kho(); tap("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(1.5); shot(n("c9-soan"))
 for d, w in CO:
     for t in (0, 1): che(d, t); xem(w, t)

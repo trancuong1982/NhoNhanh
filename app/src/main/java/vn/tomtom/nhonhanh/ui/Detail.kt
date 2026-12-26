@@ -134,7 +134,9 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Column {
-                SelectionContainer { Title(f.name) }
+                val shown = nameOf(app, f)
+                SelectionContainer { Title(shown) }
+                if (f.unnamed && shown != f.name) Text("Nhãn gợi ý từ chữ trong ảnh, chưa phải tiêu đề", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
                 Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (f.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

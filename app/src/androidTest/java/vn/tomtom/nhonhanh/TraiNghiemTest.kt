@@ -64,7 +64,7 @@ class TraiNghiemTest {
         man(null); cho("Ghi nhớ mới tinh"); cho("Ghi nhớ vừa xem"); ui.onNodeWithText("Mới lưu").performScrollTo().performClick(); het("Ghi nhớ mới tinh"); assertTrue("mục khác vẫn mở", co("Ghi nhớ vừa xem"))
         assertEquals("nhớ qua lần mở sau", setOf("new"), Prefs(app).folded.value); ui.onNodeWithText("Mới lưu").performClick(); cho("Ghi nhớ mới tinh")
         ui.onNodeWithContentDescription("Cài đặt").performScrollTo().performClick(); cho("Các mục trên Tổng quan"); ui.onNodeWithText("Các mục trên Tổng quan").performClick(); cho("Bỏ chọn để ẩn"); ui.onNodeWithText("Mới lưu").performClick(); ui.onNodeWithText("Xong").performClick()
-        cho("Đang ẩn: Mới lưu"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("Tiếp tục"); assertFalse(co("Mới lưu")); assertEquals(setOf("new"), Prefs(app).hidden.value)
+        cho("Đang ẩn: Mới lưu"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("Vừa xem"); assertFalse(co("Mới lưu")); assertEquals(setOf("new"), Prefs(app).hidden.value)
     }
     /** Lỗi cụ thể của 0.5: chỉ chọn được 20 hồ sơ, 20 tag, 15 nguồn đầu tiên. */
     @Test fun boLocChonDuocMoiTagHoSoNguon() {
@@ -133,7 +133,7 @@ class TraiNghiemTest {
             }
             if (c.chu == 1f && (c.w == 360 && !c.toi || c.w == 412 && c.toi) || c == Co(360, 2f, false)) chup("$ten-${c.w}-${(c.chu * 100).toInt()}-${if (c.toi) "toi" else "sang"}") }
     }
-    @Test fun anhTongQuan() { duLieu(); moiCo("90-tong-quan", "Tiếp tục") { Main(app, remember { mutableStateOf(null) }) } }
+    @Test fun anhTongQuan() { duLieu(); moiCo("90-tong-quan", "Vừa xem") { Main(app, remember { mutableStateOf(null) }) } }
     @Test fun anhThuVien() { duLieu(); moiCo("91-thu-vien", "Mọi loại") { Main(app, remember { mutableStateOf("lib") }) } }
     @Test fun anhTimKiem() { duLieu(); moiCo("92-tim-kiem", "Tìm gần đây") { Main(app, remember { mutableStateOf("find") }) } }
     @Test fun anhNhacLai() { duLieu(); moiCo("93-nhac-lai", "Đến hạn") { Main(app, remember { mutableStateOf("due") }) } }
