@@ -19,7 +19,7 @@ def du():
 def tim(s): home(); tap("Tìm kiếm"); typ(0, s); sh("input keyevent 4"); time.sleep(1.5)
 def trang4(): return find("trang 4", False) or find("Trang 4", False)
 def kiem(ten):
-    home(); wait("Có bản nháp chưa lưu"); shot(f"{ten}-0-tong-quan"); tap("Có bản nháp chưa lưu"); wait("nhap_dang_viet_do", False); home()
+    home(); shot(f"{ten}-0-tong-quan"); scroll_to("Có bản nháp chưa lưu"); time.sleep(1); tap("Có bản nháp chưa lưu"); wait("nhap_dang_viet_do", False); home()
     tim("778899"); tap("Chữ trong ảnh", False); wait("1 trên 1")
     tim("440044"); c = trang4(); assert c, texts(); sh(f"input tap {c[0]} {c[1]}"); wait("Trang 4 trên 4")
     tim("ghi_am"); tap("ghi_am.wav", False); wait("Phát"); time.sleep(1); tap("Phát"); time.sleep(3); assert "Dừng phát" in texts()

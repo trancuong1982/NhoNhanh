@@ -143,6 +143,8 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
             val tagged = tags.map { Choice(T.index(it), "#$it") }
             asking?.let { k -> if (k == "g") PickOne("Xem theo nhóm", groups, group, { asking = null }) { group = it; asking = null } else PickOne("Lọc theo tag", listOf(Choice("", "Mọi tag")) + tagged, tag ?: "", { asking = null }) { tag = it.ifEmpty { null }; asking = null } }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                // Đứng đầu hàng để luôn thấy khi đang lọc, kể cả màn hẹp.
+                if (group != "*" || type != Kind.ALL || tag != null || days != 0) IconBtn(Ic.close, "Bỏ lọc") { group = "*"; type = Kind.ALL; tag = null; days = 0 }
                 Box {
                     FilterChip(type != Kind.ALL, { types = true }, { Text(if (type == Kind.ALL) "Mọi loại ▾" else type.label + " ▾") })
                     DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, tint = h.ink()) }) } }
@@ -153,7 +155,6 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
                     FilterChip(days != 0, { dating = true }, { Text(DAYS.first { it.first == days }.second + " ▾") })
                     DropdownMenu(dating, { dating = false }) { DAYS.forEach { (d, t) -> DropdownMenuItem({ Text(t) }, { days = d; dating = false }) } }
                 }
-                if (group != "*" || type != Kind.ALL || tag != null || days != 0) TextButton({ group = "*"; type = Kind.ALL; tag = null; days = 0 }) { Text("Bỏ lọc") }
             }
         }
         if (group == "in" && place == "active" && sel.isEmpty() && list.size > 1) Text("Nhấn giữ để chọn nhiều ghi nhớ rồi xếp nhóm, thêm tag một lần.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

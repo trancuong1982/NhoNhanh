@@ -102,7 +102,7 @@ goc = {f: hashlib.sha256(open(f"/tmp/{f}", "rb").read()).hexdigest() for f in ("
 def them(f): home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
 for f in goc: them(f)
 adb("install", "-r", moi); v2, k2 = vc(), ky(); assert v2 > v1 and k1 == k2, (v1, v2, k1, k2)
-home(); wait("so_cua_ban_truoc"); say(f"cài đè từ APK đã phát hành: versionCode {v1} lên {v2}, cùng chữ ký")
+home(); trong_so("so_cua_ban_truoc"); say(f"cài đè từ APK đã phát hành: versionCode {v1} lên {v2}, cùng chữ ký")
 def trong_so():
     """Xuất bản không mật khẩu rồi đối chiếu từng tệp với bản gốc theo mã băm. Kèm luôn việc bản này chỉ tạo khi đã xác nhận rõ."""
     don(); backup_screen(); tap("Sao lưu không mật khẩu"); wait("Sao lưu không mật khẩu?"); tap("Vẫn sao lưu"); time.sleep(3); luu(); mot_trong("Đã sao lưu đủ"); tap("Đóng")
@@ -127,7 +127,7 @@ note("chi_co_o_so_sau")
 SO_TRUOC = {"so_cua_ban_truoc", "Ảnh chưa đặt tên", "ho_so.pdf", "ghi_am.wav"}; SO_SAU = SO_TRUOC | {"chi_co_o_so_sau"}
 def ca_so():
     """Đọc hết Thư viện, cuộn tới cuối. Không nhìn Tổng quan vì ở đó mục có thể nằm dưới mép màn hình."""
-    home(); tap("Thư viện"); wait("Tất cả"); time.sleep(1); thay_duoc, truoc = set(), None
+    home(); tap("Thư viện"); wait("Hồ sơ"); time.sleep(1); thay_duoc, truoc = set(), None
     w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
     for _ in range(12):
         n = texts(); thay_duoc |= set(n)

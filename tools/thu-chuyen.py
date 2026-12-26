@@ -55,14 +55,14 @@ ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf
 
 adb("install", sys.argv[2]); l = sh("pm list packages"); assert f"package:{THU}\n" in l and f"package:{CHINH}\n" in l; dung(CHINH)
 note("so_rieng_ban_chinh"); say("bản chính cài song song với bản thử")
-home(); wait("so_rieng_ban_chinh"); assert not find("so_ban_thu")
+home(); trong_so("so_rieng_ban_chinh"); assert not find("so_ban_thu")
 for giay in (0, 1, 2):   # tắt hẳn app ở ba thời điểm trong lúc đọc PDF, mở lại phải tự đọc tiếp
     home(); them_tep(); tai_xuong("bon_trang.pdf"); wait("Bỏ tệp bon_trang.pdf"); tap("Lưu"); time.sleep(giay); home(); doi_trang_4()
     n = [x for x in texts() if "chưa đọc" in x or "đọc lỗi" in x]; assert not n, n
     say(f"bản chính: tắt app khoảng {giay} giây sau khi lưu PDF, mở lại tự đọc tiếp đủ 4 trang")
     home(); tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4"); time.sleep(1); shot(f"doc-tiep-{giay}")
     if giay < 2: adb("uninstall", CHINH); adb("install", sys.argv[2]); note("so_rieng_ban_chinh")
-backup_screen(); pick_(); typ(0, "saibet123"); tap("Tiếp tục"); wait("Sai mật khẩu", False, 60); shot("chinh-0-sai-mat-khau"); tap("Đóng"); home(); wait("so_rieng_ban_chinh"); assert not find("so_ban_thu"); say("bản chính: sai mật khẩu bị từ chối, sổ không đổi")
+backup_screen(); pick_(); typ(0, "saibet123"); tap("Tiếp tục"); wait("Sai mật khẩu", False, 60); shot("chinh-0-sai-mat-khau"); tap("Đóng"); home(); trong_so("so_rieng_ban_chinh"); assert not find("so_ban_thu"); say("bản chính: sai mật khẩu bị từ chối, sổ không đổi")
 backup_screen(); pick_(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); tap("Đóng")
 home(); tap("Thư viện"); wait("so_ban_thu"); assert not find("so_rieng_ban_chinh"); mo_du("chinh"); du(); say("bản chính: đúng mật khẩu, mở và phát đủ ảnh, PDF trang 4, ghi âm; tệp khớp từng byte")
 backup_screen(); time.sleep(1); cuoi("Quay lại"); wait("Quay lại dữ liệu", False); cuoi("Quay lại"); wait("Đã quay lại sổ trước", False, 60); tap("Đóng")

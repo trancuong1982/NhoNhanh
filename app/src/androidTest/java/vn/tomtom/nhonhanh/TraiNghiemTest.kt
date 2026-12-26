@@ -83,7 +83,7 @@ class TraiNghiemTest {
     @Test fun thuVienLocTheoTagNgayVaBoLoc() {
         runBlocking { ghi("Lốp xe mới", "", "Xe"); val b = ghi("Lốp xe cũ", "", "Xe"); r.edit(b) { it.copy(createdAt = System.currentTimeMillis() - 100 * 86_400_000L) }; ghi("Thực đơn", "", "Ăn") }
         man("lib"); cho("Tag ▾"); ui.onNodeWithText("Tag ▾").performScrollTo().performClick(); cho("Lọc theo tag"); ui.onNodeWithText("#Xe").performClick(); het("Thực đơn"); cho("Lốp xe cũ")
-        ui.onNodeWithText("Mọi lúc ▾").performScrollTo().performClick(); ui.onNodeWithText("30 ngày").performClick(); het("Lốp xe cũ"); cho("Lốp xe mới"); chup("81-thu-vien-loc"); ui.onNodeWithText("Bỏ lọc").performScrollTo().performClick(); cho("Thực đơn"); cho("Lốp xe cũ")
+        ui.onNodeWithText("Mọi lúc ▾").performScrollTo().performClick(); ui.onNodeWithText("30 ngày").performClick(); het("Lốp xe cũ"); cho("Lốp xe mới"); chup("81-thu-vien-loc"); ui.onNodeWithContentDescription("Bỏ lọc").performScrollTo().performClick(); cho("Thực đơn"); cho("Lốp xe cũ")
     }
     @Test fun timTrongPdfVaToiDungTrang() {
         val id = runBlocking { r.newDraft().also { r.attach(it, tep("hd.pdf", pdf("Mo dau", "Dieu khoan mot", "Gia thue nha", "Dieu khoan hai", "Ket thuc"))).getOrThrow(); r.save(it, "Hợp đồng thuê nhà", ""); app.reader.drain() } }; val f = runBlocking { r.dao.get(id)!!.files[0] }
@@ -140,7 +140,7 @@ class TraiNghiemTest {
     @Test fun anhChiTietAnh() { val a = duLieu(); moiCo("94-chi-tiet-anh", "Bảng giá mâm") { Main(app, remember { mutableStateOf("note:$a") }) } }
     @Test fun anhChiTietChu() { duLieu(); val c = runBlocking { r.dao.active().first().first { it.name.startsWith("Bảo hành") }.note.id }; moiCo("95-chi-tiet-chu", "Thông tin nhận ra") { Main(app, remember { mutableStateOf("note:$c") }) } }
     @Test fun anhCaiDat() { moiCo("96-cai-dat", "Nút ghi nhanh") { Main(app, remember { mutableStateOf("settings") }) } }
-    @Test fun anhHuongDan() { moiCo("97-huong-dan", "Lưu trong vài giây") { Guide(true, {}, {}) } }
+    @Test fun anhHuongDan() { moiCo("97-huong-dan", "Lưu trong vài giây") { androidx.compose.material3.Surface { Guide(true, {}, {}) } } }
     @Test fun anhSoan() { duLieu(); val id = runBlocking { r.newDraft().also { r.attach(it, tep("hoa-don.png", anh("HOA DON BAN HANG", "May loc nuoc A8", "Serial QX778899"))).getOrThrow(); app.reader.drain() } }; moiCo("98-soan", "Thêm thông tin") { Editor(app, id, shared = true, onSaved = {}, onClose = {}) } }
-    @Test fun anhGhiAm() { app.rec.value = Rec(RecPhase.RECORDING, "gia", 134_000, List(40) { it * 700 }); try { moiCo("99-ghi-am", "Đang ghi âm") { RecordScreen(app, "gia", {}, {}) } } finally { app.rec.value = Rec() } }
+    @Test fun anhGhiAm() { app.rec.value = Rec(RecPhase.RECORDING, "gia", 134_000, List(40) { it * 700 }); try { moiCo("99-ghi-am", "Đang ghi âm") { androidx.compose.material3.Surface { RecordScreen(app, "gia", {}, {}) } } } finally { app.rec.value = Rec() } }
 }

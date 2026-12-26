@@ -514,7 +514,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()) {
+        Column(Modifier.fillMaxWidth().background(Color(if (seek == null) 0x99000000 else 0xE6000000)).statusBarsPadding()) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             val n = pager.currentPage.coerceIn(sheets.indices)
             IconBtn(Ic.back, "Quay lại", Color.White) { back() }

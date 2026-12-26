@@ -11,19 +11,19 @@ adb("install", "-r", a1); note("ghi_nho_truoc_khi_cai_de")
 adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary"); time.sleep(2)
 home(); them_tep(); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); time.sleep(3)
 home(); wait("Nhớ Nhanh"); tap("Tìm kiếm"); time.sleep(8); typ(0, "778899"); wait("Chữ trong ảnh", False); say("đọc chữ trong ảnh, tìm ra (bản thu gọn)")
-adb("install", "-r", a2); home(); wait("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
+adb("install", "-r", a2); home(); trong_so("ghi_nho_truoc_khi_cai_de"); say("cài đè giữa hai APK đã ký, dữ liệu còn nguyên")
 
 backup_screen(); tap("Sao lưu có mật khẩu"); wait("Đặt mật khẩu sao lưu"); typ(0, "matkhau2027"); typ(1, "matkhau2027"); tap("Tiếp tục")
 time.sleep(3); shot("1-chon-noi-luu"); (tap("SAVE", sec=8) if find("SAVE") else tap("Save")); wait("Đã sao lưu đủ và kiểm lại", sec=90); shot("2-da-sao-luu"); say("sao lưu có mật khẩu qua trình chọn tệp của Android"); tap("Đóng")
 
 adb("uninstall", P); adb("install", a2); note("chi_co_sau_khi_cai_lai")
 backup_screen(); pick(); typ(0, "saibet123"); tap("Tiếp tục"); wait("Sai mật khẩu", False, 60); tap("Đóng"); say("sai mật khẩu bị từ chối")
-pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); shot("3-xem-truoc"); tap("Không"); wait("Sao lưu có mật khẩu"); home(); wait("chi_co_sau_khi_cai_lai"); say("bấm Không thì không đổi gì")
+pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); shot("3-xem-truoc"); tap("Không"); wait("Sao lưu có mật khẩu"); home(); trong_so("chi_co_sau_khi_cai_lai"); say("bấm Không thì không đổi gì")
 backup_screen(); pick(); typ(0, "matkhau2027"); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); shot("4-sau-khoi-phuc"); tap("Đóng")
-home(); wait("ghi_nho_truoc_khi_cai_de"); assert not find("chi_co_sau_khi_cai_lai"); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False); say("gỡ app, cài lại, khôi phục: đủ ghi nhớ, ảnh và chữ đã đọc")
+home(); trong_so("ghi_nho_truoc_khi_cai_de"); assert not find("chi_co_sau_khi_cai_lai"); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False); say("gỡ app, cài lại, khôi phục: đủ ghi nhớ, ảnh và chữ đã đọc")
 backup_screen(); time.sleep(1)
 c = [c for t, d, k, c, _ in nodes() if t == "Quay lại"]; sh(f"input tap {c[-1][0]} {c[-1][1]}"); time.sleep(1); wait("Quay lại dữ liệu", False); c = [c for t, d, k, c, _ in nodes() if t == "Quay lại"]; sh(f"input tap {c[-1][0]} {c[-1][1]}")
-wait("Đã quay lại sổ trước", False, 60); tap("Đóng"); home(); wait("chi_co_sau_khi_cai_lai"); say("quay lại sổ trước khi khôi phục")
+wait("Đã quay lại sổ trước", False, 60); tap("Đóng"); home(); trong_so("chi_co_sau_khi_cai_lai"); say("quay lại sổ trước khi khôi phục")
 
 # Khóa bằng mã PIN thật của hệ thống
 sh("locksettings set-pin 2580"); home(); tap("Cài đặt"); scroll_to("Khóa app"); c = [c for t, d, k, c, ck in nodes() if k.endswith("Switch") or ck == "false" and "Khóa app" in (t + d)]

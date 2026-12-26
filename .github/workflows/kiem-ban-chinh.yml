@@ -60,14 +60,14 @@ jobs:
       - run: |
           gh release download thu/0.4.0-rc2-thu.101 -p '*.apk' -O thu.apk
           echo "fe86cddeecfe62d7d8a1d34db1990b9ced0f36d148a51394c924ed960d4ddf79  thu.apk" | sha256sum -c
-          # Hai bản Stable đã công khai: người dùng thật sẽ cài đè từ đúng các tệp này.
-          gh release download v0.4.2 -p '*.apk' -O cu.apk
-          echo "9176c932cb8b1ef7e2e59e3c95b4f6b1bf56e5843b9b132f78f4c8f07112b250  cu.apk" | sha256sum -c
+          # Bản 0.5.0 chính thức đã giao: cài đè từ đúng tệp này.
+          gh release download v0.5.0 -p '*.apk' -O cu.apk
+          echo "5caef57f81b5ffca87dd0fa911607f1716de439e2b8962a77dc0bb0d5a65dca8  cu.apk" | sha256sum -c
           gh release download v0.4.0 -p '*.apk' -O cu40.apk
           echo "5eb829745dcbd61fe7194ad1577b6504d4bee1fc52d42ea3ea9241efac894316  cu40.apk" | sha256sum -c
-          # Bản ứng viên trước, đã giao để nghiệm thu: cài đè lên nó cũng phải giữ đủ.
-          gh release download v0.5.0-rc3 -p '*.apk' -O curc.apk
-          echo "1cf1de93cb45e1c6dec581ea8056855f2d54de8aa468e949b978466cbbe42fae  curc.apk" | sha256sum -c
+          # Hai bản đã công khai trước đó.
+          gh release download v0.4.2 -p '*.apk' -O cu42.apk
+          echo "9176c932cb8b1ef7e2e59e3c95b4f6b1bf56e5843b9b132f78f4c8f07112b250  cu42.apk" | sha256sum -c
           # Bản Stable mới nhất, lấy không cần đăng nhập, như người dùng.
           gh api repos/$GH_REPO/releases/latest --jq '.tag_name' | tee the.txt; T=$(cat the.txt); curl -fsSL -o stable.apk https://github.com/$GH_REPO/releases/download/$T/NhoNhanh-${T#v}.apk; sha256sum stable.apk
       - uses: actions/upload-artifact@v4
@@ -86,7 +86,8 @@ jobs:
           - { ten: cap-nhat-ma-moi, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
           - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
           - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
-          - { ten: nang-cap-tu-rc3, lenh: 'python3 tools/thu-nang-cap.py ra/curc.apk ra/1.apk' }
+          - { ten: nang-cap-tu-042, lenh: 'python3 tools/thu-nang-cap.py ra/cu42.apk ra/1.apk' }
+          - { ten: chup-man, lenh: 'python3 tools/chup-man.py ra/1.apk' }
           - { ten: widget, lenh: 'python3 tools/thu-widget.py ra/cu.apk ra/1.apk' }
           - { ten: khoa, lenh: 'python3 tools/thu-khoa.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
@@ -114,6 +115,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
+      - if: ${{ always() && matrix.ten == 'chup-man' }}
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'chia-se-anh.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

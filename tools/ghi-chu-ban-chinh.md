@@ -1,34 +1,31 @@
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
-**Mới so với 0.4.2**
+**Đây là bản ứng viên để thử, chưa phải bản chính thức.** Hãy sao lưu trước khi cài.
 
-- Nhận ra số điện thoại, email, ngày, số tiền, liên kết trong ghi chú và chữ đọc từ ảnh, kèm chỗ lấy ra. Bạn xác nhận rồi app mới dùng.
-- Tìm kiếm xếp kết quả sát nhất lên trước. Trong phạm vi đang lọc không có kết quả đúng thì hiện riêng phần gần đúng. Serial, số điện thoại chỉ trùng một phần được ghi rõ.
-- Hồ sơ: gom nhiều ghi nhớ về một việc, ví dụ một chiếc xe hay một chuyến đi.
-- Sáu mẫu ghi nhớ: liên hệ, mua sắm, bảo hành, cuộc họp, giấy tờ, chuyến đi.
-- Nhắc lại chia ba phần: Đến hạn, Sắp tới, Nên xem lại.
-- Cài đặt chia sáu mục và thêm được widget ngay trong app. Năm widget đổi icon, màu theo loại nội dung.
+**Mới so với 0.5.0**
 
-**Khi dùng thông tin nhận ra**
-
-- Gọi, soạn thư, mở bản đồ, mở link, sao chép, tạo nhắc từ thông tin chưa xác nhận đều qua bước kiểm lại giá trị.
-- Nguồn đã đổi hoặc không còn thì giá trị vẫn giữ, có cảnh báo, và phải kiểm lại trước khi dùng.
-- Ô của mẫu lấy từ ảnh hoặc PDF có nút Xem nguồn.
+- Hướng dẫn một trang khi cài lần đầu, bỏ qua được và xem lại được trong Cài đặt.
+- Tổng quan gọn hơn: ô tìm và bốn nút ghi nhanh ở trên cùng, từng mục thu gọn hoặc ẩn được. Bỏ nút nổi che danh sách.
+- Màn lưu chỉ còn nội dung và nút Lưu. Tiêu đề, nhóm, hồ sơ, tag, mẫu, nhắc lại nằm trong Thêm thông tin.
+- Bản ghi âm nghe thử và đặt tên được trước khi lưu. Chữ máy nghe được sửa được trước khi dùng.
+- Bộ lọc tìm kiếm chọn được mọi hồ sơ, tag, nhóm, nguồn lưu, không còn giới hạn 20 mục.
+- Thư viện lọc theo loại, nhóm, tag, ngày bằng bốn nút.
+- Xem ghi nhớ: ảnh và PDF lên trước, vuốt qua nhiều ảnh, tìm trong PDF, tới thẳng số trang.
+- Nhắc lại: đổi lịch hoặc hủy nhắc ngay trên danh sách, hủy nhầm thì hoàn tác được.
+- Cài đặt chia theo mục rõ hơn.
 
 **Cài đặt**
 
-- Đang dùng 0.4.0, 0.4.2 hoặc một bản 0.5.0-rc: sao lưu trước, rồi mở tệp APK để cài đè, dữ liệu giữ nguyên.
-- Cài bản này rồi thì không cài lùi về 0.4.2 được nếu không gỡ app, và tệp sao lưu làm từ bản này không dùng cho 0.4.2. Vì vậy hãy sao lưu bằng bản đang dùng trước khi cài.
+- Đang dùng 0.4.0, 0.4.2 hoặc 0.5.0: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
+- Cấu trúc dữ liệu không đổi so với 0.5.0. Android không cho cài lùi về bản cũ nếu không gỡ app, vì vậy đừng gỡ app khi chưa có tệp sao lưu.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
-- Muốn mang dữ liệu sang: ở bản thử chọn Sao lưu có mật khẩu, sang bản chính chọn Khôi phục từ tệp.
-- Chưa mở lại đủ dữ liệu ở bản chính thì đừng gỡ bản thử và đừng xóa tệp sao lưu.
 
 **Giới hạn**
 
-- Bài thử tự động chạy trên máy ảo Android 8, 14 và 15; APK này được thử trên máy ảo Android 14.
+- Bài thử tự động chạy trên máy ảo Android 8, 14 và 15; APK này được thử trên máy ảo Android 14. Chưa thử trên điện thoại thật.
 - Chưa tự chép lời từ file ghi âm.
 - Khóa app không đồng nghĩa dữ liệu được mã hóa. Dữ liệu trong máy không được app mã hóa riêng; tệp sao lưu có mật khẩu thì được mã hóa.
-- Bản sao lưu không gồm lịch sử tìm kiếm.
+- Bản sao lưu không gồm lịch sử tìm kiếm và các lựa chọn hiển thị.
 - Gợi ý và nhận diện chạy bằng quy tắc ngay trong máy, có thể sót hoặc sai. Hãy xem lại trước khi xác nhận.
 
 **Nguồn gốc**
