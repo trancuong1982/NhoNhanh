@@ -37,7 +37,7 @@ data class Note(
     /** Mẫu đang dùng (Form.code), null là ghi nhớ thường. */
     val template: String? = null,
     /** Lưu tạm đến khi hoàn thành. false: lưu lâu dài. Chỉ người dùng bấm Hoàn thành mới đưa ghi nhớ tạm vào Thùng rác. */
-    val temp: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val temp: Boolean = false,
 )
 
 /**

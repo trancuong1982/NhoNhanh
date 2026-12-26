@@ -63,9 +63,10 @@ class GhiNhoTamTest {
     private fun gio(x: Full) = x.reminder?.at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime() }
     private fun sql(s: String) = SQLiteDatabase.openDatabase(app.getDatabasePath("nhonhanh.db").path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING).use { it.execSQL(s) }
     private val H = 3_600_000L
+    private fun khoa(on: Boolean) = ins.runOnMainSync { app.lock.set(on) }
 
     @Before fun sach() = runBlocking {
-        sql("DROP TRIGGER IF EXISTS thu_hong"); app.saves.value = emptyMap(); app.lock.set(false); tb.cancelAll()
+        sql("DROP TRIGGER IF EXISTS thu_hong"); app.saves.value = emptyMap(); khoa(false); tb.cancelAll()
         (r.dao.active().first() + r.dao.drafts().first() + r.dao.trash().first() + r.dao.archived().first()).forEach { r.purge(it.note.id) }
         if (android.os.Build.VERSION.SDK_INT >= 33) ins.uiAutomation.grantRuntimePermission(app.packageName, android.Manifest.permission.POST_NOTIFICATIONS); sh("mkdir -p /sdcard/nnshot"); Unit
     }
@@ -106,7 +107,7 @@ class GhiNhoTamTest {
     }
     @Test fun batKhoaAppThiThongBaoKhongCoNutHoanThanh() = runBlocking {
         val now = System.currentTimeMillis(); val a = ghi("việc riêng", true, Plan(now + 60_000, Repeat.NONE, now + 60_000)); app.remind.sync(a, now + 61_000); doi { "Hoàn thành" in nut(a) }
-        val cu = treo(a)!!.actions.first { "${it.title}" == "Hoàn thành" }.actionIntent; app.lock.set(true); doi { treo(a) != null && "Hoàn thành" !in nut(a) }; cu.send(); delay(1000); assertFalse("đang khóa thì nút cũ cũng không làm gì", trongRac(a))
+        val cu = treo(a)!!.actions.first { "${it.title}" == "Hoàn thành" }.actionIntent; khoa(true); doi { treo(a) != null && "Hoàn thành" !in nut(a) }; cu.send(); delay(1000); assertFalse("đang khóa thì nút cũ cũng không làm gì", trongRac(a))
     }
 
     // ---- 4, 5, 6, 7: hoàn thành, hoàn tác, giữ lại, đổi qua lại ----

@@ -30,6 +30,9 @@ def nut(t):
         time.sleep(1.5)
     shot("loi"); raise SystemExit(f"LOI: thông báo không có nút {t}: {texts()}")
 home(); assert tam("cu_lau_dai") == "0"; say("cài đè từ bản trước: ghi nhớ cũ là lưu lâu dài")
+def mo():
+    """Đưa app lên mà không buộc dừng: buộc dừng thì Android gỡ hết thông báo của app."""
+    sh("cmd statusbar collapse"); sh("input keyevent 3"); time.sleep(1); sh(f"am start -n {P}/vn.tomtom.nhonhanh.MainActivity -a android.intent.action.VIEW -d nhonhanh://lam/home"); time.sleep(2.5); wait("Tổng quan")
 def luu(b, che_do, lap=None):
     home(); soan(); typ(0, b); sh("input keyevent 4"); time.sleep(1); tap("Lưu & nhắc"); tap("Sau 1 giờ")
     if che_do: tap("Lưu tạm đến khi hoàn thành")
@@ -45,7 +48,7 @@ time.sleep(45); sh("input keyevent 82"); sh("svc power stayon true"); sh("settin
 toi(62); doi_tb("goi_tho"); doi_tb("hop_dong"); say("khởi động lại máy, đổi giờ tới lúc hẹn: cả hai cùng báo")
 keo(); shot("gt-2-thong-bao"); sh("cmd statusbar collapse")
 # Mở từ thông báo, xem rồi thoát: chưa phải hoàn thành.
-home(); tap("Nhắc lại"); wait("Đến hạn"); shot("gt-3-nhac-lai"); assert not rac("goi_tho"); tap("goi_tho"); wait("Đã hoàn thành"); shot("gt-4-chi-tiet"); home(); assert not rac("goi_tho") and lich("goi_tho"); say("mở xem ghi nhớ tạm: vẫn còn nguyên")
+mo(); tap("Nhắc lại"); wait("Đến hạn"); shot("gt-3-nhac-lai"); assert not rac("goi_tho"); tap("goi_tho"); wait("Đã hoàn thành"); shot("gt-4-chi-tiet"); mo(); assert not rac("goi_tho") and lich("goi_tho"); say("mở xem ghi nhớ tạm: vẫn còn nguyên")
 nut("Hoàn thành"); time.sleep(2); assert rac("goi_tho") and not lich("goi_tho") and not rac("hop_dong") and lich("hop_dong"), "hoàn thành sai ghi nhớ"; assert not tb("goi_tho"); say("nút Hoàn thành trên thông báo: đúng ghi nhớ vào Thùng rác, ghi nhớ khác không đổi")
 nut("Hoàn tác"); time.sleep(2); assert not rac("goi_tho") and lich("goi_tho") and tam("goi_tho") == "1"; sh("cmd statusbar collapse"); say("nút Hoàn tác trên thông báo: trở lại đủ, vẫn là ghi nhớ tạm")
 home(); tap("goi_tho"); tap("Đã hoàn thành"); wait("Đã hoàn thành và chuyển vào Thùng rác"); shot("gt-5-da-xong"); tap("Hoàn tác"); time.sleep(2); assert not rac("goi_tho") and lich("goi_tho"); say("một chạm hoàn thành trong app, một chạm hoàn tác")
