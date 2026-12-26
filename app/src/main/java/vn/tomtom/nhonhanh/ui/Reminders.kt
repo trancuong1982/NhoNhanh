@@ -131,7 +131,7 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
     var at by remember { mutableStateOf(first ?: old?.at) }
     var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Lưu & nhắc" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Nhắc lúc nào?" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             NotifyBanner(app)
             Text(at?.let { moment(it) } ?: "Chọn lúc cần xem lại", style = MaterialTheme.typography.titleMedium)

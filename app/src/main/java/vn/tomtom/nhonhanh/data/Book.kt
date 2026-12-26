@@ -25,7 +25,7 @@ object Book {
         "images" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'image/%'", "pdfs" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime='application/pdf'",
         "audios" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL AND mime LIKE 'audio/%'", "attachments" to "SELECT COUNT(*) FROM attachment WHERE originId IS NULL",
         "tags" to "SELECT COUNT(DISTINCT norm) FROM tag", "collections" to "SELECT COUNT(*) FROM collection", "reminders" to "SELECT COUNT(*) FROM reminder", "facts" to "SELECT COUNT(*) FROM fact",
-        "fields" to "SELECT COUNT(*) FROM field", "dossiers" to "SELECT COUNT(*) FROM dossier", "links" to "SELECT COUNT(*) FROM dossier_note")
+        "fields" to "SELECT COUNT(*) FROM field", "dossiers" to "SELECT COUNT(*) FROM dossier", /* Không đếm liên kết của nháp sửa: đó chỉ là bản chép của ghi nhớ gốc, và bản trước 0.6.0-rc2 không có. */ "links" to "SELECT COUNT(*) FROM dossier_note l JOIN note n ON n.id=l.noteId WHERE n.parentId IS NULL")
     /** Bảng chỉ có từ 0.5.0. Sổ do bản cũ để lại, chưa nâng cấp, thì mục đó tính là không có gì. */
     private val LATER = mapOf("facts" to "fact", "fields" to "field", "dossiers" to "dossier", "links" to "dossier_note")
 

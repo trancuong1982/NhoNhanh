@@ -151,6 +151,8 @@ class Backup(private val c: Context, private val place: Place, private val free:
 
     /** Tệp thiếu của bản vừa kiểm, để hiện trước khi xác nhận. */
     var warn: List<Lost> = emptyList(); private set
+    /** Số liên kết hồ sơ của sổ vừa kiểm, theo cách đếm hiện tại. */
+    private var links: Int? = null
 
     /**
      * Giải nén vào chỗ riêng, kiểm hết, nâng cấp lược đồ nếu cần. Dữ liệu hiện tại chưa bị đụng tới.
@@ -164,16 +166,18 @@ class Backup(private val c: Context, private val place: Place, private val free:
             Book.open(f) { d ->
                 if (d.version !in 1..Db.VERSION || Book.one(d, "PRAGMA integrity_check") != "ok") throw BackupError("Cơ sở dữ liệu trong tệp sao lưu bị hỏng")
                 if (Book.one(d, "SELECT COUNT(*) FROM sqlite_master WHERE type IN ('trigger','view')") != "0") throw BackupError("Tệp sao lưu có mục lạ, đã dừng để an toàn")
+                // Bản sao lưu cũ đếm mọi liên kết hồ sơ, kể cả của nháp sửa. Đối chiếu theo cách đếm đó trước khi nâng cấp; sau đó dùng cách đếm mới.
+                if (m.schema < 8 && (if (Book.has(d, "dossier_note")) Book.one(d, "SELECT COUNT(*) FROM dossier_note").toInt() else 0) != m.count("links")) throw BackupError("Số liệu trong tệp sao lưu không khớp")
             }
             // Mở bằng chính app để nâng cấp và đối chiếu lược đồ, rồi gộp lại thành một tệp.
             Db.open(c, f.path).let { db -> try { kotlinx.coroutines.runBlocking { Repo(db, FileStore(c, File(place.work, "tam"))).reindexAll(index) } } finally { db.close() } }
             Book.fold(f)
             val r = Book.check(f, File(new, "files"))
             if (r.problems.isNotEmpty() || !r.indexOk) throw BackupError("Tệp sao lưu không nhất quán: ${r.problems.firstOrNull() ?: "chỉ mục tìm kiếm"}")
-            for ((k, n) in r.counts) if (m.count(k) != n) throw BackupError("Số liệu trong tệp sao lưu không khớp")
+            for ((k, n) in r.counts) if (m.count(k) != n && !(k == "links" && m.schema < 8)) throw BackupError("Số liệu trong tệp sao lưu không khớp")
             // Chỉ chấp nhận đúng những tệp mà bản sao lưu đã nói rõ là thiếu, không phải một con số.
             if (r.lost.map { it.sha }.toSet() != m.missing.map { it.sha }.toSet()) throw BackupError("Tệp sao lưu thiếu ${r.lost.size} tệp đính kèm mà không khai báo")
-            warn = r.lost
+            warn = r.lost; links = r.counts["links"]
             return m
         } catch (e: Throwable) { cancel(); throw if (e is BackupError || e is NeedPassword) e else BackupError("Không khôi phục được tệp này") }
     }
@@ -181,7 +185,7 @@ class Backup(private val c: Context, private val place: Place, private val free:
     fun cancel() { if (!swap.pending) new.deleteRecursively(); File(place.work, "tam").deleteRecursively() }
 
     /** Ghi nhật ký đổi sổ. Gọi khi cơ sở dữ liệu đã đóng; việc đổi diễn ra ở lần mở app kế tiếp. */
-    fun commit(m: Manifest) = swap.begin(new, m.counts, "restore")
+    fun commit(m: Manifest) = swap.begin(new, m.counts + listOfNotNull(links?.let { "links" to it }), "restore")
 
     val canUndo get() = swap.previous != null
 

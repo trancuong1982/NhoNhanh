@@ -42,9 +42,10 @@ home(); soan(); typ(0, "nhap_dang_viet_do"); time.sleep(3)
 kiem("cu"); m1 = du(); say("bản đã phát hành: đủ ảnh, PDF 4 trang, ghi âm, bản nháp, lời nhắc")
 ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf" in json.loads(d[9:9+n]); say("sao lưu có mật khẩu trước khi cài đè")
 
+home(); bon_nut = [x for x in texts() if x in ("Chụp ảnh", "Chọn ảnh", "Ghi chú", "Ghi âm", "Ảnh/tệp")]; assert len(bon_nut) >= 4, bon_nut; print("KQ bốn nút trước khi cài đè:", bon_nut[:4], flush=True)
 adb("install", "-r", sys.argv[2]); print("KQ", sh(f"dumpsys package {P} | grep -m2 version").split()); kiem("moi"); m2 = du()
 assert m1 == m2 and "1 ảnh, 1 PDF, 1 âm thanh, 1 lời nhắc" in m2 and "1 nháp" in m2, f"LOI: số liệu khác nhau: {m1} | {m2}"; say("cài đè bản mới: mở, tìm, phát đủ; tệp khớp từng byte; nháp và lời nhắc còn")
-home(); l = texts(); assert all(x in l for x in ("Chụp ảnh", "Chọn ảnh", "Ghi chú", "Ghi âm")) and not find("Lưu trong vài giây", False), l; shot("sau-cai-de"); say("cài đè: bốn nút quen tay giữ nguyên, không bắt xem lại hướng dẫn")
+home(); l = texts(); assert all(x in l for x in bon_nut) and not find("Lưu trong vài giây", False), l; shot("sau-cai-de"); say("cài đè: bốn nút quen tay giữ nguyên, không bắt xem lại hướng dẫn")
 
 assert hen(), "không có báo thức nào trước khi khởi động lại"; khong_dung()
 adb("reboot"); time.sleep(5); adb("wait-for-device")

@@ -150,7 +150,7 @@ class SuaRc060Test {
     }
     /** Ba PDF không tiêu đề, không tag, serial chỉ ở trang 2 và gần giống nhau. */
     @Test fun timSerialTrangHaiGiuaCacPdfGanGiong() {
-        runBlocking { listOf("QX778891", "QX778819", "QX7788914").forEachIndexed { i, s -> r.newDraft().also { r.attach(it, tep("hoa-don-${i + 1}.pdf", pdf("HOA DON BAN HANG", "Serial $s", "Cam on quy khach"))).getOrThrow(); r.save(it, "", "") } }; app.reader.drain() }
+        runBlocking { listOf("QX778891", "QX778819", "QX7788914").forEachIndexed { i, s -> r.newDraft().also { r.attach(it, tep("hoa-don-${i + 1}.pdf", pdf("HOA DON BAN HANG", "Serial $s", "Cam on quy khach"))).getOrThrow(); r.save(it, "", ""); app.reader.drain(); r.machineText(r.dao.get(it)!!.files[0].id, 1, "ocr", "Serial $s", null) } } }
         man("do:find"); cho("Bộ lọc"); ui.onNode(hasSetTextAction()).performTextInput("QX778891"); cho("1 kết quả khớp đủ, 1 chỉ trùng một phần"); cho("Chỉ trùng một phần số, mã"); assertFalse("serial đảo số không được lẫn vào", co("hoa-don-2.pdf")); chup("79-serial-gan-giong")
         ui.onNodeWithText("hoa-don-1.pdf").performClick(); cho("Trang 2 trên 3"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("1 kết quả khớp đủ"); ui.onNode(hasSetTextAction()).performTextReplacement("QX778819"); cho("1 kết quả"); ui.onNodeWithText("hoa-don-2.pdf").performClick(); cho("Trang 2 trên 3")
     }
@@ -159,11 +159,11 @@ class SuaRc060Test {
 
     private fun soLan(ten: String) = runBlocking { r.dao.active().first().count { it.name == ten } }
     @Test fun luuVaNhacMotLuong() {
-        man("do:note"); cho("Lưu & nhắc"); ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Chưa có gì để lưu"); assertFalse("chưa có nội dung thì không hỏi giờ", co("Sáng mai 9:00"))
+        man("do:note"); cho("Lưu & nhắc"); ui.chamKhiYen("Lưu & nhắc"); cho("Chưa có gì để lưu"); assertFalse("chưa có nội dung thì không hỏi giờ", co("Sáng mai 9:00"))
         ui.onNode(hasSetTextAction()).performTextInput("Gia hạn bảo hiểm xe"); ui.waitForIdle(); ui.chamKhiYen("Lưu & nhắc"); cho("Sáng mai 9:00"); listOf("Sau 1 giờ", "Tuần sau", "Chọn ngày giờ").forEach { cho(it) }; chup("8a-luu-va-nhac")
         // Hủy: chữ còn nguyên, chưa lưu, chưa có lịch.
         ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Quay lại").performClick(); ui.waitForIdle(); ui.onNode(hasSetTextAction()).assertTextContains("Gia hạn bảo hiểm xe"); assertEquals(0, soLan("Gia hạn bảo hiểm xe")); assertTrue(runBlocking { r.dao.reminded().isEmpty() })
-        ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Sáng mai 9:00"); ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNode(hasText("Lưu & nhắc") and hasClickAction() and hasAnyAncestor(isDialog())).performClick(); cho("Đã lưu, sẽ nhắc Ngày mai, 09:00"); chup("8b-da-luu-va-nhac")
+        ui.chamKhiYen("Lưu & nhắc"); cho("Sáng mai 9:00"); ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNode(hasText("Lưu & nhắc") and hasClickAction() and hasAnyAncestor(isDialog())).performClick(); cho("Đã lưu, sẽ nhắc Ngày mai, 09:00"); chup("8b-da-luu-va-nhac")
         val f = runBlocking { r.dao.active().first().single() }; assertEquals("Gia hạn bảo hiểm xe", f.name); assertEquals(LocalDate.now().plusDays(1).atTime(9, 0), java.time.Instant.ofEpochMilli(f.reminder!!.at!!).atZone(ZoneId.systemDefault()).toLocalDateTime()); ui.waitUntil(5000) { app.remind.scheduled(f.note.id) }; assertEquals(1, runBlocking { r.dao.reminded().size }); assertTrue(runBlocking { r.dao.drafts().first().isEmpty() })
     }
     /** Ảnh, ảnh màn hình, PDF, ghi âm và nội dung chia sẻ, kể cả khi app đang khóa: cùng một đường. */
