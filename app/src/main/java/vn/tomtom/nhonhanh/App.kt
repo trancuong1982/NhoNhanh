@@ -14,7 +14,8 @@ import vn.tomtom.nhonhanh.data.Place
 import vn.tomtom.nhonhanh.data.FileStore
 import vn.tomtom.nhonhanh.data.Repo
 
-enum class SaveState { SAVING, DONE, EMPTY, FAILED }
+/** NOFILES: nháp chỉ có tệp mà không tệp nào chép được, nên chưa lưu và chưa hẹn gì. */
+enum class SaveState { SAVING, DONE, EMPTY, FAILED, NOFILES }
 
 /** Một lần bấm Lưu: mang số riêng và giữ đúng nội dung tại lúc bấm. Sống ngoài màn hình nên màn nào đang mở cũng không ảnh hưởng. */
 data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null, val fields: Map<String, String>? = null,
@@ -81,9 +82,16 @@ class App : Application() {
         if (!mine) return false
         scope.launch {
             // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
-            val r = runCatching { repo.typing(draft, title, body, tags, fields, taken); repo.save(draft, title, body, tags, fields, taken, plan) }
+            val kept = runCatching { repo.typing(draft, title, body, tags, fields, taken) }
+            // Giờ nhắc cũng cất vào nháp trước: lưu hỏng, màn hình bị dựng lại hay app bị tắt thì mở nháp ra vẫn thấy. Lịch của nháp không bao giờ được hẹn.
+            if (plan != null) runCatching { repo.remind(draft, plan) }
+            // Nháp chỉ có tệp thì đợi biết chắc có tệp vào được rồi mới lưu, để không báo đã lưu và hẹn nhắc cho một ghi nhớ rỗng.
+            val none = kept.mapCatching { repo.noFileCame(draft, body, fields) }
+            val r = none.mapCatching { if (it) null else repo.save(draft, title, body, tags, fields, taken, plan) }
             val id = r.getOrNull()
-            saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = if (r.isFailure) SaveState.FAILED else if (id == null) SaveState.EMPTY else SaveState.DONE, saved = id)) else m }
+            val end = if (r.isFailure) SaveState.FAILED else if (none.getOrNull() == true) SaveState.NOFILES else if (id == null) SaveState.EMPTY else SaveState.DONE
+            if (end == SaveState.EMPTY && plan != null) runCatching { repo.remind(draft, null) }
+            saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = end, saved = id)) else m }
         }
         return true
     }

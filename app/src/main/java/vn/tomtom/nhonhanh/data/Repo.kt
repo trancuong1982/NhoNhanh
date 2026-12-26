@@ -3,6 +3,7 @@ package vn.tomtom.nhonhanh.data
 import android.net.Uri
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -162,6 +163,17 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         }
         if (out != null) onChange(out)
         out
+    }
+
+    /**
+     * Nháp mới chỉ có tệp, không có chữ: đợi tới khi có tệp vào được hoặc mọi tệp đều đã có kết quả. true: không tệp nào chép được.
+     * Tiêu đề không tính là nội dung, vì app gửi thường tự đặt.
+     */
+    suspend fun noFileCame(id: String, body: String, fields: Map<String, String>?): Boolean {
+        val d = dao.get(id) ?: return false
+        if (d.note.parentId != null || body.isNotBlank() || d.files.isNotEmpty() || (fields?.values?.any { it.isNotBlank() } ?: d.rawFields.isNotEmpty())) return false
+        val l = dao.watchIntake(id).first { l -> l.none { it.state == Intake.WAITING } || l.any { it.state == Intake.DONE } }
+        return l.any { it.state == Intake.FAILED } && dao.get(id)?.files.isNullOrEmpty()
     }
 
     /** Bỏ nháp. Bản gốc (nếu có) chưa hề bị đụng tới nên giữ nguyên trạng. */

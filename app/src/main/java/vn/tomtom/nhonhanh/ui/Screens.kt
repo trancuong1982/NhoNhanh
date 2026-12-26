@@ -87,8 +87,9 @@ fun Main(app: App, open: MutableState<String?>) {
         for (o in saves.values) {
             val mine = "edit:${o.draft}:"
             if (o.shared || o.state == SaveState.SAVING || r.startsWith(mine) || !app.take(o)) continue
-            if (o.state != SaveState.FAILED) stack.filter { it.startsWith(mine) }.forEach { leave(it) }
+            if (o.state == SaveState.DONE || o.state == SaveState.EMPTY) stack.filter { it.startsWith(mine) }.forEach { leave(it) }
             if (o.state == SaveState.EMPTY) continue
+            if (o.state == SaveState.NOFILES) { say = Say("Chưa lưu: không chép được tệp nào. Nháp vẫn còn.", "Mở nháp" to { go("edit:${o.draft}:") }); if (arg[0] !in TABS) toast(ctx, say!!.text); continue }
             val ok = o.state == SaveState.DONE
             say = if (ok) Say("Đã lưu ghi nhớ đang viết" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""), "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields, plan = o.plan); Unit })
             if (arg[0] !in TABS) toast(ctx, say!!.text)

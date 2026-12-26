@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -121,19 +122,23 @@ fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: ((Plan) -> Unit)? = null, close: () -> Unit) {
+fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: ((Plan) -> Unit)? = null, skip: (() -> Unit)? = null, chosen: () -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
     fun nine(d: LocalDate) = d.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     // Ngày lấy từ ghi nhớ: hạn thì mời nhắc trước 7 ngày cho kịp, ngày hẹn thì đúng ngày. Đây mới là gợi ý, chưa lưu gì.
     val near = day?.let { Hint.before(it.first, LocalDate.now()) }.orEmpty()
     val first = day?.let { (d, end) -> if (end) (near.firstOrNull { it.first == "Trước 7 ngày" } ?: near.lastOrNull())?.second else d }?.let { nine(it) }
-    var at by remember { mutableStateOf(first ?: old?.at) }
-    var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
+    // Giờ đang chọn giữ được khi màn hình bị dựng lại. Giờ cũ đã qua thì để trống, buộc chọn lại.
+    fun at0() = mutableStateOf(first ?: old?.at?.takeIf { save == null || it > System.currentTimeMillis() }); fun rep0() = mutableStateOf(old?.repeat ?: Repeat.NONE)
+    // Chỉ hộp của màn soạn được dựng lại cùng màn hình. Hộp ở nơi khác tự đóng, nên không giữ, kẻo lần mở sau hiện giờ cũ.
+    var at by if (save != null) rememberSaveable { at0() } else remember { at0() }
+    var rep by if (save != null) rememberSaveable { rep0() } else remember { rep0() }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Nhắc lúc nào?" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             NotifyBanner(app)
+            if (skip != null) Text("Giờ nhắc đã chọn trước đó đã qua. Hãy chọn giờ khác, hoặc lưu mà không nhắc.", color = MaterialTheme.colorScheme.error)
             Text(at?.let { moment(it) } ?: "Chọn lúc cần xem lại", style = MaterialTheme.typography.titleMedium)
             val today = LocalDate.now()
             if (day != null) Text((if (day.second) "Hết hạn ngày " else "Ngày trong ghi nhớ: ") + "%02d/%02d/%04d".format(day.first.dayOfMonth, day.first.monthValue, day.first.year), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,12 +162,13 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
             else if (save != null) { close(); save(if (old != null && t == old.at && rep == old.repeat) old else Plan(t, rep, t)) }
             else {
                 // Mở ra rồi lưu mà không đổi gì thì giữ nguyên giờ gốc của chuỗi lặp.
-                app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t)) }; close()
+                app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t)) }; chosen(); close()
             }
         }, enabled = at != null) { Text(if (save != null) "Lưu & nhắc" else "Lưu nhắc") }
     }, dismissButton = {
         Row {
-            if (old != null && save == null) TextButton({ app.scope.launch { app.repo.remind(f.note.id, null) }; close() }) { Text("Tắt nhắc") }
+            if (old != null && save == null) TextButton({ app.scope.launch { app.repo.remind(f.note.id, null) }; chosen(); close() }) { Text("Tắt nhắc") }
+            if (skip != null) TextButton({ close(); skip() }) { Text("Lưu, không nhắc") }
             TextButton(close) { Text(if (save != null) "Quay lại" else "Đóng") }
         }
     })

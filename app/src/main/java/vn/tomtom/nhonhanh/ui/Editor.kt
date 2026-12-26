@@ -54,6 +54,13 @@ import java.io.File
 /** Phần đang gõ trên màn, so với phần đã cất vào nháp. */
 private data class Typed(val title: String, val body: String, val tags: String, val fields: Map<String, String>, val taken: Map<String, Fact> = emptyMap())
 
+/** Lưu xong nhưng thiếu tệp: got trên all tệp vào được. */
+private data class Part(val got: Int, val all: Int, val plan: vn.tomtom.nhonhanh.core.Plan?)
+/** Lịch vừa chọn trên màn soạn chỉ có giờ gốc, kiểu lặp và múi giờ. */
+private val WISH = androidx.compose.runtime.saveable.listSaver<vn.tomtom.nhonhanh.core.Plan?, String>({ p -> if (p?.at == null) emptyList() else listOf("${p.base}", p.repeat.name, "${p.at}", p.zone) },
+    { l -> vn.tomtom.nhonhanh.core.Plan(l[0].toLong(), vn.tomtom.nhonhanh.core.Repeat.valueOf(l[1]), l[2].toLong(), zone = l[3]) })
+private fun held(f: Full, wish: vn.tomtom.nhonhanh.core.Plan?) = if (wish == null) f else f.copy(reminder = vn.tomtom.nhonhanh.data.Reminder.of(f.note.id, wish))
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, note: String? = null, onPlan: (vn.tomtom.nhonhanh.core.Plan) -> Unit = {}, onSaved: (String) -> Unit, onClose: () -> Unit) {
@@ -88,7 +95,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     val saving = op?.busy == true
     var closing by remember(id) { mutableStateOf(false) }
     val lock = saving || closing || app.changing.collectAsState().value
-    var error by remember(id) { mutableStateOf<String?>(null) }
+    var error by rememberSaveable(id) { mutableStateOf<String?>(null) }   // màn hình dựng lại thì vẫn thấy là chưa lưu
     var slow by remember(id) { mutableStateOf(false) }
     var details by rememberSaveable(id) { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
@@ -148,7 +155,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     // Lưu nháp liên tục khi gõ, và ghi ngay khi app bị ẩn hoặc máy bị khóa.
     LaunchedEffect(title, body, tags, fields, taken, loaded, lock) {
         val v = Typed(title, body, tags, fields, taken)
-        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); kept = v }
+        if (loaded && !lock && v != kept) { delay(400); runCatching { repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); kept = v }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it } }   // máy đầy thì không dừng app; lần cất sau hoặc nút Lưu sẽ thử lại
     }
     /**
      * Cất ngay chữ chưa kịp vào nháp. Gọi trên luồng chính nên chỉ đợi tối đa một giây; việc ghi vẫn chạy tiếp ngoài màn hình.
@@ -181,16 +188,29 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
 
     /** Cất chữ đang gõ trước rồi mới đổi mẫu, để không ô nào vừa điền bị bỏ sót. */
     fun form(f: Form?) { val v = Typed(title, body, tags, fields, taken); ui.launch { repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); repo.form(id, f) } }
-    // Lần Lưu & nhắc vừa rồi hỏng thì bấm Lưu lại vẫn còn lịch đã chọn.
-    var wish by remember(id) { mutableStateOf<vn.tomtom.nhonhanh.core.Plan?>(null) }
+    // Giờ nhắc của lần Lưu & nhắc chưa thành công. Bình thường nó đã nằm trong nháp; giữ thêm ở đây cho trường hợp cả nháp cũng không ghi được.
+    var wish by rememberSaveable(id, stateSaver = WISH) { mutableStateOf<vn.tomtom.nhonhanh.core.Plan?>(null) }
+    val stored = full?.reminder?.plan
+    LaunchedEffect(stored, wish) { if (wish != null && stored == wish) wish = null }
+    val plan = (wish ?: stored)?.takeIf { it.next != null && isNew }
+    var late by rememberSaveable(id) { mutableStateOf(false) }
     var alarm by rememberSaveable(id) { mutableStateOf(false) }
-    fun save(plan: vn.tomtom.nhonhanh.core.Plan? = wish) { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields, taken, plan) } }
+    fun save(p: vn.tomtom.nhonhanh.core.Plan? = wish) {
+        if (!loaded || lock) return
+        error = null
+        // Giờ đã chọn mà nay đã qua thì hỏi lại, không lặng lẽ bỏ và cũng không báo ngay lập tức.
+        if (((p ?: plan)?.next ?: Long.MAX_VALUE) <= System.currentTimeMillis()) { focusing.clearFocus(); late = true; alarm = true; return }
+        app.save(id, title, body, tags, shared, fields, taken, p)
+    }
+    fun noFiles(n: Int) = "Chưa lưu: " + (if (n > 1) "cả $n tệp đều" else "tệp") + " không chép được. Hãy chọn lại tệp ở trên" + if (shared) ", hoặc chia sẻ lại từ app kia." else "."
     /** Chưa có gì để lưu thì báo ngay, không mời chọn giờ rồi mới báo. */
     fun saveAndRemind() {
         if (!loaded || lock) return
         if (title.isBlank() && body.isBlank() && full?.files.isNullOrEmpty() && intake.isEmpty() && fields.values.all { it.isBlank() }) { error = "Chưa có gì để lưu"; return }
-        error = null; focusing.clearFocus(); alarm = true
+        if (body.isBlank() && full?.files.isNullOrEmpty() && fields.values.all { it.isBlank() } && failed.isNotEmpty() && pending == 0) { error = noFiles(failed.size); return }
+        error = null; focusing.clearFocus(); late = false; alarm = true
     }
+    var part by remember(id) { mutableStateOf<Part?>(null) }
     LaunchedEffect(op?.no) { slow = false; if (op != null) { delay(3000); slow = true } }
     // Nhận kết quả của đúng lần lưu này. Màn đã đổi thì hàm này không còn chạy, và Main nhận thay mà không đóng màn nào.
     LaunchedEffect(op?.no, op?.state) {
@@ -200,17 +220,20 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             SaveState.DONE -> {
                 // Nhận từ app khác: quyền đọc tệp mất khi màn này đóng, nên chờ chép xong rồi mới rời đi.
                 waiting = true
-                val left = if (shared) repo.dao.watchIntake(o.saved!!).first { l -> l.none { it.state == Intake.WAITING } } else emptyList()
+                val left = if (shared) repo.dao.watchIntake(o.saved!!).first { l -> l.none { it.state == Intake.WAITING } } else repo.dao.intakeOf(o.saved!!)
+                val bad = left.count { it.state == Intake.FAILED }
+                // Lưu thiếu thì phải thấy và bấm Đóng mới rời màn. Chưa bấm thì kết quả vẫn để đó, màn hình dựng lại sẽ hiện lại.
+                if (bad > 0 && shared) { part = Part(left.size - bad, left.size, o.plan ?: repo.dao.get(o.saved!!)?.reminder?.plan); return@LaunchedEffect }
                 if (!app.take(o)) return@LaunchedEffect
                 closing = true
-                val bad = left.count { it.state == Intake.FAILED }
-                if (bad > 0) toast(ctx, "Đã lưu, nhưng $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
+                if (bad > 0) toast(ctx, "Đã lưu, còn $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
                 else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""))
                 o.plan?.let(onPlan)
                 onSaved(o.saved!!)
             }
             SaveState.EMPTY -> if (app.take(o)) error = "Chưa có gì để lưu"
             SaveState.FAILED -> if (app.take(o)) { wish = o.plan; error = "Chưa lưu được. Nội dung vẫn còn ở đây, hãy kiểm tra dung lượng máy rồi bấm Lưu lại." + if (o.plan != null) " Giờ nhắc đã chọn vẫn được giữ." else "" }
+            SaveState.NOFILES -> { val n = repo.dao.intakeOf(id).count { it.state == Intake.FAILED }; if (app.take(o)) { wish = o.plan; error = noFiles(n) + if (o.plan != null) " Chưa hẹn nhắc, giờ đã chọn vẫn được giữ." else "" } }
         }
     }
     fun leave() {
@@ -219,13 +242,21 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         if (closing) return
         if (!loaded) { onClose(); return }
         ui.launch {
-            repo.typing(id, title, body, tags, fields, taken)
+            // Không cất được (máy đầy) thì ở lại màn này, chữ và giờ nhắc vẫn còn.
+            if (runCatching { repo.typing(id, title, body, tags, fields, taken); wish?.let { repo.remind(id, it) } }.isFailure) { error = "Chưa cất được nháp. Hãy kiểm tra dung lượng máy rồi thử lại."; return@launch }
             if (repo.changed(id)) asking = true
             else { closing = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
     }
     BackHandler { leave() }
 
+    part?.let { p ->
+        fun done() { val o = op; part = null; closing = true; if (o != null && app.take(o)) onSaved(o.saved!!) else onClose() }
+        AlertDialog(onDismissRequest = ::done, title = { Text("Mới lưu được một phần") }, text = {
+            Text((if (p.got > 0) "Đã lưu ${p.got} trên ${p.all} tệp. Còn ${p.all - p.got} tệp chưa chép được." else "Đã lưu phần chữ. " + (if (p.all > 1) "Cả ${p.all} tệp" else "Tệp gửi kèm") + " chưa chép được.") +
+                " Mở ghi nhớ trong Nhớ Nhanh để chọn lại, hoặc chia sẻ lại từ app kia." + (p.plan?.takeIf { it.next != null }?.let { "\n\nGhi nhớ này vẫn được nhắc ${whenText(it)}." } ?: ""))
+        }, confirmButton = { TextButton(::done) { Text("Đóng") } })
+    }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text(if (isNew) "Giữ lại nháp này?" else "Giữ lại phần đang sửa?") },
@@ -237,9 +268,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
 
     if (filing) FileIntoDialog(app, listOf(id), { filing = false })
     // Lịch nhắc nằm sẵn trong nháp, chỉ bắt đầu chạy khi đã bấm Lưu.
-    if (planning) full?.let { f -> PlanDialog(app, f) { planning = false } }
+    if (planning) full?.let { f -> PlanDialog(app, held(f, wish), chosen = { wish = null }) { planning = false } }
     // Chọn giờ trước khi lưu. Quay lại thì chưa có gì được lưu hay hẹn, nội dung đang nhập còn nguyên.
-    if (alarm && loaded) full?.let { f -> PlanDialog(app, f, save = { save(it) }) { alarm = false } }
+    if (alarm && loaded) full?.let { f -> PlanDialog(app, held(f, wish), save = { save(it) }, skip = if (late) ({ wish = null; ui.launch { repo.remind(id, null); if (!lock) app.save(id, title, body, tags, shared, fields, taken) }; Unit }) else null) { alarm = false } }
     if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
     Scaffold(
@@ -321,11 +352,11 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
             // Mọi thứ không bắt buộc nằm sau một nút. Đã chọn gì thì tóm tắt ngay dưới nút, không cần mở ra.
             val groupName = collections.firstOrNull { it.id == full?.note?.collectionId }?.name?.takeIf { !bare }
-            val plan = full?.reminder?.plan?.takeIf { it.next != null && isNew }
             Column {
                 AssistChip({ details = !details }, { Text(if (details) "Thu gọn thông tin" else "Thêm thông tin") }, leadingIcon = { Icon(Ic.tune, null, Modifier.size(20.dp)) }, trailingIcon = { Icon(Ic.next, null, Modifier.size(20.dp).rotate(if (details) 90f else 0f)) })
                 val chosen = if (details || bare) emptyList() else listOfNotNull(title.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Tiêu đề: $it" }, groupName?.let { "Nhóm: $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" }, Form.of(full?.note?.template)?.let { "Mẫu: ${it.label}" }, plan?.let { "Nhắc: ${whenText(it)}" })
                 chosen.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (bare && !details && plan != null) Text("Nhắc: ${whenText(plan)}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (details) {
@@ -334,7 +365,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                     if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
                     FormChip(Form.of(full?.note?.template), !lock) { form(it) }
                     if (!bare) FilterChip(held.isNotEmpty(), { filing = true }, { Text(if (held.isEmpty()) "Hồ sơ" else "Hồ sơ (${held.size})") }, enabled = !lock, leadingIcon = { Icon(Ic.folder, null, Modifier.size(18.dp)) })
-                    if (!bare && isNew) FilterChip(plan != null, { planning = true }, { Text(plan?.let { "Nhắc: ${whenText(it)}" } ?: "Nhắc lại") }, enabled = !lock, leadingIcon = { Icon(Ic.bell, null, Modifier.size(18.dp)) })
+                    if (isNew && (!bare || plan != null)) FilterChip(plan != null, { planning = true }, { Text(plan?.let { "Nhắc: ${whenText(it)}" } ?: "Nhắc lại") }, enabled = !lock, leadingIcon = { Icon(Ic.bell, null, Modifier.size(18.dp)) })
                 }
                 OutlinedTextField(tags, { if (!lock) tags = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
             }
@@ -420,7 +451,7 @@ fun Missing(app: App, noteId: String, intake: List<Intake>) {
     val done = intake.count { it.state == Intake.DONE }
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Text("Đã lưu $done/${intake.size} tệp, ${failed.size} tệp chưa hoàn tất", fontWeight = FontWeight.SemiBold)
+            Text((if (done == 0) "Chưa chép được tệp nào, " else "Đã lưu $done/${intake.size} tệp, ") + "${failed.size} tệp chưa hoàn tất", fontWeight = FontWeight.SemiBold)
             failed.take(10).forEach { i ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
