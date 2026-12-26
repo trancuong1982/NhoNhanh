@@ -198,7 +198,7 @@ class SuaRc2Test {
     @Test fun nguonDoiThiPhaiKiemLaiKhongDoiThiDungThang() {
         val id = runBlocking { val i = r.newDraft(); r.attach(i, anh("a.png", "x")).getOrThrow(); app.reader.drain(); val a = r.dao.get(i)!!.files[0].id; r.machineText(a, 0, "ocr", "Hotline 0903 123 456\nSTK 0071000123456", null); r.form(i, Form.WARRANTY)
             val han = Facts.of(listOf(Part("Bảo hành đến 25/12/2035"))).single(); r.save(i, "Tủ lạnh", "Bảo hành đến 25/12/2035", null, mapOf("expires" to "25/12/2035", "item" to "Tủ"), mapOf("expires" to han)); r.checkField(i, "expires", "25/12/2035"); Facts.of(listOf(Part("Hotline 0903 123 456\nSTK 0071000123456", a))).forEach { r.confirm(i, it) }; i }
-        val bay = Bay(); ins.addMonitor(bay); fun bam(t: String) = ui.onNodeWithText(t).performScrollTo().performClick()
+        val bay = Bay(); ins.addMonitor(bay); fun bam(t: String) = ui.onAllNodesWithText(t)[0].performScrollTo().performClick()
         fun chep() = ui.onAllNodesWithText("Sao chép")[0].performScrollTo().performClick()
         fun khong() { ui.waitForIdle(); ui.onAllNodesWithText("Xác nhận và", substring = true).assertCountEquals(0) }
         try {
