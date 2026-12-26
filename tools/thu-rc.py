@@ -102,7 +102,7 @@ goc = {f: hashlib.sha256(open(f"/tmp/{f}", "rb").read()).hexdigest() for f in ("
 def them(f): home(); them_tep(); tai_xuong(f); wait(f"Bỏ tệp {f}"); tap("Lưu"); time.sleep(2)
 for f in goc: them(f)
 adb("install", "-r", moi); v2, k2 = vc(), ky(); assert v2 > v1 and k1 == k2, (v1, v2, k1, k2)
-home(); trong_so("so_cua_ban_truoc"); say(f"cài đè từ APK đã phát hành: versionCode {v1} lên {v2}, cùng chữ ký")
+home(); thay_so("so_cua_ban_truoc"); say(f"cài đè từ APK đã phát hành: versionCode {v1} lên {v2}, cùng chữ ký")
 def trong_so():
     """Xuất bản không mật khẩu rồi đối chiếu từng tệp với bản gốc theo mã băm. Kèm luôn việc bản này chỉ tạo khi đã xác nhận rõ."""
     don(); backup_screen(); tap("Sao lưu không mật khẩu"); wait("Sao lưu không mật khẩu?"); tap("Vẫn sao lưu"); time.sleep(3); luu(); mot_trong("Đã sao lưu đủ"); tap("Đóng")

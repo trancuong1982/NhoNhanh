@@ -59,7 +59,7 @@ def home():
     if _moi:
         _moi = False
         if find("Lưu trong vài giây", False): shot("huong-dan"); tap("Bỏ qua"); print("KQ hướng dẫn lần đầu: hiện và bỏ qua được", flush=True)
-def trong_so(s):
+def thay_so(s):
     """Tìm một ghi nhớ trong Thư viện. Tổng quan chỉ hiện vài ghi nhớ mới nhất nên không dùng để kiểm đủ thiếu."""
     tap("Thư viện"); wait("Hồ sơ"); return scroll_to(s) if not find(s) else True
 def soan():
