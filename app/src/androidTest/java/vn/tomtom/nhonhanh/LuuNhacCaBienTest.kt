@@ -63,7 +63,8 @@ class LuuNhacCaBienTest {
     private fun luuRoi() = runBlocking { r.dao.active().first() }
     private fun nhap() = runBlocking { r.dao.drafts().first() }
     /** Mở nháp và đợi đúng màn soạn. Tổng quan hiện trước một nhịp và cũng có tên nháp, nên không đợi theo tên. */
-    private fun moNhap(id: String) { ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf<String?>("edit:$id:") }) } }; cho("Lưu nhanh"); cho("Lưu & nhắc") }
+    private fun moNhap(id: String) { ui.moManThat { }   /* tháo màn trước, nếu không khung thử giữ lại Main cũ và không mở nháp mới */
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf<String?>("edit:$id:") }) } }; cho("Lưu nhanh"); cho("Lưu & nhắc") }
 
     @Before fun sach() = runBlocking {
         hongLuu(false); app.saves.value = emptyMap()
