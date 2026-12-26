@@ -74,13 +74,21 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
         due.forEach { f ->
             Panel {
                 Row2(app, f, "Hẹn lúc " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
-                Row(Modifier.padding(start = 14.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
+                if (f.note.temp) Todo("Nhắc sau", { finishNote(app, ctx, f.note.id, go, say) }, { later = f }, "Đã xem" to { scope.launch { app.remind.seen(f.note.id) }; Unit }, "Đổi lịch" to { plan = f }, "Hủy nhắc" to { stop(f) }, KEEP to { keepNote(app, ctx, f.note.id, go, say); Unit })
+                else { Row(Modifier.padding(start = 14.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
                     Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f)) { Text("Đã xem") }
                     FilledTonalButton({ later = f }, Modifier.weight(1f)) { Text("Nhắc sau") }
                 }
-                Row(Modifier.padding(horizontal = 6.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } }
+                Row(Modifier.padding(horizontal = 6.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } } }
             }
         }
+        // Đã xem hay hết lượt nhắc không có nghĩa là đã xong: ghi nhớ tạm nằm lại đây cho tới khi người dùng xác nhận.
+        val todo = list.filter { it.note.temp && it.reminder?.due != true && it.reminder?.plan?.next == null }
+        if (todo.isNotEmpty()) Head("Cần hoàn thành")
+        todo.forEach { f -> key(f.note.id) { Panel {
+            Row2(app, f, if (f.reminder == null) "Chưa đặt nhắc" else "Đã nhắc xong, chưa hoàn thành", Modifier.clickable { go("note:${f.note.id}") })
+            Todo("Nhắc lại", { finishNote(app, ctx, f.note.id, go, say) }, { plan = f }, KEEP to { keepNote(app, ctx, f.note.id, go, say); Unit })
+        } } }
         if (soon.isNotEmpty()) Head("Sắp tới")
         if (soon.isNotEmpty()) Panel { soon.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -89,15 +97,17 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
                 Box {
                     IconBtn(Ic.more, "Tùy chọn nhắc của ${nameOf(app, f)}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
                     DropdownMenu(menu, { menu = false }) {
+                        if (f.note.temp) DropdownMenuItem({ Text("Đã hoàn thành") }, { menu = false; finishNote(app, ctx, f.note.id, go, say) })
                         DropdownMenuItem({ Text("Đổi lịch") }, { menu = false; plan = f }); DropdownMenuItem({ Text("Hủy nhắc") }, { menu = false; stop(f) })
+                        if (f.note.temp) DropdownMenuItem({ Text(KEEP) }, { menu = false; keepNote(app, ctx, f.note.id, go, say) })
                     }
                 }
             }
         } }
-        if (due.isEmpty() && soon.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
+        if (due.isEmpty() && soon.isEmpty() && todo.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
         // Ghi nhớ cũ hiện trong app thôi, không gửi thông báo.
         val old = System.currentTimeMillis() - 90 * 86_400_000L
-        val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)
+        val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null && !it.note.temp }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)
         val skip by app.prefs.skipped.collectAsState()
         val hints = ends.filter { it.key !in skip }
         if (cold.isNotEmpty() || hints.isNotEmpty()) Head("Nên xem lại")
@@ -118,11 +128,24 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
     }
 }
 
+const val KEEP = "Giữ ghi nhớ & tắt nhắc"
+
+/** Các nút của một ghi nhớ tạm chưa xong. "Đã hoàn thành" là nút chính; "Đã xem" chỉ tắt lần nhắc này nên nằm ở hàng phụ. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Todo(second: String, done: () -> Unit, next: () -> Unit, vararg more: Pair<String, () -> Unit>) {
+    Row(Modifier.padding(horizontal = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+        Button(done, Modifier.weight(1f).fillMaxHeight()) { Text("Đã hoàn thành", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+        FilledTonalButton(next, Modifier.weight(1f).fillMaxHeight()) { Text(second, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+    }
+    FlowRow(Modifier.padding(horizontal = 6.dp)) { more.forEach { (l, f) -> TextButton(f) { Text(l) } } }
+}
+
 fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if (p.repeat != Repeat.NONE) ", lặp " + p.repeat.label.lowercase() else ""
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: ((Plan) -> Unit)? = null, skip: (() -> Unit)? = null, chosen: () -> Unit = {}, close: () -> Unit) {
+fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: ((Plan, Boolean) -> Unit)? = null, skip: (() -> Unit)? = null, chosen: () -> Unit = {}, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
     fun nine(d: LocalDate) = d.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -135,6 +158,8 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
     // Chỉ hộp của màn soạn được dựng lại cùng màn hình. Hộp ở nơi khác tự đóng, nên không giữ, kẻo lần mở sau hiện giờ cũ.
     var at by if (save != null) rememberSaveable { at0() } else remember { at0() }
     var rep by if (save != null) rememberSaveable { rep0() } else remember { rep0() }
+    // Chế độ lưu: mặc định lâu dài, nên ai không cần lưu tạm thì không phải chạm thêm gì.
+    var temp by if (save != null) rememberSaveable { mutableStateOf(f.note.temp) } else remember { mutableStateOf(f.note.temp) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
     AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Nhắc lúc nào?" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
@@ -152,6 +177,7 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
                 SuggestionChip({ put(today.plusMonths(1), 9) }, { Text("Tháng sau") })
                 SuggestionChip({ pick(ctx) { at = it } }, { Text("Chọn ngày giờ") })
             }
+            ModeRows(temp) { temp = it }
             Text("Lặp lại", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Repeat.entries.forEach { r -> FilterChip(rep == r, { rep = r }, { Text(r.label) }) } }
             Text("Để tiết kiệm pin, máy có thể báo trễ vài phút. Việc cần đúng giờ nên đặt trong Lịch Việt.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -160,10 +186,10 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
         TextButton({
             val t = at!!
             if (t <= System.currentTimeMillis()) toast(ctx, "Thời điểm này đã qua, hãy chọn lúc khác")
-            else if (save != null) { close(); save(if (old != null && t == old.at && rep == old.repeat) old else Plan(t, rep, t)) }
+            else if (save != null) { close(); save(if (old != null && t == old.at && rep == old.repeat) old else Plan(t, rep, t), temp) }
             else {
                 // Mở ra rồi lưu mà không đổi gì thì giữ nguyên giờ gốc của chuỗi lặp.
-                app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t)) }; chosen(); close()
+                app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t), temp) }; chosen(); close()
             }
         }, enabled = at != null) { Text(if (save != null) "Lưu & nhắc" else "Lưu nhắc") }
     }, dismissButton = {

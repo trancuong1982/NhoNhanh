@@ -31,10 +31,15 @@ import java.io.File
 /** Chặng 1 của 0.5.0: thông tin nhận ra, thao tác nhanh, tìm thông minh, ghi nhớ liên quan, chọn nhóm khi soạn. Dữ liệu giả. */
 /** Đưa sổ về đúng cấu trúc phiên bản 4 (0.4.x): bỏ các bảng và cột chỉ có từ 0.5.0. Dựng lại bảng note vì SQLite của Android 8 chưa bỏ được cột. */
 fun veSoCu(d: androidx.sqlite.db.SupportSQLiteDatabase) {
-    val sql = d.query("SELECT sql FROM sqlite_master WHERE name='note'").use { it.moveToFirst(); it.getString(0) }; val cu = sql.replace(Regex(",\\s*(`template`|template) TEXT"), "").replaceFirst(Regex("CREATE TABLE `?note`?"), "CREATE TABLE note_cu"); check("template" !in cu)
-    val cot = d.query("PRAGMA table_info(note)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }.filter { it != "template" }.joinToString(",")
-    val chiMuc = d.query("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='note' AND sql IS NOT NULL").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
     listOf("dossier_note", "dossier", "field", "fact", "note_words").forEach { d.execSQL("DROP TABLE $it") }
+    boCot(d, "template", "temp")
+}
+/** Dựng lại bảng note thiếu các cột đã thêm sau này, như sổ của bản cũ. Android 8 chưa biết bỏ cột trực tiếp. */
+fun boCot(d: androidx.sqlite.db.SupportSQLiteDatabase, vararg bo: String) {
+    val sql = d.query("SELECT sql FROM sqlite_master WHERE name='note'").use { it.moveToFirst(); it.getString(0) }
+    val cu = bo.fold(sql) { a, c -> a.replace(Regex(",\\s*`?$c`? [^,]*(?=,)"), "") }.replaceFirst(Regex("CREATE TABLE `?note`?"), "CREATE TABLE note_cu"); bo.forEach { check(!Regex("\\b$it\\b").containsMatchIn(cu)) { cu } }
+    val cot = d.query("PRAGMA table_info(note)").use { c -> buildList { while (c.moveToNext()) add(c.getString(1)) } }.filter { it !in bo }.joinToString(",")
+    val chiMuc = d.query("SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name='note' AND sql IS NOT NULL").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
     d.execSQL("PRAGMA foreign_keys=OFF"); d.execSQL(cu); d.execSQL("INSERT INTO note_cu SELECT $cot FROM note"); d.execSQL("PRAGMA legacy_alter_table=ON"); d.execSQL("DROP TABLE note"); d.execSQL("ALTER TABLE note_cu RENAME TO note"); chiMuc.forEach { d.execSQL(it) }; d.execSQL("PRAGMA foreign_keys=ON")
 }
 

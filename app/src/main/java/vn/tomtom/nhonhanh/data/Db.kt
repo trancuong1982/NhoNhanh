@@ -36,6 +36,8 @@ data class Note(
     val updatedAt: Long,
     /** Mẫu đang dùng (Form.code), null là ghi nhớ thường. */
     val template: String? = null,
+    /** Lưu tạm đến khi hoàn thành. false: lưu lâu dài. Chỉ người dùng bấm Hoàn thành mới đưa ghi nhớ tạm vào Thùng rác. */
+    val temp: Boolean = false,
 )
 
 /**
@@ -222,7 +224,7 @@ const val META = """SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favori
         (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'image/%' AND a.name LIKE '%screenshot%') AS shots,
         (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id AND a.mime LIKE 'audio/%') AS audios,
         (SELECT COUNT(*) FROM attachment a WHERE a.noteId=n.id) AS files,
-        EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded, n.source
+        EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded, n.source, n.temp
         FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL"""
 
 /** face: bìa đã chọn, chỉ khi ghi nhớ chứa nó còn trong hồ sơ và không nằm trong thùng rác; không thì ảnh đầu tiên. Lựa chọn vẫn được nhớ, nên hoàn tác thì bìa trở lại. */
@@ -233,7 +235,7 @@ const val FOLDER = """SELECT d.*, (SELECT COUNT(*) FROM dossier_note l JOIN note
 
 /** Thông tin vừa đủ để lọc và xếp hạng, không kéo nội dung dài vào bộ nhớ. */
 data class Meta(val id: String, val createdAt: Long, val collectionId: String?, val pinned: Boolean, val favorite: Boolean, val hasUrl: Boolean, val hasCheck: Boolean,
-    val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean, val source: String = "")
+    val images: Int, val shots: Int, val audios: Int, val files: Int, val reminded: Boolean, val source: String = "", val temp: Boolean = false)
 
 data class Unfinished(val id: String, val noteId: String, val name: String, val mime: String, val textState: String, val textError: String?, val pages: Int?, val waiting: Int, val failed: Int)
 
@@ -305,6 +307,8 @@ interface NoteDao {
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 AND pinned=1 ORDER BY createdAt DESC LIMIT :n") fun pinned(n: Int): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND viewedAt IS NOT NULL ORDER BY viewedAt DESC LIMIT :n") fun seen(n: Int): Flow<List<Full>>
     @Query("SELECT COUNT(*) FROM reminder r JOIN note n ON n.id=r.noteId WHERE r.due AND n.state='saved' AND n.deletedAt IS NULL AND n.archived=0") fun dueCount(): Flow<Int>
+    /** Ghi nhớ tạm chưa xong mà không còn lần nhắc nào phía trước. Vẫn phải thấy, vì app không tự bỏ. */
+    @Query("SELECT COUNT(*) FROM note n LEFT JOIN reminder r ON r.noteId=n.id WHERE n.temp AND n.state='saved' AND n.deletedAt IS NULL AND n.archived=0 AND (r.noteId IS NULL OR (r.at IS NULL AND r.snooze IS NULL AND NOT r.due))") fun openTemps(): Flow<Int>
     @Query("SELECT collectionId AS id, COUNT(*) AS n FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 GROUP BY collectionId ORDER BY n DESC") fun groupCounts(): Flow<List<Count>>
     @Query("SELECT noteId FROM note_fts WHERE title MATCH :q") suspend fun inTitle(q: String): List<String>
     @Query("SELECT noteId FROM note_fts WHERE tags MATCH :q") suspend fun inTags(q: String): List<String>
@@ -403,7 +407,7 @@ abstract class Db : RoomDatabase() {
     var valve: Valve? = null; private set
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
         /** Cách dựng chỉ mục tìm. Đổi cách dựng thì tăng số này, app tự dựng lại lúc mở. Ghi trong chính tệp sổ, nên sổ khôi phục hay quay lại cũng tự biết. */
         const val INDEX = 2
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
@@ -523,10 +527,15 @@ abstract class Db : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("INSERT OR IGNORE INTO dossier_note(dossierId, noteId, addedAt) SELECT l.dossierId, d.id, l.addedAt FROM dossier_note l JOIN note d ON d.parentId=l.noteId WHERE d.state='draft'")
         }
 
+        /** Thêm chế độ lưu. Mọi ghi nhớ và nháp đang có đều là lưu lâu dài. */
+        val M8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE note ADD COLUMN temp INTEGER NOT NULL DEFAULT 0")
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7, M7_8).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7, M7_8, M8_9).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

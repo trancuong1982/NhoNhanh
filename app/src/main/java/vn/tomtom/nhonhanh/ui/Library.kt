@@ -28,6 +28,7 @@ import vn.tomtom.nhonhanh.data.*
 import vn.tomtom.nhonhanh.data.Collection
 
 private val DAYS = listOf(0 to "Mọi lúc", 1 to "Hôm nay", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm")
+private val MODES = listOf("Chế độ lưu", "Lâu dài", "Tạm")
 private val TYPES = listOf(Kind.ALL, Kind.IMAGE, Kind.SHOT, Kind.DOC, Kind.AUDIO, Kind.TEXT, Kind.CHECK, Kind.LINK)
 fun faceOfKind(k: Kind) = when (k) { Kind.IMAGE, Kind.SHOT -> Ic.image to Hue.BLUE; Kind.DOC -> Ic.doc to Hue.TEAL; Kind.AUDIO -> Ic.audio to Hue.RED; Kind.TEXT -> Ic.note to Hue.ORANGE; Kind.CHECK -> Ic.check to Hue.GREEN; Kind.LINK -> Ic.link to Hue.PURPLE; else -> Ic.lib to Hue.INDIGO }
 fun fits(f: Full, k: Kind) = when (k) {
@@ -51,6 +52,8 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
     var group by rememberSaveable { mutableStateOf(start?.takeIf { it != "dos" && !it.startsWith("#") } ?: "*") }
     var tag by rememberSaveable { mutableStateOf(start?.takeIf { it.startsWith("#") }?.drop(1)) }   // dạng không dấu
     var days by rememberSaveable { mutableIntStateOf(0) }
+    var mode by rememberSaveable { mutableIntStateOf(0) }   // 0: mọi chế độ lưu, 1: lâu dài, 2: tạm
+    var modes by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<String?>(null) }
     var dating by remember { mutableStateOf(false) }
     val tags by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
@@ -71,9 +74,9 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
     val src by remember(place) { when (place) { "archived" -> repo.dao.archived(); "trash" -> repo.dao.trash(); else -> repo.dao.active() } }.collectAsState(null)
     // Cùng đồng hồ với màn Tìm kiếm: tự tính lại khi qua nửa đêm, đổi múi giờ hoặc quay lại app.
     val (day0, zone) = today()
-    val list = remember(src, group, type, oldest, tag, days, day0, zone) {
+    val list = remember(src, group, type, oldest, tag, days, mode, day0, zone) {
         val since = if (days == 0) 0L else Days.since(days, day0, zone)
-        src.orEmpty().filter { fits(it, type) && it.note.createdAt >= since && (tag == null || it.tags.any { t -> t.norm == tag }) &&
+        src.orEmpty().filter { fits(it, type) && it.note.createdAt >= since && (mode == 0 || it.note.temp == (mode == 2)) && (tag == null || it.tags.any { t -> t.norm == tag }) &&
             (group == "*" || (group == "pin" && it.note.pinned) || (group == "fav" && it.note.favorite) || (group == "in" && it.note.collectionId == null) || it.note.collectionId == group) }.let { if (oldest) it.reversed() else it }
     }
     // Ghi nhớ đã rời khỏi danh sách (vừa chuyển nhóm, vừa xóa) thì không còn tính là đang chọn.
@@ -109,7 +112,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
                         if (list.isNotEmpty() && !folders) DropdownMenuItem({ Text("Chọn tất cả") }, { sel = list.map { it.note.id }.toSet(); menu = false })
                         DropdownMenuItem({ Text(if (oldest) "Mới nhất trước" else "Cũ nhất trước") }, { oldest = !oldest; menu = false })
                         listOf("active" to "Thư viện", "archived" to "Lưu trữ", "trash" to "Thùng rác").filter { it.first != place }.forEach { (k, l) ->
-                            DropdownMenuItem({ Text("Mở $l") }, { folders = false; place = k; group = "*"; type = Kind.ALL; tag = null; days = 0; menu = false })
+                            DropdownMenuItem({ Text("Mở $l") }, { folders = false; place = k; group = "*"; type = Kind.ALL; tag = null; days = 0; mode = 0; menu = false })
                         }
                     }
                 }
@@ -125,7 +128,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
         if (folders && place == "active") { DossierList(app, go); return@Column }
         if (sel.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             if (place == "trash") {
-                FilledTonalButton({ act { ids -> ids.forEach { repo.restore(it) }; say(Say("Đã khôi phục ${n(ids)}")) } }) { Text("Khôi phục") }
+                FilledTonalButton({ act { ids -> ids.forEach { repo.recover(it) }; say(Say("Đã khôi phục ${n(ids)}")) } }) { Text("Khôi phục") }
                 FilledTonalButton({ purge = sel.toList() }) { Text("Xóa vĩnh viễn") }
             } else {
                 FilledTonalButton({ moving = true }) { Text("Đổi nhóm") }
@@ -148,7 +151,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             asking?.let { k -> if (k == "g") PickOne("Xem theo nhóm", groups, group, { asking = null }) { group = it; asking = null } else PickOne("Lọc theo tag", listOf(Choice("", "Mọi tag")) + tagged, tag ?: "", { asking = null }) { tag = it.ifEmpty { null }; asking = null } }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 // Đứng đầu hàng để luôn thấy khi đang lọc, kể cả màn hẹp.
-                if (group != "*" || type != Kind.ALL || tag != null || days != 0) IconBtn(Ic.close, "Bỏ lọc") { group = "*"; type = Kind.ALL; tag = null; days = 0 }
+                if (group != "*" || type != Kind.ALL || tag != null || days != 0 || mode != 0) IconBtn(Ic.close, "Bỏ lọc") { group = "*"; type = Kind.ALL; tag = null; days = 0; mode = 0 }
                 Box {
                     FilterChip(type != Kind.ALL, { types = true }, { Text(if (type == Kind.ALL) "Mọi loại ▾" else type.label + " ▾") })
                     DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, tint = h.ink()) }) } }
@@ -158,6 +161,11 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
                 Box {
                     FilterChip(days != 0, { dating = true }, { Text(DAYS.first { it.first == days }.second + " ▾") })
                     DropdownMenu(dating, { dating = false }) { DAYS.forEach { (d, t) -> DropdownMenuItem({ Text(t) }, { days = d; dating = false }) } }
+                }
+                // Chưa có ghi nhớ tạm nào thì không cần nút này.
+                if (mode != 0 || src.orEmpty().any { it.note.temp }) Box {
+                    FilterChip(mode != 0, { modes = true }, { Text(MODES[mode] + " ▾") })
+                    DropdownMenu(modes, { modes = false }) { MODES.forEachIndexed { i, t -> DropdownMenuItem({ Text(if (i == 0) "Lâu dài và tạm" else t) }, { mode = i; modes = false }) } }
                 }
             }
         }
@@ -175,6 +183,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
                     Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp), hueOf(f))
                     Column(Modifier.padding(12.dp, 10.dp)) {
                         Text(nameOf(app, f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (f.note.temp) TempTag()
                         Text("${kindOf(f)}, ${on(f)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

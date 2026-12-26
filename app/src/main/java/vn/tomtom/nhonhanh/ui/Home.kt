@@ -123,9 +123,11 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 if (inbox > 0) AssistChip({ go("lib:in") }, { Text("Dọn Hộp đến ($inbox)") }, leadingIcon = { Icon(Ic.inbox, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) })
             }
         }
-        if (due > 0 || drafts.isNotEmpty() || unread.isNotEmpty()) Fold(app, "need", "Cần xử lý") {
+        val open by remember { dao.openTemps() }.collectAsState(0)
+        if (due > 0 || open > 0 || drafts.isNotEmpty() || unread.isNotEmpty()) Fold(app, "need", "Cần xử lý") {
             val jobs = ArrayList<Need>()
             if (due > 0) jobs += Need(Ic.bell, Hue.AMBER, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
+            if (open > 0) jobs += Need(Ic.done, Hue.GREEN, "$open ghi nhớ tạm cần hoàn thành", "Chạm để xem") { tab("due") }
             drafts.firstOrNull()?.let { d ->
                 jobs += Need(Ic.edit, Hue.ORANGE, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
             }

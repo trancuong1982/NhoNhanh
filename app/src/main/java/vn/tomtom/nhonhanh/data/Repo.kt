@@ -14,7 +14,7 @@ import java.util.UUID
 
 enum class Kind(val label: String) { ALL("Tất cả"), IMAGE("Ảnh"), SHOT("Ảnh màn hình"), TEXT("Văn bản"), CHECK("Checklist"), LINK("Link"), DOC("Tài liệu"), AUDIO("Âm thanh") }
 
-data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false, val to: Long? = null, val tag: String? = null, val source: String? = null, val dossier: String? = null) {
+data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val from: Long? = null, val marked: Boolean = false, val reminded: Boolean = false, val newest: Boolean = false, val to: Long? = null, val tag: String? = null, val source: String? = null, val dossier: String? = null, val temp: Boolean? = null) {
     /** Có điều kiện nào ngoài cách sắp xếp không. */
     val narrows get() = copy(newest = false) != Filter()
 }
@@ -30,6 +30,9 @@ data class Kin(val full: Full, val why: String)
 fun partsOf(full: Full, pieces: List<Piece>): List<Part> = listOf(Part(full.note.title + "\n" + full.note.body)) +
     pieces.filter { it.text.isNotBlank() }.sortedBy { p -> full.files.indexOfFirst { it.id == p.attachmentId } * 100_000L + p.page }.map { Part(it.text.take(20_000), it.attachmentId, it.page) }
 fun waitingOf(full: Full) = full.files.filter { it.textState == TextState.PENDING || it.textState == TextState.RUNNING }.map { it.id }.toSet()
+
+/** Một lần hoàn thành ghi nhớ tạm: đủ để hoàn tác đúng lần đó. at: mốc vào Thùng rác, cũng là dấu nhận ra lần này. plan: lịch nhắc vừa bị dừng. */
+data class Finished(val id: String, val at: Long, val plan: Plan?)
 
 /** onChange được gọi sau khi một ghi nhớ đổi trạng thái, để cập nhật lịch nhắc. onFiles: có tệp mới cần đọc chữ. */
 class Repo(private val db: Db, val files: FileStore, private val onChange: suspend (String) -> Unit = {}, private val onFiles: () -> Unit = {}) {
@@ -108,7 +111,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     suspend fun changed(id: String): Boolean {
         val d = dao.get(id) ?: return false
         val p = d.note.parentId?.let { dao.get(it) } ?: return d.note.title.isNotBlank() || d.note.body.isNotBlank() || d.files.isNotEmpty() || d.tags.isNotEmpty() || d.rawFields.isNotEmpty() || dao.intakeOf(id).isNotEmpty()
-        return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId || d.note.template != p.note.template || d.fields.map { it.key to it.value } != p.fields.map { it.key to it.value } ||
+        return d.note.title.trim() != p.note.title || d.note.body.trimEnd() != p.note.body || d.note.collectionId != p.note.collectionId || d.note.template != p.note.template || d.note.temp != p.note.temp || d.fields.map { it.key to it.value } != p.fields.map { it.key to it.value } ||
             d.tags.map { it.norm }.toSet() != p.tags.map { it.norm }.toSet() || d.files.map { it.originId } != p.files.map { it.id } || dao.dossiersOf(id).toSet() != dao.dossiersOf(p.note.id).toSet() || dao.intakeOf(id).any { it.state != Intake.DONE }
     }
 
@@ -116,7 +119,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
      * Lưu nháp trong một giao dịch: hoặc đổi hết, hoặc không đổi gì. Trả về id ghi nhớ đã lưu, null nếu chưa có gì để lưu.
      * Bấm nhiều lần vẫn là một bản ghi vì cùng một id.
      */
-    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap(), plan: Plan? = null): String? = editing {
+    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap(), plan: Plan? = null, temp: Boolean? = null): String? = editing {
         var dropped = emptyList<String>()
         val out = blobLock.withLock {
             val r = db.withTransaction {
@@ -129,7 +132,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val url = Text.firstUrl("$b\n$t")
                 val p = d.note.parentId?.let { dao.get(it) }
                 if (p == null) {
-                    dao.update(d.note.copy(title = t, body = b, url = url, state = "saved", parentId = null,
+                    dao.update(d.note.copy(title = t, body = b, url = url, state = "saved", parentId = null, temp = temp ?: d.note.temp,
                         createdAt = if (d.note.state == "draft") now() else d.note.createdAt, updatedAt = now()))
                     // Ghi nhớ và lịch nhắc vào cùng một giao dịch. Mỗi ghi nhớ chỉ có một lịch, nên lưu lại không sinh lịch thứ hai. Báo thức chỉ được hẹn sau khi giao dịch này xong.
                     if (plan != null) dao.put(Reminder.of(id, plan))
@@ -153,7 +156,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 (want - had).forEach { dao.insert(Link(it, p.note.id, t0)); dao.touch(it, t0) }
                 dao.moveIntake(id, p.note.id)   // tệp đang chép dở đi theo sang ghi nhớ thật
                 dao.delete(id)
-                dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, template = d.note.template, updatedAt = now()))
+                dao.update(p.note.copy(title = t, body = b, url = url, collectionId = d.note.collectionId, template = d.note.template, temp = d.note.temp, updatedAt = now()))
                 index(p.note.id)
                 dropped = gone.map { it.sha256 }
                 p.note.id
@@ -413,6 +416,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
 
     suspend fun trash(ids: List<String>) = ids.forEach { i -> edit(i) { it.copy(deletedAt = now()) } }
     suspend fun restore(id: String) = edit(id) { it.copy(deletedAt = null) }
+    /** Khôi phục từ màn Thùng rác. Ghi nhớ tạm trở lại mà không tự chạy lịch nhắc cũ; người dùng đặt nhắc lại nếu cần. */
+    suspend fun recover(id: String) { db.withTransaction { if (dao.get(id)?.note?.temp == true) dao.clearReminder(id) }; restore(id) }
     suspend fun archive(ids: List<String>, on: Boolean) = ids.forEach { i -> edit(i) { it.copy(archived = on) } }
     suspend fun move(ids: List<String>, collection: String?) = db.withTransaction { ids.forEach { i -> dao.get(i)?.let { dao.update(it.note.copy(collectionId = collection)) } } }
 
@@ -442,7 +447,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             val intake = dao.intakeOf(id)
             if (intake.any { it.state == Intake.WAITING }) return@withTransaction null
             val c = uid(); val t = now()
-            dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, createdAt = t, updatedAt = t))
+            dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, temp = false, createdAt = t, updatedAt = t))
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
             dao.dossiersOf(id).forEach { dao.insert(Link(it, c, t)) }
             val twin = HashMap<String, String>()
@@ -473,13 +478,73 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         dropUnused(f.files.map { it.sha256 })
     }
 
-    suspend fun remind(id: String, p: Plan?) {
-        db.withTransaction { if (p == null) dao.clearReminder(id) else if (dao.get(id) != null) dao.put(Reminder.of(id, p)) }
+    // ---- Lưu lâu dài và lưu tạm ----
+
+    /** Gọi trong giao dịch. Đổi cả ở nháp đang sửa dở, để lúc lưu nháp không đảo ngược lựa chọn vừa rồi. */
+    private suspend fun keepAs(id: String, temp: Boolean) = listOfNotNull(id, dao.copyId(id)).forEach { i -> dao.get(i)?.let { if (it.note.temp != temp) dao.update(it.note.copy(temp = temp)) } }
+    suspend fun mode(id: String, temp: Boolean) { db.withTransaction { keepAs(id, temp) }; onChange(id) }
+
+    /**
+     * Người dùng xác nhận đã xong một ghi nhớ tạm: dừng mọi lịch nhắc và chuyển vào Thùng rác, trong một giao dịch. Không xóa tệp nào.
+     * turn: lần nhắc mà nút trên thông báo thuộc về; thông báo cũ thì không làm gì. Bấm lần thứ hai, hay ghi nhớ không còn là tạm, cũng trả về null.
+     */
+    suspend fun finish(id: String, turn: Long? = null): Finished? {
+        val out = db.withTransaction {
+            val f = dao.get(id)?.takeIf { it.note.state == "saved" && it.note.temp && it.note.deletedAt == null } ?: return@withTransaction null
+            val p = f.reminder?.plan
+            if (turn != null && (p == null || !p.due || p.dueAt != turn)) return@withTransaction null
+            val t = now(); dao.clearReminder(id); dao.update(f.note.copy(deletedAt = t)); Finished(id, t, p)
+        }
+        if (out != null) onChange(id)
+        return out
+    }
+
+    /**
+     * Hoàn tác đúng lần hoàn thành x. null: ghi nhớ đã được khôi phục, xóa hẳn hoặc hoàn thành lần khác, nên không làm gì.
+     * true: đã khôi phục nhưng giờ nhắc cũ đã qua, cần hỏi người dùng chọn lại.
+     */
+    suspend fun unfinish(x: Finished): Boolean? {
+        val ask = db.withTransaction {
+            val f = dao.get(x.id)?.takeIf { it.note.deletedAt == x.at } ?: return@withTransaction null
+            dao.update(f.note.copy(deletedAt = null)); revive(x.id, x.plan)
+        }
+        if (ask != null) onChange(x.id)
+        return ask
+    }
+
+    /** Trả lại lịch cũ nếu còn hợp lệ. Lịch lặp thì đi tiếp từ kỳ kế. Giờ một lần đã qua thì bỏ và trả về true. Gọi trong giao dịch. */
+    private suspend fun revive(id: String, p: Plan?): Boolean {
+        if (p == null || dao.get(id)?.reminder != null) return false
+        val t = now(); val n = p.next
+        if (n == null || n > t) { dao.put(Reminder.of(id, p)); return false }
+        val q = p.fire(t, java.time.ZoneId.systemDefault())!!.copy(due = p.due, dueAt = p.dueAt)
+        if (q.next != null || q.due) dao.put(Reminder.of(id, q))
+        return q.next == null
+    }
+
+    /** Giữ ghi nhớ & tắt nhắc: thành lưu lâu dài, không đụng tới nội dung và tệp. Trả về hàm hoàn tác (kết quả như unfinish), null nếu không còn là ghi nhớ tạm. */
+    suspend fun keep(id: String): (suspend () -> Boolean)? {
+        val old = db.withTransaction {
+            val f = dao.get(id)?.takeIf { it.note.temp && it.note.deletedAt == null } ?: return@withTransaction null
+            keepAs(id, false); dao.clearReminder(id); listOf(f.reminder?.plan)
+        } ?: return null
+        onChange(id)
+        return {
+            val ask = db.withTransaction { if (dao.get(id)?.note?.let { it.temp || it.deletedAt != null } != false) false else { keepAs(id, true); revive(id, old[0]) } }
+            onChange(id); ask
+        }
+    }
+
+    /** temp khác null: đổi luôn chế độ lưu, cùng giao dịch với lịch nhắc. */
+    suspend fun remind(id: String, p: Plan?, temp: Boolean? = null) {
+        db.withTransaction { if (temp != null) keepAs(id, temp); if (p == null) dao.clearReminder(id) else if (dao.get(id) != null) dao.put(Reminder.of(id, p)) }
         onChange(id)
     }
 
     /** Ghi trạng thái đã tới hạn mà không gọi lại onChange (nơi gọi chính là bộ nhắc). */
     suspend fun saveFired(id: String, p: Plan) = dao.put(Reminder.of(id, p))
+    /** Như trên, nhưng chỉ ghi khi lịch vẫn là was. Người dùng vừa hoàn thành hay đổi lịch xen vào giữa thì trả về false, không dựng lại lịch cũ. */
+    suspend fun saveFired(id: String, p: Plan, was: Reminder): Boolean = db.withTransaction { (dao.get(id)?.reminder == was).also { if (it) dao.put(Reminder.of(id, p)) } }
 
     suspend fun addCollection(name: String, position: Int) = dao.insert(Collection(uid(), name.trim(), position))
 
@@ -718,7 +783,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         /** Từ quá chung trong tiêu đề, trùng nhau không nói lên điều gì. */
         private val COMMON = setOf("cua", "cho", "cac", "nhung", "mot", "ban", "sao", "ghi", "nho", "chu", "moi", "voi", "trong", "ngoai", "ngay", "thang", "nam", "bang", "hoa", "don", "gia", "bao", "phieu", "anh", "hinh", "file", "tep", "the", "and", "screenshot")
         fun pass(m: Meta, f: Filter): Boolean = (f.collection == null || m.collectionId == f.collection) && (f.from == null || m.createdAt >= f.from) && (f.to == null || m.createdAt < f.to) && (f.source == null || m.source == f.source) &&
-            (!f.marked || m.pinned || m.favorite) && (!f.reminded || m.reminded) && when (f.kind) {
+            (!f.marked || m.pinned || m.favorite) && (!f.reminded || m.reminded) && (f.temp == null || m.temp == f.temp) && when (f.kind) {
                 Kind.ALL -> true
                 Kind.IMAGE -> m.images > 0
                 Kind.SHOT -> m.shots > 0

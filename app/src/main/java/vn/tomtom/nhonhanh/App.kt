@@ -20,7 +20,9 @@ enum class SaveState { SAVING, DONE, EMPTY, FAILED, NOFILES }
 /** Một lần bấm Lưu: mang số riêng và giữ đúng nội dung tại lúc bấm. Sống ngoài màn hình nên màn nào đang mở cũng không ảnh hưởng. */
 data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null, val fields: Map<String, String>? = null,
     /** Lịch nhắc chọn cùng lúc với bấm Lưu & nhắc. Đi theo lần lưu này để lưu hỏng rồi thử lại vẫn còn. */
-    val plan: vn.tomtom.nhonhanh.core.Plan? = null) {
+    val plan: vn.tomtom.nhonhanh.core.Plan? = null,
+    /** Chế độ lưu chọn cùng lúc đó; null là theo nháp. */
+    val temp: Boolean? = null) {
     val busy get() = state == SaveState.SAVING || state == SaveState.DONE
 }
 
@@ -76,21 +78,21 @@ class App : Application() {
     val saves = MutableStateFlow<Map<String, SaveOp>>(emptyMap())
     private val count = java.util.concurrent.atomic.AtomicLong()
     /** Trả về false nếu nháp này đang được lưu: bấm đôi không tạo lần lưu thứ hai. */
-    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null, taken: Map<String, vn.tomtom.nhonhanh.core.Fact> = emptyMap(), plan: vn.tomtom.nhonhanh.core.Plan? = null): Boolean {
-        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields, plan = plan); var mine = false
+    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null, taken: Map<String, vn.tomtom.nhonhanh.core.Fact> = emptyMap(), plan: vn.tomtom.nhonhanh.core.Plan? = null, temp: Boolean? = null): Boolean {
+        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields, plan = plan, temp = temp); var mine = false
         saves.update { m -> mine = m[draft]?.busy != true; if (mine) m + (draft to op) else m }
         if (!mine) return false
         scope.launch {
             // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
             val kept = runCatching { repo.typing(draft, title, body, tags, fields, taken) }
             // Giờ nhắc cũng cất vào nháp trước: lưu hỏng, màn hình bị dựng lại hay app bị tắt thì mở nháp ra vẫn thấy. Lịch của nháp không bao giờ được hẹn.
-            if (plan != null) runCatching { repo.remind(draft, plan) }
+            if (plan != null) runCatching { repo.remind(draft, plan, temp) }
             // Nháp chỉ có tệp thì đợi biết chắc có tệp vào được rồi mới lưu, để không báo đã lưu và hẹn nhắc cho một ghi nhớ rỗng.
             val none = kept.mapCatching { repo.noFileCame(draft, body, fields) }
-            val r = none.mapCatching { if (it) null else repo.save(draft, title, body, tags, fields, taken, plan) }
+            val r = none.mapCatching { if (it) null else repo.save(draft, title, body, tags, fields, taken, plan, temp) }
             val id = r.getOrNull()
             val end = if (r.isFailure) SaveState.FAILED else if (none.getOrNull() == true) SaveState.NOFILES else if (id == null) SaveState.EMPTY else SaveState.DONE
-            if (end == SaveState.EMPTY && plan != null) runCatching { repo.remind(draft, null) }
+            if (end == SaveState.EMPTY && plan != null) runCatching { repo.remind(draft, null, temp?.let { false }) }
             saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = end, saved = id)) else m }
         }
         return true

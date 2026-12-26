@@ -91,7 +91,7 @@ fun Main(app: App, open: MutableState<String?>) {
             if (o.state == SaveState.EMPTY) continue
             if (o.state == SaveState.NOFILES) { say = Say("Chưa lưu: không chép được tệp nào. Nháp vẫn còn.", "Mở nháp" to { go("edit:${o.draft}:") }); if (arg[0] !in TABS) toast(ctx, say!!.text); continue }
             val ok = o.state == SaveState.DONE
-            say = if (ok) Say("Đã lưu ghi nhớ đang viết" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""), "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields, plan = o.plan); Unit })
+            say = if (ok) Say("Đã lưu ghi nhớ đang viết" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""), "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields, plan = o.plan, temp = o.temp); Unit })
             if (arg[0] !in TABS) toast(ctx, say!!.text)
         }
     }
@@ -103,7 +103,7 @@ fun Main(app: App, open: MutableState<String?>) {
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
         "guide" -> { val first = remember { app.prefs.greet }; Guide(first, { app.prefs.welcomed(); leave(r); create("note") }) { app.prefs.welcomed(); leave(r) } }
-        "note" -> key(r) { Detail(app, arg[1], ::go, ::back) { say = it } }
+        "note" -> key(r) { Detail(app, arg[1], ::go, ::back, arg.getOrNull(2) == "plan") { say = it } }
         "view" -> key(r) { Viewer(app, arg[1], arg[2], arg[3].toInt(), arg[4].toInt(), android.net.Uri.decode(arg[5]), ::back) }
         "rec" -> key(r) { RecordScreen(app, arg[1], { swap(r, "edit:${arg[1]}:") }, { leave(r) }) }
         "dos" -> key(r) { DossierScreen(app, arg[1], ::go, ::back, { say = it }) { create("note", arg[1]) } }

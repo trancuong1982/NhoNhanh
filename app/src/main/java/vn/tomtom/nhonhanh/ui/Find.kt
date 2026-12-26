@@ -52,6 +52,7 @@ fun Find(app: App, go: (String) -> Unit) {
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     var dossier by rememberSaveable { mutableStateOf<String?>(null) }
+    var temp by rememberSaveable { mutableStateOf<Boolean?>(null) }       // null: cả lưu lâu dài và lưu tạm
     var limit by rememberSaveable(q) { mutableIntStateOf(Repo.PAGE) }
     var more by rememberSaveable { mutableStateOf(false) }
     var found by remember { mutableStateOf<Answer?>(null) }
@@ -65,10 +66,10 @@ fun Find(app: App, go: (String) -> Unit) {
     val sources by remember { app.repo.dao.sources() }.collectAsState(emptyList())
     val focus = remember { FocusRequester() }
     val terms = remember(q) { T.terms(q) }
-    fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null; dossier = null }
+    fun clear() { kind = Kind.ALL; days = 0; from = null; to = null; marked = false; reminded = false; group = null; tag = null; source = null; dossier = null; temp = null }
     LaunchedEffect(Unit) { if (q.isEmpty() && found == null) focus.requestFocus() }
     val (day0, zone) = today()
-    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source, dossier)
+    val filter = Filter(kind, group, when (days) { 0 -> null; -1 -> from?.let { Days.start(LocalDate.ofEpochDay(it), zone) }; else -> Days.since(days, day0, zone) }, marked, reminded, newest, if (days == -1) to?.let { Days.start(LocalDate.ofEpochDay(it + 1), zone) } else null, tag?.let { T.index(it) }, source, dossier, temp)
     LaunchedEffect(q, filter, limit, unread.size, unread.sumOf { it.waiting }) {
         if (terms.isEmpty() && !filter.narrows) { found = null; return@LaunchedEffect }
         if (found != null) delay(120)
@@ -91,7 +92,8 @@ fun Find(app: App, go: (String) -> Unit) {
         dossier?.let { d -> (folders.firstOrNull { it.d.id == d }?.d?.name ?: "Hồ sơ") to { dossier = null } },
         source?.let { "Từ $it" to { source = null } },
         if (marked) "Ghim, yêu thích" to { marked = false } else null,
-        if (reminded) "Có nhắc" to { reminded = false } else null)
+        if (reminded) "Có nhắc" to { reminded = false } else null,
+        temp?.let { (if (it) "Lưu tạm" else "Lưu lâu dài") to { temp = null } })
 
     // Bảng đầy đủ của một loại điều kiện: tên bảng, các mục, mục đang chọn, việc cần làm khi chọn.
     var whole by remember { mutableStateOf<String?>(null) }
@@ -123,6 +125,7 @@ fun Find(app: App, go: (String) -> Unit) {
             FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = x.toEpochDay(); to = y.toEpochDay(); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
         }
         some("Nguồn lưu")
+        part("Chế độ lưu") { listOf(false to "Lâu dài", true to "Tạm").forEach { (k, l) -> FilterChip(temp == k, { temp = if (temp == k) null else k }, { Text(l) }) } }
         part("Khác") {
             FilterChip(marked, { marked = !marked }, { Text("Ghim, yêu thích") }); FilterChip(reminded, { reminded = !reminded }, { Text("Có nhắc") }); FilterChip(newest, { newest = !newest }, { Text("Mới nhất trước") })
         }

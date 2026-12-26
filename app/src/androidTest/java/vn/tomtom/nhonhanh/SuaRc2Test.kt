@@ -31,7 +31,7 @@ import java.io.File
 fun veSo6(d: androidx.sqlite.db.SupportSQLiteDatabase) {
     d.execSQL("DROP TABLE field"); d.execSQL("CREATE TABLE field (noteId TEXT NOT NULL, `key` TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, position INTEGER NOT NULL, PRIMARY KEY(noteId, `key`), FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE )")
     d.execSQL("CREATE TABLE f6 (id TEXT NOT NULL, noteId TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, raw TEXT NOT NULL, attachmentId TEXT, page INTEGER NOT NULL, state TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(attachmentId) REFERENCES attachment(id) ON UPDATE NO ACTION ON DELETE SET NULL )")
-    d.execSQL("INSERT INTO f6 SELECT id,noteId,kind,label,value,raw,attachmentId,page,state,createdAt FROM fact"); d.execSQL("DROP TABLE fact"); d.execSQL("ALTER TABLE f6 RENAME TO fact"); d.execSQL("CREATE INDEX index_fact_noteId ON fact (noteId)"); d.execSQL("CREATE INDEX index_fact_attachmentId ON fact (attachmentId)")
+    d.execSQL("INSERT INTO f6 SELECT id,noteId,kind,label,value,raw,attachmentId,page,state,createdAt FROM fact"); d.execSQL("DROP TABLE fact"); d.execSQL("ALTER TABLE f6 RENAME TO fact"); d.execSQL("CREATE INDEX index_fact_noteId ON fact (noteId)"); d.execSQL("CREATE INDEX index_fact_attachmentId ON fact (attachmentId)"); boCot(d, "temp")
 }
 
 /** Các ca lỗi báo sau 0.5.0-rc1. Dữ liệu giả. */

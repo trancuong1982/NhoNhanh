@@ -50,7 +50,7 @@ import vn.tomtom.nhonhanh.data.*
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (Say) -> Unit = {}) {
+fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: Boolean = false, say: (Say) -> Unit = {}) {
     val repo = app.repo
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,6 +65,10 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     var tagging by remember { mutableStateOf(false) }
     var filing by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
+    // Mở từ Hoàn tác khi giờ nhắc cũ đã qua: đưa thẳng tới hộp chọn giờ, đúng một lần.
+    var asked by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (plan && !asked) { asked = true; planning = true } }
+    var ending by remember { mutableStateOf(false) }
     var preset by remember { mutableStateOf<Pair<java.time.LocalDate, Boolean>?>(null) }
     var copying by remember { mutableStateOf(false) }
     LaunchedEffect(id) { repo.dao.viewed(id, System.currentTimeMillis()) }
@@ -120,7 +124,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 val p = PaddingValues(6.dp)
                 if (trashed) {
-                    Button({ scope.launch { repo.restore(id) } }, m) { Text("Khôi phục") }
+                    Button({ scope.launch { repo.recover(id) } }, m) { Text("Khôi phục") }
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
                 } else {
                     FilledTonalButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
@@ -138,7 +142,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 SelectionContainer { Title(shown) }
                 if (f.unnamed && shown != f.name) Text("Nhãn gợi ý từ chữ trong ảnh, chưa phải tiêu đề", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
-                Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }, if (n.temp) "lưu tạm" else "lưu lâu dài").joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (f.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     f.tags.forEach { Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(8.dp, 4.dp), style = MaterialTheme.typography.bodyMedium) } }
                 }
@@ -146,6 +150,14 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             Missing(app, id, intake)
             intake.count { it.state == Intake.WAITING }.let { if (it > 0) Text("Đang chép $it tệp vào máy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (copy != null && !trashed) Notice("Có phần đang sửa chưa lưu.", action = "Sửa tiếp") { change() }
+            if (n.temp && !trashed) Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
+                Text("Lưu tạm đến khi hoàn thành", fontWeight = FontWeight.SemiBold)
+                Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                    // ending: bấm dồn cũng chỉ hoàn thành và rời màn đúng một lần.
+                    Button({ if (!ending) { ending = true; finishNote(app, ctx, id, go, say); back() } }, Modifier.weight(1f).fillMaxHeight()) { Text("Đã hoàn thành", textAlign = TextAlign.Center) }
+                    FilledTonalButton({ keepNote(app, ctx, id, go, say) }, Modifier.weight(1f).fillMaxHeight()) { Text(KEEP, textAlign = TextAlign.Center) }
+                }
+            } }
             f.reminder?.plan?.takeIf { !trashed && (it.due || it.next != null) }?.let { p ->
                 if (p.due) Notice("Đến lúc xem lại ghi nhớ này.", action = "Đã xem") { scope.launch { app.remind.seen(id) } }
                 else Row(Modifier.clickable { planning = true }.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {

@@ -10,6 +10,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
@@ -149,12 +152,42 @@ fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: St
         Thumb(app, a, iconOf(f), Modifier.size(52.dp), hueOf(f))
         Column(Modifier.weight(1f)) {
             Text(nameOf(app, f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (f.note.temp) TempTag()
+                Text(sub, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (more != null) Text(more, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (f.note.pinned) Icon(Ic.pin, "Đã ghim", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         end()
     }
+
+/** Nhãn nhỏ của ghi nhớ lưu tạm. */
+@Composable
+fun TempTag() = Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) { Text("Tạm", Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium) }
+
+/** Hai chế độ lưu, chọn một. Lưu lâu dài luôn đứng đầu và là mặc định. */
+@Composable
+fun ModeRows(temp: Boolean, set: (Boolean) -> Unit) = Column(Modifier.selectableGroup()) {
+    listOf(Triple(false, "Lưu lâu dài", "Nhắc xong vẫn giữ ghi nhớ."), Triple(true, "Lưu tạm đến khi hoàn thành", "Hoàn thành thì chuyển vào Thùng rác.")).forEach { (k, t, s) ->
+        Row(Modifier.fillMaxWidth().selectable(temp == k, role = Role.RadioButton) { set(k) }.heightIn(min = 48.dp).padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            RadioButton(temp == k, null)
+            Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.bodyLarge); Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** Người dùng bấm Đã hoàn thành. Báo kết quả kèm Hoàn tác; giờ nhắc cũ đã qua thì mở ghi nhớ với sẵn hộp chọn giờ. */
+fun finishNote(app: App, c: Context, id: String, go: (String) -> Unit, say: (Say) -> Unit) = app.scope.launch {
+    val x = app.repo.finish(id) ?: return@launch
+    say(Say("Đã hoàn thành và chuyển vào Thùng rác", "Hoàn tác" to { app.scope.launch { if (app.repo.unfinish(x) == true) again(c, id, go) }; Unit }))
+}
+/** Giữ ghi nhớ & tắt nhắc: thành ghi nhớ lâu dài, không vào Thùng rác. */
+fun keepNote(app: App, c: Context, id: String, go: (String) -> Unit, say: (Say) -> Unit) = app.scope.launch {
+    val back = app.repo.keep(id) ?: return@launch
+    say(Say("Đã chuyển sang lưu lâu dài và tắt nhắc", "Hoàn tác" to { app.scope.launch { if (back()) again(c, id, go) }; Unit }))
+}
+private suspend fun again(c: Context, id: String, go: (String) -> Unit) = withContext(Dispatchers.Main) { toast(c, "Giờ nhắc cũ đã qua, hãy chọn giờ khác"); go("note:$id:plan") }
 
 /** Ô vuông bo góc. Màu đậm chỉ dành cho nút ghi nhanh và chỗ cần nhấn; danh sách dùng màu nhạt để không rối mắt. */
 @Composable

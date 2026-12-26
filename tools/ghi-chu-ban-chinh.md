@@ -3,6 +3,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 **Mới so với 0.4.2**
 
 - Lưu gọn hơn: màn lưu chỉ còn nội dung và hai nút Lưu, Lưu & nhắc. Tiêu đề, nhóm, hồ sơ, tag, mẫu nằm trong Thêm thông tin.
+- Ghi nhớ tạm: khi bấm Lưu & nhắc, chọn Lưu tạm đến khi hoàn thành. Xong việc thì bấm Đã hoàn thành, ghi nhớ vào Thùng rác và hoàn tác được. App không tự xóa, dù đã nhắc hết lượt. Không chọn gì thì vẫn là lưu lâu dài.
 - Hướng dẫn một trang khi cài lần đầu, xem lại được trong Cài đặt.
 - Tổng quan có ô tìm và bốn nút ghi nhanh ở trên cùng, từng mục thu gọn hoặc ẩn được.
 - Hồ sơ: gom nhiều ghi nhớ về một việc, ví dụ một chiếc xe hay một chuyến đi.
