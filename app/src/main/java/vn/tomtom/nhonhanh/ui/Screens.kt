@@ -46,6 +46,7 @@ fun Main(app: App, open: MutableState<String?>) {
         if (l.size > 1 && l[0] == app.book) l.drop(1).toMutableStateList() else mutableStateListOf("home") })) { if (app.prefs.greet) mutableStateListOf("home", "guide") else mutableStateListOf("home") }
     val ctx = LocalContext.current
     var say by remember { mutableStateOf<Say?>(null) }
+    var planned by remember { mutableStateOf<vn.tomtom.nhonhanh.core.Plan?>(null) }   // lịch vừa hẹn cùng lúc lưu, chỉ để báo lại
     val scope = rememberCoroutineScope()
     fun go(r: String) { if (stack.last() != r) stack.add(r) }
     // Giữ bộ lọc, chỗ cuộn của từng màn khi mở chi tiết rồi quay lại.
@@ -89,7 +90,7 @@ fun Main(app: App, open: MutableState<String?>) {
             if (o.state != SaveState.FAILED) stack.filter { it.startsWith(mine) }.forEach { leave(it) }
             if (o.state == SaveState.EMPTY) continue
             val ok = o.state == SaveState.DONE
-            say = if (ok) Say("Đã lưu ghi nhớ đang viết", "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields); Unit })
+            say = if (ok) Say("Đã lưu ghi nhớ đang viết" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""), "Xem" to { go("note:${o.saved}") }) else Say("Chưa lưu được ghi nhớ đang viết. Nội dung vẫn còn.", "Thử lại" to { app.save(o.draft, o.title, o.body, o.tags, fields = o.fields, plan = o.plan); Unit })
             if (arg[0] !in TABS) toast(ctx, say!!.text)
         }
     }
@@ -97,7 +98,7 @@ fun Main(app: App, open: MutableState<String?>) {
     // Nền và màu chữ mặc định đặt một chỗ cho mọi màn, nếu không chữ sẽ đen trên nền tối.
     val opened = remember { r }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { Appear(r == opened) { holder.SaveableStateProvider(r) { when (arg[0]) {
-        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> leave(r); val top = stack.last().substringBefore(':'); if (top in TABS) say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, "Đã lưu") }, onClose = { leave(r) }) }
+        "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> val done = planned?.let { "Đã lưu, sẽ nhắc ${whenText(it)}" } ?: "Đã lưu"; planned = null; leave(r); val top = stack.last().substringBefore(':'); if (top in TABS) say = Say(done, "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, done) }, onPlan = { planned = it }, onClose = { leave(r) }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
         "guide" -> { val first = remember { app.prefs.greet }; Guide(first, { app.prefs.welcomed(); leave(r); create("note") }) { app.prefs.welcomed(); leave(r) } }

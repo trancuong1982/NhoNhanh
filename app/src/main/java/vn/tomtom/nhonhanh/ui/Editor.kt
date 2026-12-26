@@ -56,7 +56,7 @@ private data class Typed(val title: String, val body: String, val tags: String, 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, note: String? = null, onSaved: (String) -> Unit, onClose: () -> Unit) {
+fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, note: String? = null, onPlan: (vn.tomtom.nhonhanh.core.Plan) -> Unit = {}, onSaved: (String) -> Unit, onClose: () -> Unit) {
     val repo = app.repo
     // Nhận từ app khác khi đang bật khóa: chỉ cho thêm mới, không để lộ gì của sổ cũ.
     val bare = shared && app.lock.on
@@ -181,7 +181,16 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
 
     /** Cất chữ đang gõ trước rồi mới đổi mẫu, để không ô nào vừa điền bị bỏ sót. */
     fun form(f: Form?) { val v = Typed(title, body, tags, fields, taken); ui.launch { repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); repo.form(id, f) } }
-    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields, taken) } }
+    // Lần Lưu & nhắc vừa rồi hỏng thì bấm Lưu lại vẫn còn lịch đã chọn.
+    var wish by remember(id) { mutableStateOf<vn.tomtom.nhonhanh.core.Plan?>(null) }
+    var alarm by rememberSaveable(id) { mutableStateOf(false) }
+    fun save(plan: vn.tomtom.nhonhanh.core.Plan? = wish) { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields, taken, plan) } }
+    /** Chưa có gì để lưu thì báo ngay, không mời chọn giờ rồi mới báo. */
+    fun saveAndRemind() {
+        if (!loaded || lock) return
+        if (title.isBlank() && body.isBlank() && full?.files.isNullOrEmpty() && intake.isEmpty() && fields.values.all { it.isBlank() }) { error = "Chưa có gì để lưu"; return }
+        error = null; focusing.clearFocus(); alarm = true
+    }
     LaunchedEffect(op?.no) { slow = false; if (op != null) { delay(3000); slow = true } }
     // Nhận kết quả của đúng lần lưu này. Màn đã đổi thì hàm này không còn chạy, và Main nhận thay mà không đóng màn nào.
     LaunchedEffect(op?.no, op?.state) {
@@ -196,11 +205,12 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 closing = true
                 val bad = left.count { it.state == Intake.FAILED }
                 if (bad > 0) toast(ctx, "Đã lưu, nhưng $bad trên ${left.size} tệp chưa chép được. Mở ghi nhớ để chọn lại.")
-                else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh")
+                else if (shared) toast(ctx, "Đã lưu vào Nhớ Nhanh" + (o.plan?.let { ", sẽ nhắc ${whenText(it)}" } ?: ""))
+                o.plan?.let(onPlan)
                 onSaved(o.saved!!)
             }
             SaveState.EMPTY -> if (app.take(o)) error = "Chưa có gì để lưu"
-            SaveState.FAILED -> if (app.take(o)) error = "Chưa lưu được. Nội dung vẫn còn ở đây, hãy kiểm tra dung lượng máy rồi bấm Lưu lại."
+            SaveState.FAILED -> if (app.take(o)) { wish = o.plan; error = "Chưa lưu được. Nội dung vẫn còn ở đây, hãy kiểm tra dung lượng máy rồi bấm Lưu lại." + if (o.plan != null) " Giờ nhắc đã chọn vẫn được giữ." else "" }
         }
     }
     fun leave() {
@@ -228,6 +238,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     if (filing) FileIntoDialog(app, listOf(id), { filing = false })
     // Lịch nhắc nằm sẵn trong nháp, chỉ bắt đầu chạy khi đã bấm Lưu.
     if (planning) full?.let { f -> PlanDialog(app, f) { planning = false } }
+    // Chọn giờ trước khi lưu. Quay lại thì chưa có gì được lưu hay hẹn, nội dung đang nhập còn nguyên.
+    if (alarm && loaded) full?.let { f -> PlanDialog(app, f, save = { save(it) }) { alarm = false } }
     if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
     Scaffold(
@@ -243,8 +255,17 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                     if (pending > 0) Text(if (waiting) "Đã lưu chữ, đang chép nốt $pending tệp. Đừng đóng app." else "Đang chép ${intake.size - pending}/${intake.size} tệp", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     error?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
                     if (saving && slow && !waiting) Text("Máy đang ghi chậm. Nội dung đã được giữ" + if (shared) "." else ", có thể quay lại, lưu xong app sẽ báo.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button({ save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp)) {
-                        Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+                        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                        val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp)
+                        if (isNew) FilledTonalButton({ saveAndRemind() }, m, enabled = loaded && !lock, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                            // Chữ rất lớn thì nhường chỗ của hình chuông cho chữ.
+                            if (!big) { Icon(Ic.bell, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+                            Text("Lưu & nhắc", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Button({ save() }, m.semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)
+                        }
                     }
                 }
             }

@@ -2,8 +2,9 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Đây là bản ứng viên để thử, chưa phải bản chính thức.** Hãy sao lưu trước khi cài.
 
-**Sửa so với 0.6.0-rc1**
+**Mới và sửa so với 0.6.0-rc1**
 
+- Màn lưu có hai nút: Lưu, và Lưu & nhắc để lưu rồi hẹn giờ xem lại trong một lần.
 - Sửa ghi nhớ cũ rồi thêm hoặc bớt hồ sơ: thay đổi được lưu đúng. Bỏ nháp thì hồ sơ giữ nguyên.
 - Tìm tag và tạo tag mới là hai chỗ riêng, chữ dùng để tìm không còn thành tag.
 - Thư viện lọc theo ngày tự tính lại khi qua nửa đêm, đổi múi giờ hoặc quay lại app.

@@ -56,7 +56,7 @@ class GiaoDienTest {
     @Test fun nutLuuKhongBiCheOMoiCo() {
         val id = runBlocking { app.repo.newDraft(body = "Bảng giá mâm lốp Pajero rất dài để thử xuống dòng nhiều lần trên màn hình hẹp") }
         val dat = khung { Editor(app, id, onSaved = {}, onClose = {}) }
-        moi.forEach { co -> dat(co); ui.waitUntil(10_000) { ui.onAllNodesWithText("Lưu").fetchSemanticsNodes().isNotEmpty() }; kiem(co, "Lưu"); if (co == Co(360, 2f, true)) chup("20-soan-360-chu-200") }
+        moi.forEach { co -> dat(co); ui.waitUntil(10_000) { ui.onAllNodesWithText("Lưu").fetchSemanticsNodes().isNotEmpty() }; kiem(co, "Lưu"); kiem(co, "Lưu & nhắc"); if (co == Co(360, 2f, true)) chup("20-soan-360-chu-200") }
         runBlocking { app.repo.discard(id) }
     }
     @Test fun nutDungKhongBiCheOMoiCo() {

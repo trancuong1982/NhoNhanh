@@ -121,7 +121,7 @@ fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, close: () -> Unit) {
+fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: ((Plan) -> Unit)? = null, close: () -> Unit) {
     val ctx = LocalContext.current
     val old = f.reminder?.plan
     fun nine(d: LocalDate) = d.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -131,7 +131,7 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, close: 
     var at by remember { mutableStateOf(first ?: old?.at) }
     var rep by remember { mutableStateOf(old?.repeat ?: Repeat.NONE) }
     fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-    AlertDialog(onDismissRequest = close, title = { Text(if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Lưu & nhắc" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             NotifyBanner(app)
             Text(at?.let { moment(it) } ?: "Chọn lúc cần xem lại", style = MaterialTheme.typography.titleMedium)
@@ -154,15 +154,16 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, close: 
         TextButton({
             val t = at!!
             if (t <= System.currentTimeMillis()) toast(ctx, "Thời điểm này đã qua, hãy chọn lúc khác")
+            else if (save != null) { close(); save(if (old != null && t == old.at && rep == old.repeat) old else Plan(t, rep, t)) }
             else {
                 // Mở ra rồi lưu mà không đổi gì thì giữ nguyên giờ gốc của chuỗi lặp.
                 app.scope.launch { app.repo.remind(f.note.id, if (old != null && t == old.at && rep == old.repeat) old.seen() else Plan(t, rep, t)) }; close()
             }
-        }, enabled = at != null) { Text("Lưu nhắc") }
+        }, enabled = at != null) { Text(if (save != null) "Lưu & nhắc" else "Lưu nhắc") }
     }, dismissButton = {
         Row {
-            if (old != null) TextButton({ app.scope.launch { app.repo.remind(f.note.id, null) }; close() }) { Text("Tắt nhắc") }
-            TextButton(close) { Text("Đóng") }
+            if (old != null && save == null) TextButton({ app.scope.launch { app.repo.remind(f.note.id, null) }; close() }) { Text("Tắt nhắc") }
+            TextButton(close) { Text(if (save != null) "Quay lại" else "Đóng") }
         }
     })
 }

@@ -24,6 +24,11 @@ c = min((c for t, d, k, c, _ in nodes() if c[1] > y + 60 and ("ảnh" in t.lower
 # Bàn phím thật đang mở thì nút Lưu vẫn nằm trên bàn phím và bấm được ngay.
 home(); cham("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(2); assert "mInputShown=true" in sh("dumpsys input_method"), "bấm Ghi chú mà bàn phím chưa mở"
 sh("input text ghi_nhanh_khi_ban_phim_mo"); dem += 1; time.sleep(1); shot("tt-4-ban-phim"); assert "mInputShown=true" in sh("dumpsys input_method"); cham("Lưu"); wait("Đã lưu"); wait("Ghi tiếp"); het("ghi một ghi chú chữ", 3)
+# Lưu & nhắc: bàn phím đang mở vẫn thấy cả hai nút; quay lại thì chữ còn nguyên; xác nhận thì có đúng một báo thức, sau khi khởi động lại app vẫn còn.
+home(); cham("Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(1.5); sh("input text gia_han_bao_hiem"); dem += 1; time.sleep(1); shot("tt-5-luu-va-nhac"); assert find("Lưu") and find("Lưu & nhắc"), texts()
+tap("Lưu & nhắc"); tap("Sáng mai 9:00"); tap("Quay lại"); wait("gia_han_bao_hiem"); assert P + ".FIRE" not in sh("dumpsys alarm") and "nhonhanh.FIRE" not in sh("dumpsys alarm"), "hủy mà vẫn hẹn"
+cham("Lưu & nhắc"); shot("tt-6-chon-gio"); cham("Sáng mai 9:00"); cham("Lưu & nhắc"); wait("Đã lưu, sẽ nhắc Ngày mai, 09:00"); shot("tt-7-da-luu-va-nhac"); het("ghi chú kèm hẹn nhắc", 5)
+home(); tap("Nhắc lại"); wait("Sắp tới"); assert texts().count("gia_han_bao_hiem") == 1, texts()
 # Cỡ chữ 200% thật của máy: bốn mục dưới cùng, nút Lưu và nút Thêm tệp vẫn thấy và bấm được. In cây trợ năng, là thứ TalkBack đọc.
 sh("settings put system font_scale 2.0"); time.sleep(3)
 for m in ("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại"):

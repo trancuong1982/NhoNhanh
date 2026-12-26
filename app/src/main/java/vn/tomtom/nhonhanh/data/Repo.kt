@@ -115,7 +115,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
      * Lưu nháp trong một giao dịch: hoặc đổi hết, hoặc không đổi gì. Trả về id ghi nhớ đã lưu, null nếu chưa có gì để lưu.
      * Bấm nhiều lần vẫn là một bản ghi vì cùng một id.
      */
-    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap()): String? = editing {
+    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap(), plan: Plan? = null): String? = editing {
         var dropped = emptyList<String>()
         val out = blobLock.withLock {
             val r = db.withTransaction {
@@ -130,6 +130,8 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 if (p == null) {
                     dao.update(d.note.copy(title = t, body = b, url = url, state = "saved", parentId = null,
                         createdAt = if (d.note.state == "draft") now() else d.note.createdAt, updatedAt = now()))
+                    // Ghi nhớ và lịch nhắc vào cùng một giao dịch. Mỗi ghi nhớ chỉ có một lịch, nên lưu lại không sinh lịch thứ hai. Báo thức chỉ được hẹn sau khi giao dịch này xong.
+                    if (plan != null) dao.put(Reminder.of(id, plan))
                     index(id)
                     return@withTransaction id
                 }

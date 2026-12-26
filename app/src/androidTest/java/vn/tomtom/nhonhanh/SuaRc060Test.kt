@@ -140,7 +140,7 @@ class SuaRc060Test {
     }
     @Test fun anhChuaDatTenHienNhanTuChuTrongAnh() {
         val (a, b, c) = runBlocking {
-            fun suspendAnh(t: String) = tep("$t.png", anh(t)); val l = listOf("Hóa đơn tiền điện", "Đơn thuốc An Bình", "").map { t -> r.newDraft().also { r.attach(it, suspendAnh(t.ifEmpty { "trong" })).getOrThrow(); r.save(it, "", "") } }
+            val l = listOf("Hóa đơn tiền điện", "Đơn thuốc An Bình", "").map { t -> r.newDraft().also { r.attach(it, t.ifEmpty { "trong" }.let { n -> tep("$n.png", anh(n)) }).getOrThrow(); r.save(it, "", "") } }
             app.reader.drain(); l.forEachIndexed { i, id -> r.machineText(r.dao.get(id)!!.files[0].id, 0, "ocr", listOf("9:41 4G\nHóa đơn tiền điện tháng 11", "Đơn thuốc phòng khám An Bình", "")[i], null) }; Triple(l[0], l[1], l[2]) }
         man("lib"); cho("Ảnh “Hóa đơn tiền điện tháng 11”"); cho("Ảnh “Đơn thuốc phòng khám An Bình”"); cho("Ảnh chưa đặt tên"); chup("89-nhan-anh")
         listOf(a, b, c).forEach { assertEquals("không ghi vào tiêu đề", "", runBlocking { r.dao.get(it)!!.note.title }) }
@@ -154,4 +154,35 @@ class SuaRc060Test {
         man("do:find"); cho("Bộ lọc"); ui.onNode(hasSetTextAction()).performTextInput("QX778891"); cho("1 kết quả khớp đủ, 1 chỉ trùng một phần"); cho("Chỉ trùng một phần số, mã"); assertFalse("serial đảo số không được lẫn vào", co("hoa-don-2.pdf")); chup("79-serial-gan-giong")
         ui.onNodeWithText("hoa-don-1.pdf").performClick(); cho("Trang 2 trên 3"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("1 kết quả khớp đủ"); ui.onNode(hasSetTextAction()).performTextReplacement("QX778819"); cho("1 kết quả"); ui.onNodeWithText("hoa-don-2.pdf").performClick(); cho("Trang 2 trên 3")
     }
+
+    // ---- Lưu & nhắc ----
+
+    private fun soLan(ten: String) = runBlocking { r.dao.active().first().count { it.name == ten } }
+    @Test fun luuVaNhacMotLuong() {
+        man("do:note"); cho("Lưu & nhắc"); ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Chưa có gì để lưu"); assertFalse("chưa có nội dung thì không hỏi giờ", co("Sáng mai 9:00"))
+        ui.onNode(hasSetTextAction()).performTextInput("Gia hạn bảo hiểm xe"); ui.waitForIdle(); ui.chamKhiYen("Lưu & nhắc"); cho("Sáng mai 9:00"); listOf("Sau 1 giờ", "Tuần sau", "Chọn ngày giờ").forEach { cho(it) }; chup("8a-luu-va-nhac")
+        // Hủy: chữ còn nguyên, chưa lưu, chưa có lịch.
+        ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Quay lại").performClick(); ui.waitForIdle(); ui.onNode(hasSetTextAction()).assertTextContains("Gia hạn bảo hiểm xe"); assertEquals(0, soLan("Gia hạn bảo hiểm xe")); assertTrue(runBlocking { r.dao.reminded().isEmpty() })
+        ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Sáng mai 9:00"); ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNode(hasText("Lưu & nhắc") and hasClickAction() and hasAnyAncestor(isDialog())).performClick(); cho("Đã lưu, sẽ nhắc Ngày mai, 09:00"); chup("8b-da-luu-va-nhac")
+        val f = runBlocking { r.dao.active().first().single() }; assertEquals("Gia hạn bảo hiểm xe", f.name); assertEquals(LocalDate.now().plusDays(1).atTime(9, 0), java.time.Instant.ofEpochMilli(f.reminder!!.at!!).atZone(ZoneId.systemDefault()).toLocalDateTime()); ui.waitUntil(5000) { app.remind.scheduled(f.note.id) }; assertEquals(1, runBlocking { r.dao.reminded().size }); assertTrue(runBlocking { r.dao.drafts().first().isEmpty() })
+    }
+    /** Ảnh, ảnh màn hình, PDF, ghi âm và nội dung chia sẻ, kể cả khi app đang khóa: cùng một đường. */
+    @Test fun luuVaNhacVoiMoiLoaiTep() {
+        val wav = ByteArrayOutputStream().also { o -> val n = 16000; fun le(v: Int, b: Int) { repeat(b) { o.write(v shr (8 * it) and 255) } }; o.write("RIFF".toByteArray()); le(36 + n * 2, 4); o.write("WAVEfmt ".toByteArray()); le(16, 4); le(1, 2); le(1, 2); le(16000, 4); le(32000, 4); le(2, 2); le(16, 2); o.write("data".toByteArray()); le(n * 2, 4); repeat(n) { le((it % 50) * 100, 2) } }.toByteArray()
+        var id by mutableStateOf(""); var chung by mutableStateOf(false); var xong by mutableStateOf<String?>(null)
+        ui.moManThat { NhoTheme { if (id.isNotEmpty() && xong == null) key(id) { Editor(app, id, shared = chung, onSaved = { xong = it }, onClose = {}) } } }
+        val loai = listOf("anh.png" to anh("Hoa don"), "Screenshot_1.png" to anh("Bao gia"), "tai-lieu.pdf" to pdf("Trang 1"), "ghi-am.wav" to wav, "chia-se.png" to anh("Zalo"), "khoa.png" to anh("Khoa")); val da = ArrayList<String>()
+        try { loai.forEachIndexed { i, (ten, b) -> val khoa = ten == "khoa.png"; ui.runOnUiThread { app.lock.set(khoa); if (khoa) app.lock.unlocked() }; val n = runBlocking { r.newDraft(source = if (i >= 4) "Zalo" else "").also { r.attach(it, tep(ten, b)).getOrThrow() } }; ui.runOnUiThread { chung = i >= 4; id = n; xong = null }
+            cho("Lưu & nhắc"); ui.chamKhiYen("Lưu & nhắc"); cho("Sau 1 giờ"); ui.onNodeWithText("Sau 1 giờ").performClick(); ui.onNode(hasText("Lưu & nhắc") and hasClickAction() and hasAnyAncestor(isDialog())).performClick(); ui.waitUntil(15_000) { xong == n }; ui.waitUntil(5000) { app.remind.scheduled(n) }; runBlocking { r.dao.get(n)!! }.let { assertEquals("saved", it.note.state); assertEquals(1, it.files.size); assertNotNull(it.reminder) }; da += n }
+        } finally { ui.runOnUiThread { app.lock.set(false); app.lock.unlocked() } }
+        assertEquals("mỗi tệp đúng một ghi nhớ và một lịch", da.toSet(), runBlocking { r.dao.active().first().map { it.note.id }.toSet() }); assertEquals(da.size, runBlocking { r.dao.reminded().size })
+    }
+    /** Bấm dồn không sinh ghi nhớ hay lịch thứ hai; lưu hỏng thì chưa hẹn gì, thử lại vẫn còn giờ đã chọn. */
+    @Test fun luuVaNhacKhongTrungVaLuuHongThiChuaHen() {
+        val t = System.currentTimeMillis() + 7_200_000; val p = Plan(t, Repeat.NONE, t); val a = runBlocking { r.newDraft(body = "bấm dồn") }; assertTrue(app.save(a, "", "bấm dồn", "", plan = p)); repeat(5) { assertFalse(app.save(a, "", "bấm dồn", "", plan = p)) }; ui.waitUntil(8000) { app.saves.value[a]?.state == SaveState.DONE }; app.take(app.saves.value[a]!!); assertEquals(1, soLan("bấm dồn")); assertEquals(1, runBlocking { r.dao.reminded().size })
+        val b = runBlocking { r.newDraft(body = "lưu lỗi") }; man("edit:$b:"); cho("lưu lỗi"); app.saves.value = mapOf(b to SaveOp(-1, b, "", "lưu lỗi", "", false, SaveState.FAILED, plan = p)); cho("Giờ nhắc đã chọn vẫn được giữ"); assertFalse(app.remind.scheduled(b)); assertNull(runBlocking { r.dao.get(b)!!.reminder })
+        ui.chamKhiYen("Lưu"); cho("Đã lưu, sẽ nhắc"); assertEquals(t, runBlocking { r.dao.get(b)!!.reminder!!.at }); ui.waitUntil(5000) { app.remind.scheduled(b) }
+        val c = runBlocking { r.newDraft() }; app.save(c, "", "", "", plan = p); ui.waitUntil(8000) { app.saves.value[c]?.state == SaveState.EMPTY || app.saves.value[c] == null }; assertNull("nháp trống thì không có lịch", runBlocking { r.dao.get(c)?.reminder })
+    }
+    @Test fun suaGhiNhoCuKhongCoNutLuuVaNhac() { val a = runBlocking { ghi("Ghi nhớ cũ") }; man("note:$a"); cho("Sửa"); ui.onNodeWithText("Sửa").performClick(); cho("Sửa ghi nhớ"); ui.onNodeWithText("Lưu & nhắc").assertDoesNotExist(); ui.onNodeWithText("Lưu").assertIsDisplayed() }
 }

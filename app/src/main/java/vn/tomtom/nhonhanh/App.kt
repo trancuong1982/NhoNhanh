@@ -17,7 +17,9 @@ import vn.tomtom.nhonhanh.data.Repo
 enum class SaveState { SAVING, DONE, EMPTY, FAILED }
 
 /** Một lần bấm Lưu: mang số riêng và giữ đúng nội dung tại lúc bấm. Sống ngoài màn hình nên màn nào đang mở cũng không ảnh hưởng. */
-data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null, val fields: Map<String, String>? = null) {
+data class SaveOp(val no: Long, val draft: String, val title: String, val body: String, val tags: String, val shared: Boolean, val state: SaveState = SaveState.SAVING, val saved: String? = null, val fields: Map<String, String>? = null,
+    /** Lịch nhắc chọn cùng lúc với bấm Lưu & nhắc. Đi theo lần lưu này để lưu hỏng rồi thử lại vẫn còn. */
+    val plan: vn.tomtom.nhonhanh.core.Plan? = null) {
     val busy get() = state == SaveState.SAVING || state == SaveState.DONE
 }
 
@@ -73,13 +75,13 @@ class App : Application() {
     val saves = MutableStateFlow<Map<String, SaveOp>>(emptyMap())
     private val count = java.util.concurrent.atomic.AtomicLong()
     /** Trả về false nếu nháp này đang được lưu: bấm đôi không tạo lần lưu thứ hai. */
-    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null, taken: Map<String, vn.tomtom.nhonhanh.core.Fact> = emptyMap()): Boolean {
-        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields); var mine = false
+    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null, taken: Map<String, vn.tomtom.nhonhanh.core.Fact> = emptyMap(), plan: vn.tomtom.nhonhanh.core.Plan? = null): Boolean {
+        val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields, plan = plan); var mine = false
         saves.update { m -> mine = m[draft]?.busy != true; if (mine) m + (draft to op) else m }
         if (!mine) return false
         scope.launch {
             // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
-            val r = runCatching { repo.typing(draft, title, body, tags, fields, taken); repo.save(draft, title, body, tags, fields, taken) }
+            val r = runCatching { repo.typing(draft, title, body, tags, fields, taken); repo.save(draft, title, body, tags, fields, taken, plan) }
             val id = r.getOrNull()
             saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = if (r.isFailure) SaveState.FAILED else if (id == null) SaveState.EMPTY else SaveState.DONE, saved = id)) else m }
         }
