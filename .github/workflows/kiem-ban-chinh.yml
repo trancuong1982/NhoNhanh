@@ -116,7 +116,7 @@ jobs:
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
       - if: ${{ always() && matrix.ten == 'chup-man' }}
-        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'chia-se-anh.png' || true
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

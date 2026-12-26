@@ -30,10 +30,8 @@ def khung():
     return f"{g(r'Total frames rendered: (.+)')} khung, trễ {g(r'Janky frames: (.+)')}, p50 {g(r'50th percentile: (.+)')}, p95 {g(r'95th percentile: (.+)')}"
 def doc_chu(ten):
     """CPU của app khi nhận một ảnh chia sẻ, lưu và đọc chữ trong ảnh."""
-    i = re.search(r"_id=(\d+)", sh("content query --uri content://media/external/images/media --projection _id"))
-    if not i: print("DO không có ảnh để đo đọc chữ", flush=True); return
-    home(); p, a = cpu(); sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://media/external/images/media/{i[1]} --grant-read-uri-permission -n {P}/vn.tomtom.nhonhanh.ShareActivity")
-    tap("Lưu"); time.sleep(25); q, b = cpu(); print(f"DO {ten}: CPU khi lưu và đọc chữ một ảnh {(b - a) if p == q else 'không đo được'} ms", flush=True)
+    home(); them_tep(); time.sleep(2); p, a = cpu(); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); tap("Lưu"); wait("Đã lưu"); time.sleep(20); q, b = cpu(); assert p == q; home(); tap("Tìm kiếm"); typ(0, "778899"); wait("Chữ trong ảnh", False)
+    print(f"DO {ten}: CPU khi thêm, lưu và đọc chữ một ảnh {b - a} ms, đọc đúng chữ", flush=True)
 def cpu():
     p = sh(f"pidof {P}").strip(); x = sh(f"cat /proc/{p}/stat").rsplit(")", 1)[1].split(); return p, (int(x[11]) + int(x[12])) * 10
 def pss(): return int(re.search(r"TOTAL PSS:\s+(\d+)", sh(f"dumpsys meminfo {P}"))[1]) / 1024
@@ -47,8 +45,13 @@ def do(ten):
     sh("input keyevent 3"); time.sleep(20); p, a = cpu(); time.sleep(300); q, b = cpu(); assert p == q
     lam = [x.strip() for x in sh("dumpsys power").splitlines() if P in x and "WAKE_LOCK" in x]; hen = [x for x in sh("dumpsys alarm").splitlines() if P in x and "tag=" in x and "walarm" in x]
     print(f"DO {ten}: mở nguội {LAN} lần {moc(l)} | mở lại {LAN} lần {moc(w)} | cuộn Thư viện: {kh} | bộ nhớ: Tổng quan {r:.0f} MB, sau khi cuộn Thư viện {r2:.0f} MB, sau khi tìm {r3:.0f} MB | chạy nền 5 phút: CPU {b-a} ms, giữ máy thức {len(lam)}, hẹn báo thức {len(hen)}, dòng mạng {len(mang())}", flush=True); doc_chu(ten)
+if os.environ.get("CHI_DOC"):   # chỉ đo CPU lúc đọc chữ
+    chuan_bi(); adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary")
+    for ten, f in (("cũ", 1), ("mới", 2)) * 4:
+        adb("uninstall", P, ok=False); adb("install", sys.argv[f]); home(); time.sleep(6); doc_chu(ten)
+    khong_dung(); print("DO DOC CHU: XONG"); sys.exit()
 def cai_cu(): adb("uninstall", P, ok=False); adb("install", sys.argv[1]); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); bom()
-chuan_bi(); sh("mkdir -p /sdcard/Pictures"); adb("push", "/tmp/chu.png", "/sdcard/Pictures/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary")
+chuan_bi(); sh("mkdir -p /sdcard/Pictures"); adb("push", "/tmp/chu.png", "/sdcard/Download/chu.png"); sh("content call --method scan_volume --uri content://media --arg external_primary")
 for x in sys.argv[1:3]: print(f"DO dung lượng {os.path.basename(x)}: {os.path.getsize(x):,} byte", flush=True)
 cai_cu(); do("cũ, lượt 1"); shot("hn-cu")
 adb("install", "-r", sys.argv[2]); t = mo(); print(f"DO mới, lần mở đầu ngay sau khi nâng cấp {SO} ghi nhớ: {t} ms", flush=True); wait("Nhớ Nhanh"); time.sleep(60); do("mới, lượt 1"); shot("hn-moi")
