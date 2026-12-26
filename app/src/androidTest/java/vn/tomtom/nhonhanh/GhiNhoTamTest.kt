@@ -133,7 +133,7 @@ class GhiNhoTamTest {
         r.remind(a, p); assertTrue("đặt nhắc lại được", app.remind.scheduled(a)); r.trash(listOf(a)); assertFalse(app.remind.scheduled(a)); r.recover(a); assertFalse(app.remind.scheduled(a))
     }
     @Test fun giuGhiNhoVaDoiQuaLaiKhongMatGi() = runBlocking {
-        val now = System.currentTimeMillis(); val id = r.newDraft(); r.attach(id, anh("t2.png", "GIU LAI 9912")).getOrThrow(); r.save(id, "Vé gửi xe", "tầng hầm B2", "Xe", plan = Plan(now + 5 * H, Repeat.DAY, now + 5 * H), temp = true); val goc = f(id)
+        val now = System.currentTimeMillis(); val id = r.newDraft(); r.attach(id, anh("t2.png", "GIU LAI 9912")).getOrThrow(); r.save(id, "Vé gửi xe", "tầng hầm B2", "Xe", plan = Plan(now + 5 * H, Repeat.DAY, now + 5 * H), temp = true); doi(60_000) { !r.dao.hasUnread() }; val goc = f(id)   // máy đọc chữ xong rồi mới so từng chi tiết
         repeat(3) { r.mode(id, false); assertFalse(f(id).note.temp); r.mode(id, true); assertTrue(f(id).note.temp) }; assertEquals(goc, f(id)); assertTrue(app.remind.scheduled(id))
         val lui = r.keep(id)!!; val s = f(id); assertFalse(s.note.temp); assertNull(s.reminder); assertFalse(app.remind.scheduled(id)); assertFalse(trongRac(id)); assertEquals(goc.files, s.files); assertEquals(goc.note.body, s.note.body); assertNull("giữ rồi thì nút Hoàn thành hết tác dụng", r.finish(id))
         assertFalse(lui()); assertEquals(goc, f(id)); assertTrue(app.remind.scheduled(id))
