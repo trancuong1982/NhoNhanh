@@ -177,7 +177,7 @@ class ThongMinhMayTest {
         ui.onAllNodesWithText("Sao chép")[0].performScrollTo().performClick(); cho("Xác nhận và sao chép"); assertNotEquals("QX778899", dang()); ui.onNodeWithText("Xác nhận và sao chép").performClick(); ui.waitUntil(5000) { dang() == "QX778899" }; ui.onAllNodesWithText("Sao chép").onLast().performClick(); ui.waitUntil(5000) { dang() == "Mã két\n\nSerial QX778899" }
     }
     @Test fun chonNhomNgayTrenManSoan() {
-        val id = runBlocking { r.newDraft() }; ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nhóm ▾"); ui.onNode(hasSetTextAction()).performTextInput("đôi giày số 42"); ui.onNodeWithText("Nhóm ▾").performScrollTo().performClick(); cho("Thêm nhóm mới"); chup("64-chon-nhom")
+        val id = runBlocking { r.newDraft() }; ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Thêm thông tin"); ui.onNode(hasSetTextAction()).performTextInput("đôi giày số 42"); ui.onNodeWithText("Nhóm ▾").assertDoesNotExist(); ui.onNodeWithText("Thêm thông tin").performScrollTo().performClick(); cho("Nhóm ▾"); ui.onNodeWithText("Nhóm ▾").performScrollTo().performClick(); cho("Thêm nhóm mới"); chup("64-chon-nhom")
         ui.onNodeWithText("Mua sắm").performClick(); cho("Nhóm: Mua sắm"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; val f = runBlocking { r.dao.get(id)!! }; assertEquals("Mua sắm", runBlocking { r.dao.groups() }.first { it.id == f.note.collectionId }.name); assertEquals("đôi giày số 42", f.note.body)
         runBlocking { val a = r.addGroup("Đồ thử"); assertEquals("tên trùng thì dùng lại nhóm cũ", a, r.addGroup(" do thu ")); r.removeCollection(a, null) }
     }
@@ -192,8 +192,8 @@ class ThongMinhMayTest {
         val (id, nhap) = runBlocking { val a = ghi("Bảo hành máy lạnh phòng khách", "Gọi 0903 123 456\nHạn bảo hành: 25/12/2030\nSerial QX778899\nĐịa chỉ: 12 Lê Lợi, Quận 1", "Máy lạnh"); ghi("Máy lạnh phòng khách chảy nước", "", "Máy lạnh"); a to r.newDraft(body = "HONOR đặt hàng ở siêu thị, hóa đơn") }
         var co by mutableStateOf(moi[0]); var man by mutableStateOf(0)
         ui.moManThat { DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(co.w.dp, 640.dp)) then DeviceConfigurationOverride.FontScale(co.chu) then DeviceConfigurationOverride.DarkMode(co.toi)) { NhoTheme { key(man) { if (man == 0) Main(app, remember { mutableStateOf("note:$id") }) else Editor(app, nhap, onSaved = {}, onClose = {}) } } } }
-        for (m in 0..1) { man = m; moi.forEach { c -> co = c; ui.waitForIdle(); cho(if (m == 0) "Thông tin nhận ra" else "Nhóm ▾")
-            (if (m == 0) listOf("Gọi", "Tạo nhắc", "Có thể liên quan") else listOf("Tiêu đề, tag")).forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        for (m in 0..1) { man = m; moi.forEach { c -> co = c; ui.waitForIdle(); cho(if (m == 0) "Thông tin nhận ra" else "Thêm thông tin")
+            (if (m == 0) listOf("Gọi", "Tạo nhắc", "Có thể liên quan") else listOf("Thêm thông tin")).forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
             (if (m == 0) listOf("Sửa", "Nhắc lại", "Chia sẻ") else listOf("Lưu")).forEach { ui.onNodeWithText(it).assertIsDisplayed().assertHeightIsAtLeast(48.dp) }
             if (m == 0) ui.onNodeWithText("Gọi").performScrollTo()
             if (c in listOf(Co(384, 1f, false), Co(384, 1f, true), Co(360, 2f, false))) chup("6${6 + m}-${if (m == 0) "chi-tiet" else "soan"}-${c.w}-${(c.chu * 100).toInt()}${if (c.toi) "-toi" else ""}") } }

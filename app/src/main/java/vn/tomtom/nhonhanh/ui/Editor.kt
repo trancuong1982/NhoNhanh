@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -78,6 +79,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     var taken by remember(id) { mutableStateOf(emptyMap<String, Fact>()) }
     var kept by remember(id) { mutableStateOf(Typed("", "", "", emptyMap())) }
     var talking by remember { mutableStateOf(false) }
+    var filing by remember { mutableStateOf(false) }
+    var planning by remember { mutableStateOf(false) }
     val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
     // Việc lưu thuộc về nháp, không thuộc về màn hình: dựng lại màn hay mở màn khác vẫn thấy đúng trạng thái.
     val op = app.saves.collectAsState().value[id]
@@ -129,7 +132,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         tags = f.tags.joinToString(", ") { it.name }
         fields = f.fields.associate { it.key to it.value }
         kept = Typed(title, body, tags, fields)
-        details = details || title.isNotEmpty() || tags.isNotEmpty()
+        // Ghi nhớ mới luôn mở gọn: chỉ cần nội dung và nút Lưu. Sửa ghi nhớ cũ thì thấy ngay phần đã điền.
+        details = details || !isNew && (title.isNotEmpty() || tags.isNotEmpty())
         loaded = true
         if (!started) {
             started = true
@@ -217,12 +221,15 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         }) { Text("Lưu nháp") } },
         dismissButton = { TextButton({ asking = false; closing = true; app.scope.launch { repo.discard(id) }; onClose() }) { Text("Bỏ") } })
 
+    if (filing) FileIntoDialog(app, listOf(id), { filing = false })
+    // Lịch nhắc nằm sẵn trong nháp, chỉ bắt đầu chạy khi đã bấm Lưu.
+    if (planning) full?.let { f -> PlanDialog(app, f) { planning = false } }
     if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
     Scaffold(
         topBar = {
             Row(Modifier.statusBarsPadding().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isNew) "Lưu nhanh" else "Sửa ghi nhớ", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Title(if (isNew) "Lưu nhanh" else "Sửa ghi nhớ", Modifier.weight(1f))
                 IconBtn(Ic.close, "Đóng") { leave() }
             }
         },
@@ -241,54 +248,92 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     ) { pad ->
         if (loaded) Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             if (note != null) Notice(note)
-            if (shared && full?.note?.source?.isNotEmpty() == true) Text("Nhận từ ${full!!.note.source}", color = MaterialTheme.colorScheme.onSurfaceVariant)
             val files = full?.files.orEmpty()
-            if (files.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                files.forEach { a ->
-                    Column(Modifier.width(112.dp)) {
+            val coming = intake.filter { it.state == Intake.WAITING }
+            val from = full?.note?.source?.takeIf { shared && it.isNotEmpty() }
+            if (files.isNotEmpty() || coming.isNotEmpty() || from != null) Text(listOfNotNull(countFiles(files, coming.size), from?.let { "nhận từ $it" }).joinToString(", ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            // Bản ghi âm nghe thử được ngay trước khi lưu.
+            val sounds = files.filter { it.isAudio }; val looks = files.filter { !it.isAudio }
+            sounds.forEach { a -> key(a.id) { Column {
+                Player(app, a)
+                TextButton({ app.scope.launch { repo.detach(a) } }, enabled = !lock) { Text("Bỏ bản ghi này", Modifier.semantics { contentDescription = "Bỏ tệp ${a.name}" }) }
+            } } }
+            // Một ảnh thì xem to, nhiều ảnh thì xếp hàng. Mỗi tệp tự nói đang chép, đang đọc chữ hay đã xong.
+            val side = if (looks.size == 1 && coming.isEmpty() && !looks[0].let { !it.isImage && !it.isPdf }) 200.dp else 112.dp
+            if (looks.isNotEmpty() || coming.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                looks.forEach { a ->
+                    Column(Modifier.width(side)) {
                         Box {
-                            Thumb(app, a, iconOf(a), Modifier.size(112.dp))
+                            Thumb(app, a, iconOf(a), Modifier.size(side))
                             FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp), enabled = !lock) {
                                 Icon(Ic.close, "Bỏ tệp ${a.name}", Modifier.size(18.dp))
                             }
                         }
                         Text(a.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        stateOf(a)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
+                coming.forEach { c -> key(c.id) {
+                    Column(Modifier.width(112.dp)) {
+                        Surface(Modifier.size(112.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp)) } }
+                        Text(c.name ?: "Tệp thứ ${c.position + 1}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Đang chép", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } }
             }
             Missing(app, id, intake)
             if (!bare) same.firstOrNull()?.let { Notice("Tệp này đã có trong ghi nhớ “${it.name}”. Vẫn lưu mới được, máy chỉ giữ một bản tệp.") }
+            if (isNew && !details && sounds.isNotEmpty()) OutlinedTextField(title, { if (!lock) title = it }, Modifier.fillMaxWidth(), readOnly = lock, singleLine = true, label = { Text("Tên bản ghi (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
             OutlinedTextField(body, { if (!lock) body = it }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = lock, label = { Text("Nội dung, mô tả hoặc link") }, minLines = 5, shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest))
             // Bấm Ghi chú là gõ được ngay, không phải chạm thêm vào ô.
             LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
             // Sáu công cụ trong một khối: chữ thường thì một hàng, chữ lớn thì tự chia hàng.
             Tools(!lock, listOf(
-                Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.PURPLE, "Nói") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.TEAL, "Chọn ảnh") { pickImages() },
+                Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.PURPLE, "Nói thành chữ") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.TEAL, "Chọn ảnh") { pickImages() },
                 Tool(Ic.file, Hue.GREEN, "Thêm tệp") { docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
-                FormChip(Form.of(full?.note?.template), !lock) { form(it) }
-                AssistChip({ details = !details }, { Text(if (details) "Thu gọn" else "Tiêu đề, tag") }, leadingIcon = { Icon(Ic.tag, null, Modifier.size(20.dp), tint = Hue.SLATE.ink()) })
-            }
             val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
-            if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Mọi thứ không bắt buộc nằm sau một nút. Đã chọn gì thì tóm tắt ngay dưới nút, không cần mở ra.
+            val groupName = collections.firstOrNull { it.id == full?.note?.collectionId }?.name?.takeIf { !bare }
+            val plan = full?.reminder?.plan?.takeIf { it.next != null && isNew }
+            Column {
+                AssistChip({ details = !details }, { Text(if (details) "Thu gọn thông tin" else "Thêm thông tin") }, leadingIcon = { Icon(Ic.tune, null, Modifier.size(20.dp)) }, trailingIcon = { Icon(if (details) Ic.down else Ic.next, null, Modifier.size(20.dp)) })
+                val chosen = if (details || bare) emptyList() else listOfNotNull(title.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Tiêu đề: $it" }, groupName?.let { "Nhóm: $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" }, Form.of(full?.note?.template)?.let { "Mẫu: ${it.label}" }, plan?.let { "Nhắc: ${whenText(it)}" })
+                chosen.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (details) {
+                OutlinedTextField(title, { if (!lock) title = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!bare) GroupChip(app, collections, full?.note?.collectionId, !lock) { g -> ui.launch { repo.move(listOf(id), g) } }
+                    FormChip(Form.of(full?.note?.template), !lock) { form(it) }
+                    if (!bare) FilterChip(held.isNotEmpty(), { filing = true }, { Text(if (held.isEmpty()) "Hồ sơ" else "Hồ sơ (${held.size})") }, enabled = !lock, leadingIcon = { Icon(Ic.folder, null, Modifier.size(18.dp)) })
+                    if (!bare && isNew) FilterChip(plan != null, { planning = true }, { Text(plan?.let { "Nhắc: ${whenText(it)}" } ?: "Nhắc lại") }, enabled = !lock, leadingIcon = { Icon(Ic.bell, null, Modifier.size(18.dp)) })
+                }
+                OutlinedTextField(tags, { if (!lock) tags = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
+            }
+            if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             full?.let { f -> FormFields(app, f, Form.of(f.note.template), title + "\n" + body, fields, taken, lock) { k, v, from -> fields = fields + (k to v); if (from != null) taken = taken + (k to from) else if (v.isBlank()) taken = taken - k } }
             if (!bare && isNew && !lock) Hints(app, full, title, body, collections, { form(it) }) { g, t, name ->
                 if (name != null) title = name
                 if (g != null) ui.launch { repo.move(listOf(id), g) }
                 if (t != null) tags = if (tags.isBlank()) t else tags.trimEnd(' ', ',') + ", " + t
             }
-            val chosen = listOfNotNull(title.takeIf { it.isNotBlank() }?.let { "Tiêu đề: $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" })
-            if (!details && !bare && chosen.isNotEmpty()) Text(chosen.joinToString(". "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (details) {
-                OutlinedTextField(title, { if (!lock) title = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tiêu đề (có thể để trống)") }, shape = RoundedCornerShape(16.dp))
-                OutlinedTextField(tags, { if (!lock) tags = it }, Modifier.fillMaxWidth(), readOnly = lock, label = { Text("Tag, cách nhau bằng dấu phẩy") }, shape = RoundedCornerShape(16.dp))
-                if (bare) Text("App đang bật khóa nên không hiện các nhóm đã có. Có thể xếp nhóm sau khi mở app.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
+}
+
+/** "2 ảnh, 1 PDF, đang chép 3 tệp". null khi chưa có tệp nào. */
+private fun countFiles(l: List<vn.tomtom.nhonhanh.data.Attachment>, coming: Int): String? = listOfNotNull(
+    l.count { it.isImage }.takeIf { it > 0 }?.let { "$it ảnh" }, l.count { it.isPdf }.takeIf { it > 0 }?.let { "$it PDF" }, l.count { it.isAudio }.takeIf { it > 0 }?.let { "$it bản ghi âm" },
+    l.count { !it.isImage && !it.isPdf && !it.isAudio }.takeIf { it > 0 }?.let { "$it tệp khác" }, coming.takeIf { it > 0 }?.let { "đang chép $it tệp" }).joinToString(", ").ifEmpty { null }
+
+/** Tệp đã nằm trong máy; dòng này chỉ nói việc đọc chữ tới đâu. */
+private fun stateOf(a: vn.tomtom.nhonhanh.data.Attachment): String? = if (!a.isImage && !a.isPdf) "Đã chép" else when (a.textState) {
+    vn.tomtom.nhonhanh.data.TextState.PENDING, vn.tomtom.nhonhanh.data.TextState.RUNNING -> "Đã chép, đang đọc chữ"
+    vn.tomtom.nhonhanh.data.TextState.FAILED -> "Đã chép, chưa đọc được chữ"
+    else -> "Đã chép và đọc chữ"
 }
 
 private class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val hue: Hue, val label: String, val run: () -> Unit)
@@ -327,7 +372,8 @@ private fun Hints(app: App, full: Full?, title: String, body: String, collection
     }
     val s = x ?: return
     if (s.title == null && s.collection == null && s.tags.isEmpty() && fit == null) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Một hàng nhỏ, vuốt ngang để xem hết, không đẩy các phần khác xuống.
+    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         s.title?.let { t -> SuggestionChip({ take(null, null, t); x = s.copy(title = null) }, { Text("Gợi ý tiêu đề: $t") }) }
         s.collection?.let { c -> SuggestionChip({ take(collections.firstOrNull { it.name == c }?.id, null, null); x = s.copy(collection = null) }, { Text("Gợi ý nhóm: $c") }) }
         fit?.let { m -> SuggestionChip({ fit = null; form(m) }, { Text("Gợi ý mẫu: ${m.label}") }) }

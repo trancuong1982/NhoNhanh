@@ -64,7 +64,7 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Ghi âm", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Title("Ghi âm", Modifier.weight(1f))
             if (!live) IconBtn(Ic.close, "Đóng") { back() }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -122,11 +122,14 @@ fun Talk(close: () -> Unit, use: (String) -> Unit) {
     LaunchedEffect(Unit) { if (ctx.checkSelfPermission(MIC) == PackageManager.PERMISSION_GRANTED) d.start() else ask.launch(MIC) }
     DisposableEffect(Unit) { onDispose { d.close() } }
     val s = st
+    var heard by remember(s) { mutableStateOf((s as? Dictate.State.Result)?.text.orEmpty()) }
     AlertDialog(onDismissRequest = close,
         title = { Text(when (s) { is Dictate.State.Listening -> "Đang nghe"; is Dictate.State.Result -> "Máy nghe được"; is Dictate.State.No -> "Chưa nói được"; else -> "Đang chuẩn bị" }) },
-        text = { Text(when (s) { is Dictate.State.Listening -> s.partial.ifEmpty { "Nói đi, chữ sẽ hiện ở đây." }; is Dictate.State.Result -> s.text + "\n\nMáy có thể nghe nhầm, hãy xem lại trước khi lưu."; is Dictate.State.No -> s.why; else -> "Đang kiểm tra bộ nhận dạng trong máy." }) },
+        text = { if (s is Dictate.State.Result) Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(heard, { heard = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Sửa nếu máy nghe nhầm") })
+        } else Text(when (s) { is Dictate.State.Listening -> s.partial.ifEmpty { "Nói đi, chữ sẽ hiện ở đây." }; is Dictate.State.No -> s.why; else -> "Đang kiểm tra bộ nhận dạng trong máy." }) },
         confirmButton = { when (s) {
-            is Dictate.State.Result -> TextButton({ use(s.text) }) { Text("Dùng") }
+            is Dictate.State.Result -> TextButton({ use(heard) }, enabled = heard.isNotBlank()) { Text("Dùng") }
             is Dictate.State.Listening -> TextButton({ d.stop() }) { Text("Xong") }
             is Dictate.State.No -> if (s.canDownload) TextButton({ d.download(); toast(ctx, "Đã nhờ máy tải gói tiếng Việt"); close() }) { Text("Tải gói") }
             else -> {}

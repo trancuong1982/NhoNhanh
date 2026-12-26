@@ -68,7 +68,7 @@ private fun DossierDialog(title: String, name: String, about: String, close: () 
 
 @Composable
 fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (Say) -> Unit, create: () -> Unit) {
-    val dao = app.repo.dao; val ctx = LocalContext.current
+    val dao = app.repo.dao
     val folder by remember(id) { dao.watchFolder(id) }.collectAsState(null)
     val notes by remember(id) { dao.watchInDossier(id) }.collectAsState(null)
     var q by rememberSaveable { mutableStateOf("") }
@@ -135,7 +135,7 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
                 val show = if (!narrow) all.orEmpty() else r?.takeIf { it.first == ask }?.second?.hits?.map { it.full }.orEmpty()
                 items(show, { it.note.id }) { n ->
                     Panel(Modifier.clickable { go("note:${n.note.id}") }) { Row2(app, n, if (n.note.id in part) PART else "${kindOf(n)}, ${day(n.note.createdAt)}") {
-                        IconBtn(Ic.close, "Bỏ ${n.name} khỏi hồ sơ", MaterialTheme.colorScheme.onSurfaceVariant) { app.scope.launch { app.repo.unlink(id, listOf(n.note.id)) }; toast(ctx, "Đã bỏ khỏi hồ sơ. Ghi nhớ vẫn còn trong Thư viện.") }
+                        IconBtn(Ic.close, "Bỏ ${n.name} khỏi hồ sơ", MaterialTheme.colorScheme.onSurfaceVariant) { app.scope.launch { app.repo.unlink(id, listOf(n.note.id)) }; say(Say("Đã bỏ khỏi hồ sơ. Ghi nhớ vẫn còn trong Thư viện.", "Hoàn tác" to { app.scope.launch { app.repo.link(id, listOf(n.note.id)) } })) }
                     } }
                 }
             }

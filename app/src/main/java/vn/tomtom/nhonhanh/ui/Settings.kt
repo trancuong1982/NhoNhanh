@@ -31,13 +31,15 @@ import vn.tomtom.nhonhanh.data.Collection
 @Composable
 private fun Page(title: String, back: () -> Unit, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        Bar(title, back)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), content = content)
     }
 
 @Composable
 private fun Toggle(icon: ImageVector, hue: Hue, title: String, sub: String?, on: Boolean, set: (Boolean) -> Unit) =
     Line(icon, hue, title, sub, Modifier.toggleable(on, role = Role.Switch, onValueChange = set)) { Switch(on, null) }
+
+private val PARTS = listOf("new" to "Mới lưu", "pin" to "Đã ghim", "dos" to "Hồ sơ đã ghim", "grp" to "Nhóm và tag hay dùng")
 
 @Composable
 internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
@@ -49,30 +51,44 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
     var widgets by remember { mutableStateOf(false) }
     if (widgets) WidgetDialog { widgets = false }
     val now by app.prefs.quick.collectAsState()
+    var parts by remember { mutableStateOf(false) }
+    val off by app.prefs.hidden.collectAsState()
+    if (parts) AlertDialog({ parts = false }, { TextButton({ parts = false }) { Text("Xong") } }, title = { Text("Các mục trên Tổng quan") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Bỏ chọn để ẩn. Ô tìm, nút ghi nhanh và Cần xử lý luôn hiện.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            PARTS.forEach { (k, l) -> CheckLine(k !in off, l) { app.prefs.hide(k, k !in off) } }
+        }
+    })
+    val alerts = onResume { app.remind.allowed() }
     val seen by app.prefs.showSeen.collectAsState()
     val keep by app.prefs.keepSearch.collectAsState()
 
     Page("Cài đặt", back) {
-        Head("Ghi nhớ")
+        Head("Giao diện")
         Panel {
-            Line(Ic.folder, Hue.BLUE, "Nhóm", "${list.size} nhóm. Thêm, đổi tên, ẩn hoặc xóa.", Modifier.clickable { go("groups") }) { Chevron() }
+            Line(Ic.home, Hue.BLUE, "Các mục trên Tổng quan", if (off.isEmpty()) "Đang hiện đủ các mục" else "Đang ẩn: " + PARTS.filter { it.first in off }.joinToString(", ") { it.second }, Modifier.clickable { parts = true }) { Chevron() }
             Split()
-            Line(Ic.bolt, Hue.ORANGE, "Nút ghi nhanh", now.joinToString(", ") { quickOf(it).second }, Modifier.clickable { quick = true }) { Chevron() }
-        }
-        Head("Tổng quan và tìm kiếm")
-        Panel {
             Toggle(Ic.history, Hue.TEAL, "Hiện mục Tiếp tục", "Ghi nhớ vừa xem, ở đầu trang Tổng quan", seen) { app.prefs.setShowSeen(it) }
-            Split()
-            Toggle(Ic.find, Hue.INDIGO, "Nhớ từ khóa đã tìm", "Tắt là xóa luôn các từ khóa đã lưu", keep) { app.prefs.setKeepSearch(it) }
         }
-        Head("Dữ liệu và riêng tư")
+        Head("Ghi nhanh")
         Panel {
-            Line(Ic.cloud, Hue.GREEN, "Sao lưu và khôi phục", "Tệp đã lưu chiếm ${bytes(used)}. " + if (app.backupJob.last > 0) "Sao lưu gần nhất: ${moment(app.backupJob.last)}." else "Chưa sao lưu lần nào.", Modifier.clickable { go("backup") }) { Chevron() }
+            Line(Ic.bolt, Hue.ORANGE, "Nút ghi nhanh", now.joinToString(", ") { quickOf(it).second }, Modifier.clickable { quick = true }) { Chevron() }
             Split()
-            LockSettings(app)
+            Line(Ic.folder, Hue.BLUE, "Nhóm", "${list.size} nhóm. Thêm, đổi tên, ẩn hoặc xóa.", Modifier.clickable { go("groups") }) { Chevron() }
         }
+        Head("Tìm kiếm")
+        Panel { Toggle(Ic.find, Hue.INDIGO, "Nhớ từ khóa đã tìm", "Tắt là xóa luôn các từ khóa đã lưu", keep) { app.prefs.setKeepSearch(it) } }
+        Head("Nhắc lại")
+        Panel { Line(Ic.bell, Hue.AMBER, "Thông báo nhắc", if (alerts) "Đang bật. Chạm để chỉnh âm báo, rung trong cài đặt máy." else "Đang tắt. Lời nhắc chỉ hiện trong app. Chạm để bật.", Modifier.clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Chevron() } }
         Head("Widget")
         Panel { Line(Ic.lib, Hue.PURPLE, "Thêm widget ra màn hình chính", "Năm widget. Nội dung luôn ẩn cho tới khi bạn bật trong cài đặt của từng widget.", Modifier.clickable { widgets = true }) { Chevron() } }
+        Head("Bảo mật")
+        Panel { LockSettings(app) }
+        Head("Sao lưu, khôi phục")
+        val last = app.backupJob.last; val old = last > 0 && System.currentTimeMillis() - last > 30 * 86_400_000L
+        Panel { Line(Ic.cloud, if (last > 0 && !old) Hue.GREEN else Hue.AMBER, "Sao lưu và khôi phục", (if (last <= 0) "Chưa sao lưu lần nào. Mất máy là mất dữ liệu." else "Sao lưu gần nhất: ${moment(last)}." + if (old) " Đã hơn 30 ngày." else "") + " Tệp đã lưu chiếm ${bytes(used)}.", Modifier.clickable { go("backup") }) { Chevron() } }
+        Head("Hướng dẫn")
+        Panel { Line(Ic.bulb, Hue.AMBER, "Xem lại hướng dẫn", "Cách lưu, cách tìm và cách nhận từ app khác", Modifier.clickable { go("guide") }) { Chevron() } }
         Head("Cập nhật")
         Updating(app)
         Head("Giới thiệu")

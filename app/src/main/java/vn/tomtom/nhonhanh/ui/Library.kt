@@ -22,11 +22,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.Checks
+import vn.tomtom.nhonhanh.core.Days
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 import vn.tomtom.nhonhanh.data.Collection
 
-private val TYPES = listOf(Kind.ALL, Kind.IMAGE, Kind.DOC, Kind.AUDIO, Kind.TEXT, Kind.CHECK, Kind.LINK)
+private val DAYS = listOf(0 to "Mọi lúc", 1 to "Hôm nay", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm")
+private val TYPES = listOf(Kind.ALL, Kind.IMAGE, Kind.SHOT, Kind.DOC, Kind.AUDIO, Kind.TEXT, Kind.CHECK, Kind.LINK)
 fun faceOfKind(k: Kind) = when (k) { Kind.IMAGE, Kind.SHOT -> Ic.image to Hue.BLUE; Kind.DOC -> Ic.doc to Hue.TEAL; Kind.AUDIO -> Ic.audio to Hue.RED; Kind.TEXT -> Ic.note to Hue.ORANGE; Kind.CHECK -> Ic.check to Hue.GREEN; Kind.LINK -> Ic.link to Hue.PURPLE; else -> Ic.lib to Hue.INDIGO }
 fun fits(f: Full, k: Kind) = when (k) {
     Kind.ALL -> true
@@ -46,7 +48,12 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     val scope = rememberCoroutineScope()
     var place by rememberSaveable { mutableStateOf("active") }
     var folders by rememberSaveable { mutableStateOf(start == "dos") }
-    var group by rememberSaveable { mutableStateOf(start?.takeIf { it != "dos" } ?: "*") }
+    var group by rememberSaveable { mutableStateOf(start?.takeIf { it != "dos" && !it.startsWith("#") } ?: "*") }
+    var tag by rememberSaveable { mutableStateOf(start?.takeIf { it.startsWith("#") }?.drop(1)) }   // dạng không dấu
+    var days by rememberSaveable { mutableIntStateOf(0) }
+    var asking by remember { mutableStateOf<String?>(null) }
+    var dating by remember { mutableStateOf(false) }
+    val tags by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
     var filing by remember { mutableStateOf(false) }
     var type by rememberSaveable { mutableStateOf(Kind.ALL) }
     var oldest by rememberSaveable { mutableStateOf(false) }
@@ -62,8 +69,11 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     val collections by remember { repo.dao.collections() }.collectAsState(emptyList())
     val names = remember(collections) { collections.associate { it.id to it.name } }
     val src by remember(place) { when (place) { "archived" -> repo.dao.archived(); "trash" -> repo.dao.trash(); else -> repo.dao.active() } }.collectAsState(null)
-    val list = remember(src, group, type, oldest) { src.orEmpty().filter { fits(it, type) && (group == "*" || (group == "pin" && it.note.pinned) || (group == "fav" && it.note.favorite) || (group == "in" && it.note.collectionId == null) || it.note.collectionId == group ||
-        (group.startsWith("#") && it.tags.any { t -> t.norm == group.drop(1) })) }.let { if (oldest) it.reversed() else it } }
+    val list = remember(src, group, type, oldest, tag, days) {
+        val since = if (days == 0) 0L else Days.since(days, java.time.LocalDate.now(), java.time.ZoneId.systemDefault())
+        src.orEmpty().filter { fits(it, type) && it.note.createdAt >= since && (tag == null || it.tags.any { t -> t.norm == tag }) &&
+            (group == "*" || (group == "pin" && it.note.pinned) || (group == "fav" && it.note.favorite) || (group == "in" && it.note.collectionId == null) || it.note.collectionId == group) }.let { if (oldest) it.reversed() else it }
+    }
     // Ghi nhớ đã rời khỏi danh sách (vừa chuyển nhóm, vừa xóa) thì không còn tính là đang chọn.
     LaunchedEffect(list) { if (src != null) sel = sel intersect list.map { it.note.id }.toSet() }
     BackHandler(sel.isNotEmpty()) { sel = emptySet() }
@@ -87,7 +97,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
     Column {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (sel.isEmpty()) {
-                Text(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Title(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f))
                 if (!folders) IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
                 Box {
                     IconBtn(Ic.more, "Tùy chọn") { menu = true }
@@ -95,7 +105,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
                         if (list.isNotEmpty() && !folders) DropdownMenuItem({ Text("Chọn tất cả") }, { sel = list.map { it.note.id }.toSet(); menu = false })
                         DropdownMenuItem({ Text(if (oldest) "Mới nhất trước" else "Cũ nhất trước") }, { oldest = !oldest; menu = false })
                         listOf("active" to "Thư viện", "archived" to "Lưu trữ", "trash" to "Thùng rác").filter { it.first != place }.forEach { (k, l) ->
-                            DropdownMenuItem({ Text("Mở $l") }, { folders = false; place = k; group = "*"; type = Kind.ALL; menu = false })
+                            DropdownMenuItem({ Text("Mở $l") }, { folders = false; place = k; group = "*"; type = Kind.ALL; tag = null; days = 0; menu = false })
                         }
                     }
                 }
@@ -126,13 +136,24 @@ fun Library(app: App, start: String?, go: (String) -> Unit, say: (Say) -> Unit) 
                 FilledTonalButton({ act { ids -> repo.archive(ids, arc); undo(if (arc) "Đã lưu trữ ${n(ids)}" else "Đã bỏ lưu trữ ${n(ids)}") { repo.archive(ids, !arc) } } }) { Text(if (arc) "Lưu trữ" else "Bỏ lưu trữ") }
                 FilledTonalButton({ act { ids -> repo.trash(ids); undo("Đã chuyển ${n(ids)} vào thùng rác") { ids.forEach { repo.restore(it) } } } }) { Text("Chuyển vào thùng rác") }
             }
-        } else if (place == "active") Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Box {
-                FilterChip(type != Kind.ALL, { types = true }, { Text(if (type == Kind.ALL) "Mọi loại ▾" else type.label + " ▾") })
-                DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, tint = h.ink()) }) } }
-            }
-            (listOfNotNull("*" to "Tất cả", if (group.startsWith("#")) group to group else null, "pin" to "Đã ghim", "in" to "Hộp đến", "fav" to "Yêu thích") + collections.filter { !it.hidden || it.id == group }.map { it.id to it.name }).forEach { (k, l) ->
-                FilterChip(group == k, { group = k }, { Text(l) }, leadingIcon = when { k == "*" || k.startsWith("#") -> null; else -> { { val (i, h) = when (k) { "pin" -> Ic.pin to Hue.INDIGO; "in" -> Ic.inbox to Hue.INDIGO; "fav" -> Ic.star to Hue.AMBER; else -> faceOf(l) }; Icon(i, null, Modifier.size(18.dp), tint = h.ink()) } } })
+        } else if (place == "active") {
+            // Bốn nút lọc cố định thay cho một dải dài mọi nhóm. Danh sách trong mỗi nút luôn đầy đủ.
+            val groups = listOf(Choice("*", "Tất cả", Ic.lib to Hue.INDIGO), Choice("pin", "Đã ghim", Ic.pin to Hue.INDIGO), Choice("fav", "Yêu thích", Ic.star to Hue.AMBER), Choice("in", "Hộp đến", Ic.inbox to Hue.INDIGO)) +
+                collections.filter { !it.hidden || it.id == group }.map { Choice(it.id, it.name, faceOf(it.name)) }
+            val tagged = tags.map { Choice(T.index(it), "#$it") }
+            asking?.let { k -> if (k == "g") PickOne("Xem theo nhóm", groups, group, { asking = null }) { group = it; asking = null } else PickOne("Lọc theo tag", listOf(Choice("", "Mọi tag")) + tagged, tag ?: "", { asking = null }) { tag = it.ifEmpty { null }; asking = null } }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Box {
+                    FilterChip(type != Kind.ALL, { types = true }, { Text(if (type == Kind.ALL) "Mọi loại ▾" else type.label + " ▾") })
+                    DropdownMenu(types, { types = false }) { TYPES.forEach { k -> DropdownMenuItem({ Text(if (k == Kind.ALL) "Mọi loại" else k.label) }, { type = k; types = false }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, tint = h.ink()) }) } }
+                }
+                FilterChip(group != "*", { asking = "g" }, { Text((if (group == "*") "Nhóm" else groups.firstOrNull { it.key == group }?.label ?: "Nhóm") + " ▾", maxLines = 1) })
+                if (tags.isNotEmpty()) FilterChip(tag != null, { asking = "t" }, { Text((tag?.let { t -> tagged.firstOrNull { it.key == t }?.label ?: "#$t" } ?: "Tag") + " ▾", maxLines = 1) })
+                Box {
+                    FilterChip(days != 0, { dating = true }, { Text(DAYS.first { it.first == days }.second + " ▾") })
+                    DropdownMenu(dating, { dating = false }) { DAYS.forEach { (d, t) -> DropdownMenuItem({ Text(t) }, { days = d; dating = false }) } }
+                }
+                if (group != "*" || type != Kind.ALL || tag != null || days != 0) TextButton({ group = "*"; type = Kind.ALL; tag = null; days = 0 }) { Text("Bỏ lọc") }
             }
         }
         if (group == "in" && place == "active" && sel.isEmpty() && list.size > 1) Text("Nhấn giữ để chọn nhiều ghi nhớ rồi xếp nhóm, thêm tag một lần.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -175,13 +196,15 @@ fun MoveDialog(list: List<Collection>, close: () -> Unit, pick: (String?) -> Uni
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagDialog(app: App, close: () -> Unit, ok: (String) -> Unit) {
-    val known by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val known by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
     var typed by rememberSaveable { mutableStateOf("") }
     var sel by remember { mutableStateOf(setOf<String>()) }
     AlertDialog(onDismissRequest = close, title = { Text("Thêm tag") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), label = { Text("Tag mới, cách nhau bằng dấu phẩy") })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { known.take(20).forEach { t -> FilterChip(t in sel, { sel = if (t in sel) sel - t else sel + t }, { Text("#$t") }) } }
+            if (known.size > 20) Text("Gõ vài chữ để tìm trong ${known.size} tag đã dùng.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { val w = T.index(typed.substringAfterLast(',')).trim()
+                (known.filter { it in sel } + known.filter { it !in sel && (w.isEmpty() || w in T.index(it)) }.take(20)).forEach { t -> FilterChip(t in sel, { sel = if (t in sel) sel - t else sel + t }, { Text("#$t") }) } }
         }
     }, confirmButton = { TextButton({ ok((sel + typed).joinToString(",")) }, enabled = sel.isNotEmpty() || typed.split(',', '#').any { T.index(it).isNotEmpty() }) { Text("Thêm") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
 }

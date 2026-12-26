@@ -37,13 +37,13 @@ import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 
 /** Thanh báo ngắn phía dưới: lời báo và tối đa hai nút. */
-class Say(val text: String, vararg val acts: Pair<String, () -> Unit>)
+class Say(val text: String, vararg val acts: Pair<String, () -> Unit>) { /** Có việc hoàn tác được: hiện cả ở màn con. */ val over get() = acts.any { it.first == "Hoàn tác" } }
 
 @Composable
 fun Main(app: App, open: MutableState<String?>) {
     val stack = rememberSaveable(saver = listSaver<SnapshotStateList<String>, String>({ listOf(app.book) + it }, { l ->
         // Android dựng lại màn cũ sau khi đã đổi sổ: các màn đó thuộc sổ trước, nên bắt đầu lại từ Tổng quan.
-        if (l.size > 1 && l[0] == app.book) l.drop(1).toMutableStateList() else mutableStateListOf("home") })) { mutableStateListOf("home") }
+        if (l.size > 1 && l[0] == app.book) l.drop(1).toMutableStateList() else mutableStateListOf("home") })) { if (app.prefs.greet) mutableStateListOf("home", "guide") else mutableStateListOf("home") }
     val ctx = LocalContext.current
     var say by remember { mutableStateOf<Say?>(null) }
     val scope = rememberCoroutineScope()
@@ -95,10 +95,12 @@ fun Main(app: App, open: MutableState<String?>) {
     }
     // key(r): không cho màn mới dùng lại khung của màn cũ. Nếu dùng lại, Scaffold bị tháo trước khi trạng thái kịp lưu, và Quay lại sẽ mất từ khóa, bộ lọc, chỗ cuộn.
     // Nền và màu chữ mặc định đặt một chỗ cho mọi màn, nếu không chữ sẽ đen trên nền tối.
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { holder.SaveableStateProvider(r) { when (arg[0]) {
+    val opened = remember { r }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { key(r) { Appear(r == opened) { holder.SaveableStateProvider(r) { when (arg[0]) {
         "edit" -> key(r) { Editor(app, arg[1], arg[2], onSaved = { id -> leave(r); val top = stack.last().substringBefore(':'); if (top in TABS) say = Say("Đã lưu", "Ghi tiếp" to { create("note") }, "Xem" to { go("note:$id") }) else toast(ctx, "Đã lưu") }, onClose = { leave(r) }) }
         // Chuyển màn trước, tạo bản đang sửa sau: màn hình bị dựng lại giữa chừng thì bước này tự chạy lại và dùng đúng bản đã có.
         "change" -> { Box(Modifier.fillMaxSize()); LaunchedEffect(r) { val c = app.repo.startEdit(arg[1]); if (stack.last() == r) { stack.removeAt(stack.lastIndex); if (c != null) stack.add("edit:$c:") } } }
+        "guide" -> { val first = remember { app.prefs.greet }; Guide(first, { app.prefs.welcomed(); leave(r); create("note") }) { app.prefs.welcomed(); leave(r) } }
         "note" -> key(r) { Detail(app, arg[1], ::go, ::back) { say = it } }
         "view" -> key(r) { Viewer(app, arg[1], arg[2], arg[3].toInt(), arg[4].toInt(), android.net.Uri.decode(arg[5]), ::back) }
         "rec" -> key(r) { RecordScreen(app, arg[1], { swap(r, "edit:${arg[1]}:") }, { leave(r) }) }
@@ -110,10 +112,10 @@ fun Main(app: App, open: MutableState<String?>) {
         "backup" -> BackupScreen(app, ::back)
         else -> Scaffold(
             bottomBar = {
-                Tabs(arg[0]) { k -> if (r != k) tab(k) }
+                Tabs(arg[0], app.repo.dao) { k -> if (r != k) tab(k) }
             },
             floatingActionButton = {
-                if (r != "find" && r != "due") ExtendedFloatingActionButton({ create("note") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                if (arg[0] == "lib") ExtendedFloatingActionButton({ create("note") }, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                     // Chữ lớn thì chỉ còn dấu cộng, để không che nội dung.
                     val wide = androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
                     Icon(Ic.plus, if (wide) null else "Ghi nhớ")
@@ -121,34 +123,43 @@ fun Main(app: App, open: MutableState<String?>) {
                 }
             },
             snackbarHost = {
-                say?.let { x ->
-                    LaunchedEffect(x) { delay(8000); if (say === x) say = null }
-                    Snackbar(Modifier.padding(12.dp), actionOnNewLine = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f, action = {
-                        Row { x.acts.forEach { (l, f) -> TextButton({ say = null; f() }) { Text(l, color = MaterialTheme.colorScheme.inversePrimary) } } }
-                    }) { Text(x.text) }
-                }
+                say?.let { x -> SayBar(x, Modifier) { if (say === x) say = null } }
             },
         ) { pad ->
             Box(Modifier.padding(pad).consumeWindowInsets(pad).fillMaxSize()) {
                 when (arg[0]) {
                     "lib" -> Library(app, arg.getOrNull(1), ::go) { say = it }
                     "find" -> Find(app, ::go)
-                    "due" -> Due(app, ::go)
+                    "due" -> Due(app, ::go) { say = it }
                     else -> Home(app, ::go, ::tab, { create(it) }, ::record)
                 }
             }
         }
-    } } } }
+    } }
+        // Màn không có thanh bốn mục cũng phải hiện được nút Hoàn tác.
+        if (arg[0] !in TABS) say?.takeIf { it.over }?.let { x -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 76.dp), Alignment.BottomCenter) { SayBar(x, Modifier) { if (say === x) say = null } } }
+    } } }
+}
+
+@Composable
+private fun SayBar(x: Say, m: Modifier, done: () -> Unit) {
+    LaunchedEffect(x) { delay(8000); done() }
+    Snackbar(m.padding(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), actionOnNewLine = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f, action = {
+        Row { x.acts.forEach { (l, f) -> TextButton({ done(); f() }) { Text(l, color = MaterialTheme.colorScheme.inversePrimary) } } }
+    }) { Text(x.text) }
 }
 
 private val TABS = listOf("home", "lib", "find", "due")
 
 /** Thanh bốn mục. Chữ của máy lớn thì nhãn vẫn lớn đúng cỡ và tự xuống hai dòng, thanh cao lên; không thu nhỏ chữ. */
 @Composable
-private fun Tabs(at: String, open: (String) -> Unit) {
+private fun Tabs(at: String, dao: NoteDao, open: (String) -> Unit) {
+    val due by remember { dao.dueCount() }.collectAsState(0)
+    /** Chấm nhỏ khi có ghi nhớ đến hạn. Số cụ thể nằm ở Cần xử lý và màn Nhắc lại. */
+    @Composable fun Dot(k: String, body: @Composable () -> Unit) = Box { body(); if (k == "due" && due > 0) Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(MaterialTheme.colorScheme.error, CircleShape)) }
     val l = listOf(Triple("home", if (at == "home") Ic.homeOn else Ic.home, "Tổng quan"), Triple("lib", if (at == "lib") Ic.libOn else Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", if (at == "due") Ic.bell else Ic.bellOff, "Nhắc lại"))
     if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Icon(i, null) }, label = { Text(t, maxLines = 1, softWrap = false) }) } }
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Dot(k) { Icon(i, null) } }, label = { Text(t, maxLines = 1, softWrap = false) }) } }
         return
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -156,7 +167,7 @@ private fun Tabs(at: String, open: (String) -> Unit) {
             l.forEach { (k, i, t) ->
                 val on = at == k
                 Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-                    Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Icon(i, null, Modifier.padding(horizontal = 16.dp, vertical = 3.dp).size(24.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Box(Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) { Dot(k) { Icon(i, null, Modifier.size(24.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) } } }
                     Text(t, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -178,7 +189,7 @@ internal fun UnreadLine(l: List<Unfinished>, open: () -> Unit) = Notice(unreadTe
 private fun Unread(app: App, go: (String) -> Unit, back: () -> Unit) {
     val list by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Tệp chưa đọc xong", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        Bar("Tệp chưa đọc xong", back)
         if (list.isEmpty()) Empty("Đã đọc hết", "Mọi ảnh và PDF đều đã được đọc chữ.", Ic.done, Hue.GREEN)
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.id }) { u ->
@@ -207,7 +218,7 @@ private fun Drafts(app: App, go: (String) -> Unit, back: () -> Unit) {
     var drop by remember { mutableStateOf<Full?>(null) }
     drop?.let { d -> Confirm("Bỏ nháp này?", if (d.note.parentId != null) "Ghi nhớ gốc vẫn giữ nguyên." else "Nội dung và tệp trong nháp sẽ mất.", "Bỏ nháp", { drop = null }) { drop = null; app.scope.launch { app.repo.discard(d.note.id) } } }
     Column(Modifier.safeDrawingPadding()) {
-        Row(verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.back, "Quay lại") { back() }; Text("Bản nháp", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+        Bar("Bản nháp", back)
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.note.id }) { d ->
                 Panel(Modifier.clickable { go("edit:${d.note.id}:") }) { Row2(app, d, (if (d.note.parentId != null) "Đang sửa ghi nhớ cũ, " else "Chưa lưu, ") + day(d.note.updatedAt)) { IconBtn(Ic.close, "Bỏ nháp") { drop = d } } }

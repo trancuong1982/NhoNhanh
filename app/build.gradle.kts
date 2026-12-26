@@ -18,10 +18,10 @@ android {
         // Bản chính dùng số cố định trong tools/ma-ban-chinh.txt (NN_VC), mỗi lần phát hành phải tăng. Bản thử theo số lần build.
         versionCode = System.getenv("NN_VC")?.toInt() ?: (300 + (System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 0))
         // NN_VN chỉ để dựng bản giả cũ cho bài thử cập nhật; bản phát hành luôn lấy số ghi ở đây.
-        versionName = System.getenv("NN_VN") ?: "0.5.0"
+        versionName = System.getenv("NN_VN") ?: "0.6.0-rc1"
         buildConfigField("String", "COMMIT", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "local"}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "vn.tomtom.nhonhanh.MayThu"
     }
     signingConfigs {
         // Hai khóa riêng: khóa thử cho mã .thu, khóa chính cho bản phát hành. Cả hai chỉ đến từ GitHub Secrets.

@@ -288,7 +288,7 @@ interface NoteDao {
     @Query("DELETE FROM fact WHERE id=:id") suspend fun dropFact(id: String)
 
     @Query("SELECT noteId FROM tag WHERE norm=:norm") suspend fun tagged(norm: String): List<String>
-    @Query("SELECT DISTINCT source FROM note WHERE state='saved' AND deletedAt IS NULL AND source<>'' ORDER BY source") fun sources(): Flow<List<String>>
+    @Query("SELECT source FROM note WHERE state='saved' AND deletedAt IS NULL AND source<>'' GROUP BY source ORDER BY COUNT(*) DESC, source") fun sources(): Flow<List<String>>
 
     // Tổng quan chỉ lấy đúng số dòng cần hiện, nên vẫn nhanh khi có hàng nghìn ghi nhớ.
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NULL AND archived=0 ORDER BY createdAt DESC LIMIT :n") fun newest(n: Int): Flow<List<Full>>
@@ -369,6 +369,8 @@ interface NoteDao {
     @Query("SELECT COUNT(*) FROM tag WHERE noteId=:id AND norm=:norm") suspend fun hasTag(id: String, norm: String): Int
     @Query("DELETE FROM tag WHERE noteId=:id") suspend fun clearTags(id: String)
     @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC LIMIT 200") fun knownTags(): Flow<List<String>>
+    /** Mọi tag, hay dùng trước. Chỗ chọn tag dùng hàm này để không mục nào bị khuất. */
+    @Query("SELECT name FROM tag JOIN note ON note.id=tag.noteId WHERE note.state='saved' GROUP BY norm ORDER BY COUNT(*) DESC, norm") fun allTags(): Flow<List<String>>
 
     @Query("SELECT * FROM collection ORDER BY position, name") fun collections(): Flow<List<Collection>>
     @Insert suspend fun insert(c: Collection)

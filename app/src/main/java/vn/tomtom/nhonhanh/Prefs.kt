@@ -13,6 +13,25 @@ class Prefs(c: Context) {
     private fun list(k: String): List<String>? = p.getString(k, null)?.let { s -> runCatching { JSONArray(s).let { a -> List(a.length()) { i -> a.getString(i) } } }.getOrNull() }
     private fun put(k: String, l: List<String>?) = p.edit().apply { if (l == null) remove(k) else putString(k, JSONArray(l).toString()) }.apply()
 
+    /** Bản mới cài lần đầu, hay cài đè lên bản cũ đang dùng. */
+    private val fresh = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime } }.getOrDefault(false)
+    init {
+        // Người đang dùng 0.5 chưa từng đổi bốn nút thì giữ nguyên bốn nút quen tay; bộ mặc định mới chỉ dành cho người mới.
+        if (!p.getBoolean("b6", false)) { if (!fresh && !p.contains("quick")) put("quick", OLD); p.edit().putBoolean("b6", true).apply() }
+    }
+
+    /** Hướng dẫn chỉ tự hiện một lần, sau khi cài mới. */
+    val greet get() = fresh && !p.getBoolean("welcomed", false)
+    fun welcomed() = p.edit().putBoolean("welcomed", true).apply()
+
+    /** Mục Tổng quan đang thu gọn, và mục người dùng chọn không hiện. */
+    private val fd = MutableStateFlow(list("folded").orEmpty().toSet())
+    val folded: StateFlow<Set<String>> = fd
+    fun fold(k: String, v: Boolean) { fd.value = if (v) fd.value + k else fd.value - k; put("folded", fd.value.toList()) }
+    private val hd = MutableStateFlow(list("hidden").orEmpty().toSet())
+    val hidden: StateFlow<Set<String>> = hd
+    fun hide(k: String, v: Boolean) { hd.value = if (v) hd.value + k else hd.value - k; put("hidden", hd.value.toList()) }
+
     /** Bốn nút ghi nhanh trên Tổng quan. */
     private val q = MutableStateFlow(list("quick").takeIf { ok(it) } ?: QUICK)
     val quick: StateFlow<List<String>> = q
@@ -55,6 +74,8 @@ class Prefs(c: Context) {
 
     companion object {
         val ACTIONS = listOf("cam", "pic", "note", "talk", "rec", "file", "paste")
-        val QUICK = listOf("cam", "pic", "note", "rec")
+        val QUICK = listOf("note", "cam", "file", "rec")
+        /** Bốn nút mặc định của 0.4 và 0.5. */
+        val OLD = listOf("cam", "pic", "note", "rec")
     }
 }

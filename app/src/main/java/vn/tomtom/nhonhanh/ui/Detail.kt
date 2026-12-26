@@ -17,6 +17,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -102,7 +107,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                             DropdownMenuItem({ Text("Thêm tag") }, { menu = false; tagging = true })
                             DropdownMenuItem({ Text("Tạo bản sao") }, { menu = false; copying = true })
                             DropdownMenuItem({ Text(if (n.isPrivate) "Cho hiện tên trong thông báo" else "Ẩn tên trong thông báo") }, { menu = false; scope.launch { repo.edit(id) { it.copy(isPrivate = !it.isPrivate) } } })
-                            DropdownMenuItem({ Text(if (n.archived) "Bỏ lưu trữ" else "Lưu trữ") }, { menu = false; scope.launch { repo.archive(listOf(id), !n.archived) } })
+                            DropdownMenuItem({ Text(if (n.archived) "Bỏ lưu trữ" else "Lưu trữ") }, { menu = false; val was = n.archived; app.scope.launch { repo.archive(listOf(id), !was) }; say(Say(if (was) "Đã bỏ lưu trữ" else "Đã lưu trữ", "Hoàn tác" to { app.scope.launch { repo.archive(listOf(id), was) } })) })
                             DropdownMenuItem({ Text("Chuyển vào thùng rác") }, { menu = false; app.scope.launch { repo.trash(listOf(id)) }; say(Say("Đã chuyển vào thùng rác", "Hoàn tác" to { app.scope.launch { repo.restore(id) } })); back() })
                         }
                     }
@@ -128,9 +133,12 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             Column {
-                SelectionContainer { Text(f.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+                SelectionContainer { Title(f.name) }
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
                 Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }).joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (f.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    f.tags.forEach { Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(8.dp, 4.dp), style = MaterialTheme.typography.bodyMedium) } }
+                }
             }
             Missing(app, id, intake)
             intake.count { it.state == Intake.WAITING }.let { if (it > 0) Text("Đang chép $it tệp vào máy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -140,9 +148,6 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 else Row(Modifier.clickable { planning = true }.heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Icon(Ic.bell, null, tint = MaterialTheme.colorScheme.primary); Text("Nhắc xem lại: " + whenText(p))
                 }
-            }
-            if (f.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                f.tags.forEach { Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(10.dp, 6.dp)) } }
             }
             if (Checks.has(n.body) || (n.body.isNotBlank() && n.body.trim() != f.name)) Panel(Modifier.fillMaxWidth()) {
                 if (Checks.has(n.body)) Column(Modifier.padding(8.dp)) {
@@ -155,15 +160,25 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                     }
                 } else SelectionContainer { Text(n.body, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
             }
-            n.url?.let { u -> OutlinedButton({ openLink(ctx, u) }) { Icon(Ic.link, null); Spacer(Modifier.width(8.dp)); Text("Mở link bằng trình duyệt") } }
-            if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
+            n.url?.let { u -> Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ic.link, null, tint = Hue.PURPLE.ink())
+                    Column(Modifier.weight(1f)) {
+                        android.net.Uri.parse(u).host?.removePrefix("www.")?.let { Text(it, fontWeight = FontWeight.SemiBold) }
+                        Text(u, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
+                OutlinedButton({ openLink(ctx, u) }) { Text("Mở link bằng trình duyệt") }
+            } } }
             FieldsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
-            FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
             // Xếp theo loại: ảnh, PDF, ghi âm, tệp khác. Chỉ ghi tên loại khi có từ hai loại trở lên.
             val parts = f.files.groupBy { if (it.isImage) 0 else if (it.isPdf) 1 else if (it.isAudio) 2 else 3 }.toSortedMap()
             parts.forEach { (k, l) ->
               if (parts.size > 1) Text(listOf("Ảnh", "PDF", "Ghi âm", "Tệp khác")[k] + " (${l.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-              l.forEachIndexed { i, a -> key(a.id) {
+              if (k == 0 && l.size > 1) Photos(app, l, { a -> go("view:$id:${a.id}:0:0:") }) { a -> key(a.id) {
+                  val mine = pieces.filter { it.attachmentId == a.id }
+                  Read(app, a, mine, trashed) { page -> go("view:$id:${a.id}:$page:${if (mine.any { it.page == page && it.userText != null }) 2 else 1}:") }
+              } } else l.forEachIndexed { i, a -> key(a.id) {
                 val mine = pieces.filter { it.attachmentId == a.id }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
@@ -175,6 +190,9 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
                 }
               } }
             }
+            // Nội dung trước, phần máy nhận ra và gợi ý sau.
+            FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
+            if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
             if (!trashed) DossiersOf(app, id, go)
             if (!trashed) RelatedPanel(app, f, pieces) { go("note:$it") }
         }
@@ -288,7 +306,7 @@ private fun Suggestions(app: App, f: Full, pieces: List<Piece>, collections: Lis
 }
 
 @Composable
-private fun Player(app: App, a: Attachment) {
+internal fun Player(app: App, a: Attachment) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var bad by remember(a.sha256) { mutableStateOf(false) }
@@ -327,6 +345,28 @@ private fun Player(app: App, a: Attachment) {
                 IconBtn(Ic.share, "Mở bằng app khác") { scope.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }
             }
         }
+    }
+}
+
+/** Nhiều ảnh: một khung, vuốt ngang qua từng ảnh. Phần chữ bên dưới luôn là của ảnh đang xem. */
+@Composable
+private fun Photos(app: App, l: List<Attachment>, open: (Attachment) -> Unit, words: @Composable (Attachment) -> Unit) {
+    val pager = rememberPagerState { l.size }
+    val now = pager.currentPage.coerceIn(l.indices)
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalPager(pager, Modifier.fillMaxWidth().height(320.dp), pageSpacing = 12.dp, key = { l.getOrNull(it)?.id ?: it }) { i -> l.getOrNull(i)?.let { a ->
+            val img by rememberThumb(app, a); val b = img
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant).clickable(onClickLabel = "Xem toàn màn hình") { open(a) }, Alignment.Center) {
+                if (b != null) Image(b, "Ảnh ${i + 1}, ${a.name}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) else Icon(Ic.image, "Ảnh ${i + 1}, ${a.name}", Modifier.size(42.dp), tint = Hue.BLUE.ink())
+            }
+        } }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ảnh ${now + 1} trên ${l.size}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton({ scope.launch { pager.animateScrollToPage(now - 1) } }, enabled = now > 0) { Text("Ảnh trước") }
+            TextButton({ scope.launch { pager.animateScrollToPage(now + 1) } }, enabled = now < l.lastIndex) { Text("Ảnh sau") }
+        }
+        words(l[now])
     }
 }
 
@@ -386,11 +426,20 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
         LaunchedEffect(Unit) { if (first != null) runCatching { openFile(app, ctx, first) }; back() }
         return
     }
-    val terms = remember(q) { T.terms(q) }
+    // Tìm ngay trong tệp đang xem. Chưa gõ gì thì vẫn tô theo từ khóa đã dẫn tới đây.
+    var seek by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val terms = remember(q, seek) { T.terms(seek?.takeIf { it.isNotBlank() } ?: q) }
+    var jump by remember { mutableStateOf(false) }
     val at = if (first?.isPdf == true) page else sheets.indexOfFirst { it.a.id == first?.id }
     val pager = rememberPagerState(at.coerceIn(sheets.indices)) { sheets.size }
     var zoomed by remember { mutableStateOf(false) }
     if (first?.isPdf == true) LaunchedEffect(pager.settledPage) { app.prefs.setPlace(first.id, pager.settledPage) }
+    /** Các trang (hoặc ảnh) có đủ mọi từ đang tìm. */
+    val spots = remember(pieces, terms, seek, sheets.size) {
+        if (seek.isNullOrBlank() || terms.isEmpty()) emptyList() else sheets.indices.filter { i -> val t = pieces.firstOrNull { it.attachmentId == sheets[i].a.id && it.page == sheets[i].page }?.text.orEmpty(); t.isNotEmpty() && terms.all { w -> T.hits(t, listOf(w)).isNotEmpty() } }
+    }
+    LaunchedEffect(spots) { if (spots.isNotEmpty() && pager.currentPage !in spots) pager.scrollToPage(spots.firstOrNull { it >= pager.currentPage } ?: spots.first()) }
+    if (jump) PageDialog(sheets.size, pager.currentPage, first?.isPdf == true, { jump = false }) { jump = false; scope.launch { pager.scrollToPage(it) } }
     val turns = remember { mutableStateMapOf<Int, Int>() }
     val mark = Color(0x66FFD400)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -464,12 +513,42 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
             val n = pager.currentPage.coerceIn(sheets.indices)
             IconBtn(Ic.back, "Quay lại", Color.White) { back() }
-            Text(sheets[n].label, Modifier.weight(1f), color = Color.White)
+            Box(Modifier.weight(1f)) { if (sheets.size > 1) TextButton({ jump = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(sheets[n].label, color = Color.White) } else Text(sheets[n].label, color = Color.White) }
+            if (pieces.any { it.text.isNotBlank() }) IconBtn(Ic.find, if (first?.isPdf == true) "Tìm trong PDF" else "Tìm trong ảnh", Color.White) { seek = if (seek == null) "" else null }
             IconBtn(Ic.turn, "Xoay", Color.White) { turns[n] = (turns[n] ?: 0) + 1 }
             IconBtn(Ic.share, "Mở bằng app khác", Color.White) { scope.launch { runCatching { openFile(app, ctx, sheets[n].a) }.onFailure { toast(ctx, "Không mở được tệp") } } }
+          }
+          seek?.let { s ->
+            val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+            LaunchedEffect(Unit) { if (s.isEmpty()) runCatching { focus.requestFocus() } }
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(s, { seek = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Từ cần tìm", maxLines = 1) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
+                val k = spots.indexOf(pager.currentPage)
+                fun to(d: Int) { if (spots.isNotEmpty()) scope.launch { pager.scrollToPage(spots[Math.floorMod((if (k < 0) 0 else k) + d, spots.size)]) } }
+                TextButton({ to(-1) }, enabled = spots.size > 1) { Text("Trước", color = if (spots.size > 1) Color.White else Color.Gray) }
+                TextButton({ to(1) }, enabled = spots.size > 1) { Text("Sau", color = if (spots.size > 1) Color.White else Color.Gray) }
+            }
+            if (s.isNotBlank()) {
+                val lack = pieces.any { p -> p.state != PageState.DONE && sheets.any { it.a.id == p.attachmentId && it.page == p.page } }
+                Text((if (spots.isEmpty()) "Không thấy trong phần đã đọc" else "Có ở ${spots.size} ${if (first?.isPdf == true) "trang" else "ảnh"}") + if (lack) ". Còn trang chưa đọc xong." else "", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White)
+            }
+          }
         }
     }
+}
+
+/** Gõ số trang để tới thẳng. */
+@Composable
+private fun PageDialog(size: Int, now: Int, pdf: Boolean, close: () -> Unit, ok: (Int) -> Unit) {
+    val what = if (pdf) "trang" else "ảnh"
+    var t by remember { mutableStateOf("${now + 1}") }
+    val n = t.toIntOrNull()?.takeIf { it in 1..size }
+    AlertDialog(onDismissRequest = close, title = { Text("Tới $what") }, text = {
+        OutlinedTextField(t, { v -> t = v.filter { it.isDigit() }.take(5) }, singleLine = true, isError = n == null, label = { Text("Số $what, từ 1 đến $size") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+    }, confirmButton = { TextButton({ ok(n!! - 1) }, enabled = n != null) { Text("Tới") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
 }

@@ -184,8 +184,8 @@ class CaBienTest {
         nutCu.send(); nghi(1000); assertEquals(RecPhase.RECORDING, app.rec.value.phase); RecordService.send(app, RecordService.STOP, b); pha(RecPhase.DONE)
         runBlocking { listOf(a, b).forEach { i -> val f = r.dao.get(i)!!.files.single(); assertEquals(f.sha256, Book.sha(r.files.file(f.sha256))) }; assertNotEquals(r.dao.get(a)!!.files[0].sha256, r.dao.get(b)!!.files[0].sha256) }
     }
-    @Test fun nutThemTepDeTimTuNutGhiNho() {
-        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }; listOf("Chụp ảnh", "Chọn ảnh", "Ghi chú", "Ghi âm").forEach { cho(it) }; ui.onNodeWithText("Ghi nhớ").performClick(); cho("Nội dung, mô tả"); ui.onNodeWithText("Thêm tệp").assertIsDisplayed().assertHasClickAction()
+    @Test fun nutThemTepDeTimTuManSoan() {
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(null) }) } }; listOf("Ghi chú", "Chụp ảnh", "Ảnh/tệp", "Ghi âm").forEach { cho(it) }; ui.onNodeWithText("Ghi chú").performClick(); cho("Nội dung, mô tả"); ui.onNodeWithText("Thêm tệp").assertIsDisplayed().assertHasClickAction()
     }
     @Test fun saoGhiNhoThieuTepHoiTruoc() {
         val g = runBlocking { r.newDraft().also { r.receive(it, listOf(tep("co.bin", 3), android.net.Uri.parse("content://${app.packageName}.files/khong/co.bin"))); r.copyWaiting(); r.save(it, "Hồ sơ hai tệp", "") } }

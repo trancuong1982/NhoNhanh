@@ -1,7 +1,10 @@
 """Bấm màn hình thật qua adb, dùng chung cho các bài thử APK đã ký."""
 import os, subprocess, sys, time, re, html
 P = os.environ.get("NN_MA_APP", "vn.tomtom.nhonhanh.thu")
+_moi = True   # vừa cài: lần mở đầu có thể hiện hướng dẫn
 def adb(*x, ok=True):
+    global _moi
+    if x[0] in ("install", "uninstall") or "pm clear" in " ".join(x): _moi = True
     r = subprocess.run(["adb", *x], capture_output=True, text=True, timeout=180)
     if ok and r.returncode: raise SystemExit(f"LOI adb {x}: {r.stdout}{r.stderr}")
     return r.stdout + r.stderr
@@ -49,7 +52,16 @@ def scroll_to(s, exact=True):
     raise SystemExit(f"LOI: cuộn không thấy '{s}': {texts()}")
 def field(i): return [c for t, d, k, c, _ in nodes() if k.endswith("EditText")][i]
 def typ(i, s): c = field(i); sh(f"input tap {c[0]} {c[1]}"); time.sleep(.5); sh(f"input text {s}"); time.sleep(.5)
-def home(): sh(f"am force-stop {P}"); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+def home():
+    """Mở app từ đầu. Bản 0.6 cài mới thì hướng dẫn hiện đúng một lần: bấm Bỏ qua như người dùng."""
+    global _moi
+    sh(f"am force-stop {P}"); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(3)
+    if _moi:
+        _moi = False
+        if find("Lưu trong vài giây", False): shot("huong-dan"); tap("Bỏ qua"); print("KQ hướng dẫn lần đầu: hiện và bỏ qua được", flush=True)
+def soan():
+    """Mở màn soạn ở mọi bản: từ 0.6 không còn nút nổi Ghi nhớ trên Tổng quan."""
+    wait("Bạn muốn tìm lại điều gì?"); tap("Ghi nhớ" if find("Ghi nhớ") else "Ghi chú"); wait("Nội dung, mô tả", False); time.sleep(1.5)
 def say(s): print("DAT:", s, flush=True)
 def note(s): sh(f"am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '{s}' -n {P}/vn.tomtom.nhonhanh.ShareActivity"); tap("Lưu"); time.sleep(2)
 
@@ -68,7 +80,7 @@ def tai_xuong(ten):
 def them_tep():
     """Mở thực đơn Thêm tệp. Máy ảo vừa mở app có lúc nuốt cú chạm đầu: chạm lại và in ra để biết."""
     if not find("Thêm tệp"):   # từ 0.4.0-rc2 nút này nằm trong màn soạn, mở bằng nút Ghi nhớ
-        tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1.5); tap("Thêm tệp"); return
+        soan(); tap("Thêm tệp"); return
     for i in range(3):
         tap("Thêm tệp"); time.sleep(1.5)
         if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return

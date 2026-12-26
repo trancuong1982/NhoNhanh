@@ -38,12 +38,13 @@ tap("Tìm kiếm"); typ(0, "440044"); sh("input keyevent 4")
 while not trang4():
     if time.time() - t > 150: shot("loi"); raise SystemExit(f"LOI: chưa đọc được trang 4: {texts()}")
     time.sleep(3)
-home(); tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1); typ(0, "nhap_dang_viet_do"); time.sleep(3)
+home(); soan(); typ(0, "nhap_dang_viet_do"); time.sleep(3)
 kiem("cu"); m1 = du(); say("bản đã phát hành: đủ ảnh, PDF 4 trang, ghi âm, bản nháp, lời nhắc")
 ten, d = sao(True); bk = bam(d); n = struct.unpack(">I", d[5:9])[0]; assert "kdf" in json.loads(d[9:9+n]); say("sao lưu có mật khẩu trước khi cài đè")
 
 adb("install", "-r", sys.argv[2]); print("KQ", sh(f"dumpsys package {P} | grep -m2 version").split()); kiem("moi"); m2 = du()
 assert m1 == m2 and "1 ảnh, 1 PDF, 1 âm thanh, 1 lời nhắc" in m2 and "1 nháp" in m2, f"LOI: số liệu khác nhau: {m1} | {m2}"; say("cài đè bản mới: mở, tìm, phát đủ; tệp khớp từng byte; nháp và lời nhắc còn")
+home(); l = texts(); assert all(x in l for x in ("Chụp ảnh", "Chọn ảnh", "Ghi chú", "Ghi âm")) and not find("Lưu trong vài giây", False), l; shot("sau-cai-de"); say("cài đè: bốn nút quen tay giữ nguyên, không bắt xem lại hướng dẫn")
 
 assert hen(), "không có báo thức nào trước khi khởi động lại"; khong_dung()
 adb("reboot"); time.sleep(5); adb("wait-for-device")
@@ -61,7 +62,7 @@ for _ in range(60):
     if tb(): break
     time.sleep(10)
 shot("nhac-sau-khoi-dong"); assert tb(), "LOI: tới giờ mà không có thông báo nhắc"; say("tới giờ hẹn sau khi khởi động lại: thông báo nhắc hiện đúng ghi nhớ")
-home(); wait("đến hạn xem lại", False); shot("den-han")
+home(); scroll_to("đến hạn xem lại", False); shot("den-han")
 
 adb("uninstall", P); adb("install", sys.argv[2]); backup_screen(); pick(); typ(0, PW); tap("Tiếp tục"); wait("Bản đầy đủ", False, 90); tap("Thay dữ liệu"); wait("Đã kiểm lại từng tệp", False, 60); tap("Đóng")
 tim("440044"); assert trang4(); assert du() == m1; assert bam(lay(ten)) == bk; khong_dung(); say("bản sao lưu làm từ bản cũ khôi phục được ở bản mới, tệp khớp từng byte")

@@ -6,7 +6,7 @@ moi = sys.argv[2] if len(sys.argv) > 2 else None
 chuan_bi(); adb("uninstall", P, ok=False); adb("install", sys.argv[1]); note("ghi_nho_de_do")
 def vao():
     # Từ 0.5.0 mục Cập nhật nằm dưới: cuộn tới nơi, rồi cuộn thêm một chút cho cả thẻ kết quả vào màn hình.
-    home(); tap("Cài đặt"); wait("Ghi nhớ"); scroll_to("Kiểm tra bản mới"); sh("input swipe 500 1300 500 900 400"); time.sleep(1); wait("Kiểm tra bản mới")
+    home(); tap("Cài đặt"); wait("Nút ghi nhanh"); scroll_to("Kiểm tra bản mới"); sh("input swipe 500 1300 500 900 400"); time.sleep(1); wait("Kiểm tra bản mới")
 sh("svc wifi disable; svc data disable"); time.sleep(4); vao(); shot("cn-1-cai-dat"); tap("Kiểm tra bản mới"); wait("Không kết nối được", False, 60); shot("cn-2-mat-mang"); say("mất mạng: báo rõ, không treo")
 sh("svc wifi enable; svc data enable")
 # Máy ảo có mạng lại sau bao lâu là việc của máy ảo. Đo bằng công cụ của hệ thống, không qua app, rồi mới thử app.

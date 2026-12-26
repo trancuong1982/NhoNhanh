@@ -79,7 +79,7 @@ fun Find(app: App, go: (String) -> Unit) {
     val keys = LocalSoftwareKeyboardController.current
     val unread by remember { app.repo.dao.unfinished() }.collectAsState(emptyList())
     val collections by remember { app.repo.dao.collections() }.collectAsState(emptyList())
-    val tags by remember { app.repo.dao.knownTags() }.collectAsState(emptyList())
+    val tags by remember { app.repo.dao.allTags() }.collectAsState(emptyList())
     val folders by remember { app.repo.dao.folders() }.collectAsState(emptyList())
     val sources by remember { app.repo.dao.sources() }.collectAsState(emptyList())
     val focus = remember { FocusRequester() }
@@ -112,23 +112,40 @@ fun Find(app: App, go: (String) -> Unit) {
         if (marked) "Ghim, yêu thích" to { marked = false } else null,
         if (reminded) "Có nhắc" to { reminded = false } else null)
 
-    if (more) AlertDialog(onDismissRequest = { more = false }, title = { Text("Bộ lọc") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) {
-            @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.titleSmall); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
-            part("Loại nội dung") { Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
-            part("Nhóm") { collections.filter { !it.hidden }.forEach { c -> FilterChip(group == c.id, { group = if (group == c.id) null else c.id }, { Text(c.name) }) } }
-            if (folders.isNotEmpty()) part("Hồ sơ") { folders.take(20).forEach { x -> FilterChip(dossier == x.d.id, { dossier = if (dossier == x.d.id) null else x.d.id }, { Text(x.d.name) }) } }
-            if (tags.isNotEmpty()) part("Tag") { tags.take(20).forEach { t -> FilterChip(tag == t, { tag = if (tag == t) null else t }, { Text("#$t") }) } }
-            part("Ngày lưu, tính cả hôm nay") {
-                listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
-                FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = x.toEpochDay(); to = y.toEpochDay(); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
-            }
-            if (sources.isNotEmpty()) part("Nguồn lưu") { sources.take(15).forEach { s -> FilterChip(source == s, { source = if (source == s) null else s }, { Text(s) }) } }
-            part("Khác") {
-                FilterChip(marked, { marked = !marked }, { Text("Ghim, yêu thích") }); FilterChip(reminded, { reminded = !reminded }, { Text("Có nhắc") }); FilterChip(newest, { newest = !newest }, { Text("Mới nhất trước") })
-            }
+    // Bảng đầy đủ của một loại điều kiện: tên bảng, các mục, mục đang chọn, việc cần làm khi chọn.
+    var whole by remember { mutableStateOf<String?>(null) }
+    val lists = mapOf(
+        "Nhóm" to collections.filter { !it.hidden }.map { Choice(it.id, it.name, faceOf(it.name)) },
+        "Hồ sơ" to folders.map { Choice(it.d.id, it.d.name, Ic.folder to Hue.INDIGO) },
+        "Tag" to tags.map { Choice(it, "#$it") },
+        "Nguồn lưu" to sources.map { Choice(it, it) })
+    fun chosen(k: String) = when (k) { "Nhóm" -> group; "Hồ sơ" -> dossier; "Tag" -> tag; else -> source }
+    fun choose(k: String, v: String?) = when (k) { "Nhóm" -> group = v; "Hồ sơ" -> dossier = v; "Tag" -> tag = v; else -> source = v }
+
+    if (more) Sheet("Bộ lọc", { more = false }, {
+        if (on.isNotEmpty()) TextButton({ clear() }) { Text("Xóa tất cả") }
+        Button({ more = false }, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Xem kết quả") }
+    }) {
+        whole?.let { k -> PickOne(k, lists[k].orEmpty(), chosen(k), { whole = null }) { v -> choose(k, v); whole = null } }
+        @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
+        // Hiện vài mục hay dùng, mục đang chọn luôn có mặt. Phần còn lại nằm sau nút Xem tất cả, không mục nào bị bỏ.
+        @Composable fun some(k: String) { val l = lists[k].orEmpty(); if (l.isNotEmpty()) part(k) {
+            val now = chosen(k); val top = l.take(SOME).let { t -> if (now == null || t.any { it.key == now }) t else t + l.filter { it.key == now } }
+            top.forEach { x -> FilterChip(x.key == now, { choose(k, if (x.key == now) null else x.key) }, { Text(x.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }) }
+            if (l.size > SOME) TextButton({ whole = k }, Modifier.heightIn(min = 48.dp)) { Text("Xem tất cả (${l.size})") }
+        } }
+        found?.takeIf { it.q == q && it.filter == filter }?.let { Text("Đang có ${it.found.total} kết quả", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        part("Loại nội dung") { Kind.entries.forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
+        some("Nhóm"); some("Hồ sơ"); some("Tag")
+        part("Ngày lưu, tính cả hôm nay") {
+            listOf(0 to "Mọi lúc", 7 to "7 ngày", 30 to "30 ngày", 365 to "1 năm").forEach { (d, l) -> FilterChip(days == d, { days = d }, { Text(l) }) }
+            FilterChip(days == -1, { pickDay(ctx, "Từ ngày") { a -> pickDay(ctx, "Đến ngày", a) { b -> val (x, y) = if (b < a) b to a else a to b; from = x.toEpochDay(); to = y.toEpochDay(); days = -1 } } }, { Text(if (days == -1) span(from, to) else "Chọn khoảng") })
         }
-    }, confirmButton = { TextButton({ more = false }) { Text("Xem kết quả") } }, dismissButton = { if (on.isNotEmpty()) TextButton({ clear() }) { Text("Xóa tất cả") } })
+        some("Nguồn lưu")
+        part("Khác") {
+            FilterChip(marked, { marked = !marked }, { Text("Ghim, yêu thích") }); FilterChip(reminded, { reminded = !reminded }, { Text("Có nhắc") }); FilterChip(newest, { newest = !newest }, { Text("Mới nhất trước") })
+        }
+    }
 
     Column(Modifier.imePadding()) {
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp),
@@ -150,7 +167,7 @@ fun Find(app: App, go: (String) -> Unit) {
         val fresh = ans != null && ans.q == q && ans.filter == filter
         when {
             !idle && (now == null || (h!!.isEmpty() && !fresh)) -> Text("Đang tìm…", Modifier.padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            now == null || h == null -> Start(app, collections, { q = it }) { group = it }
+            now == null || h == null -> Start(app, collections, { q = it }, { dossier = it }) { group = it }
             h.isEmpty() -> Empty(if (unread.isEmpty()) "Không có kết quả" else "Chưa thấy trong phần đã đọc", if (unread.isEmpty()) (if (on.isEmpty()) "Thử từ khác hoặc ít từ hơn." else "Thử từ khác hoặc bỏ bớt bộ lọc.") else unreadText(unread) + " Từ cần tìm có thể nằm trong đó.", Ic.find) {
                 if (unread.isNotEmpty()) Button({ go("unread") }) { Text("Xem tệp chưa đọc xong") }
                 if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
@@ -181,6 +198,9 @@ fun Find(app: App, go: (String) -> Unit) {
     }
 }
 
+/** Số mục hiện sẵn cho mỗi loại điều kiện. */
+private const val SOME = 8
+
 /** Dùng chung cho mọi chỗ hiện kết quả tìm. */
 internal const val PART = "Chỉ trùng một phần số, mã"
 internal fun partsText(f: Found) = if (f.parts == f.total) "${f.total} kết quả chỉ trùng một phần" else "${f.total - f.parts} kết quả khớp đủ, ${f.parts} chỉ trùng một phần"
@@ -188,7 +208,7 @@ internal fun partsText(f: Found) = if (f.parts == f.total) "${f.total} kết qu�
 /** Khi chưa gõ gì: từ khóa đã dùng và nhóm hay mở. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection>, word: (String) -> Unit, group: (String) -> Unit) {
+private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection>, word: (String) -> Unit, dossier: (String) -> Unit, group: (String) -> Unit) {
     val recent by app.prefs.searches.collectAsState()
     val counts by remember { app.repo.dao.groupCounts() }.collectAsState(emptyList())
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
@@ -209,6 +229,11 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
         if (top.isNotEmpty()) {
             Text("Nhóm hay dùng", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEach { c -> AssistChip({ group(c.id) }, { Text(c.name) }, leadingIcon = { val (i, h) = faceOf(c.name); Icon(i, null, Modifier.size(18.dp), tint = h.ink()) }) } }
+        }
+        val dos by remember { app.repo.dao.folders() }.collectAsState(emptyList())
+        if (dos.isNotEmpty()) {
+            Text("Tìm trong hồ sơ", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { dos.take(4).forEach { x -> AssistChip({ dossier(x.d.id) }, { Text(x.d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.folder, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) }) } }
         }
         Text("Gõ có dấu hay không đều được. App tìm trong ghi chú, nhóm, hồ sơ, tag, link, tên tệp và chữ máy đọc được từ ảnh, PDF. Gõ sai nhẹ vẫn gợi ý kết quả gần đúng; riêng số và mã phải gõ đúng. Đặt trong ngoặc kép để tìm đúng cả cụm.", Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

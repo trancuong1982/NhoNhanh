@@ -156,10 +156,10 @@ fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: St
         end()
     }
 
-/** Ô vuông bo góc nền màu, icon trắng. */
+/** Ô vuông bo góc. Màu đậm chỉ dành cho nút ghi nhanh và chỗ cần nhấn; danh sách dùng màu nhạt để không rối mắt. */
 @Composable
-fun Tile(icon: ImageVector, hue: Hue, size: androidx.compose.ui.unit.Dp = 40.dp) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(hue.solid), Alignment.Center) { Icon(icon, null, Modifier.size(size * .58f), tint = Color.White) }
+fun Tile(icon: ImageVector, hue: Hue, size: androidx.compose.ui.unit.Dp = 40.dp, soft: Boolean = false) =
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(if (soft) hue.soft() else hue.solid), Alignment.Center) { Icon(icon, null, Modifier.size(size * .58f), tint = if (soft) hue.ink() else Color.White) }
 
 @Composable
 fun Head(t: String, m: Modifier = Modifier) = Text(t, m.semantics { heading() }.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -168,7 +168,7 @@ fun Head(t: String, m: Modifier = Modifier) = Text(t, m.semantics { heading() }.
 @Composable
 fun Line(icon: ImageVector, hue: Hue, title: String, sub: String? = null, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
     Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(14.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Tile(icon, hue)
+        Tile(icon, hue, soft = true)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

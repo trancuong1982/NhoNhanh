@@ -41,7 +41,7 @@ fun NotifyBanner(app: App) {
 }
 
 @Composable
-fun Due(app: App, go: (String) -> Unit) {
+fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val all by remember { app.repo.dao.active() }.collectAsState(null)
@@ -62,12 +62,14 @@ fun Due(app: App, go: (String) -> Unit) {
     var later by remember { mutableStateOf<Full?>(null) }
     later?.let { f -> LaterDialog(app, f) { later = null } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
-        Text("Nhắc lại", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Title("Nhắc lại", Modifier.padding(top = 14.dp))
+        /** Hủy nhắc ngay, có Hoàn tác trả lại đúng lịch cũ. */
+        fun stop(f: Full) { val old = f.reminder!!.plan; app.scope.launch { app.repo.remind(f.note.id, null) }; say(Say("Đã hủy nhắc", "Hoàn tác" to { app.scope.launch { app.repo.remind(f.note.id, old) } })) }
         NotifyBanner(app)
         val list = all ?: return@Column
         val due = list.filter { it.reminder?.due == true }.sortedBy { it.reminder!!.dueAt }
         val soon = list.filter { it.reminder?.plan?.next != null && !it.reminder.due }.sortedBy { it.reminder!!.plan.next }
-        if (due.isNotEmpty()) Text("Đến hạn", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (due.isNotEmpty()) Head("Đến hạn")
         due.forEach { f ->
             Panel {
                 Row2(app, f, "Hẹn lúc " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
@@ -75,13 +77,21 @@ fun Due(app: App, go: (String) -> Unit) {
                     Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f)) { Text("Đã xem") }
                     FilledTonalButton({ later = f }, Modifier.weight(1f)) { Text("Nhắc sau") }
                 }
-                TextButton({ plan = f }, Modifier.padding(horizontal = 6.dp)) { Text("Đổi lịch") }
+                Row(Modifier.padding(horizontal = 6.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } }
             }
         }
-        if (soon.isNotEmpty()) Text("Sắp tới", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (soon.isNotEmpty()) Head("Sắp tới")
         if (soon.isNotEmpty()) Panel { soon.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row2(app, f, whenText(f.reminder!!.plan), Modifier.clickable { go("note:${f.note.id}") })
+            Row2(app, f, whenText(f.reminder!!.plan), Modifier.clickable { go("note:${f.note.id}") }) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconBtn(Ic.more, "Tùy chọn nhắc của ${f.name}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Đổi lịch") }, { menu = false; plan = f }); DropdownMenuItem({ Text("Hủy nhắc") }, { menu = false; stop(f) })
+                    }
+                }
+            }
         } }
         if (due.isEmpty() && soon.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
         // Ghi nhớ cũ hiện trong app thôi, không gửi thông báo.
@@ -89,7 +99,7 @@ fun Due(app: App, go: (String) -> Unit) {
         val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)
         val skip by app.prefs.skipped.collectAsState()
         val hints = ends.filter { it.key !in skip }
-        if (cold.isNotEmpty() || hints.isNotEmpty()) Text("Nên xem lại", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (cold.isNotEmpty() || hints.isNotEmpty()) Head("Nên xem lại")
         hints.forEach { x -> key(x.key) {
             Panel {
                 Row2(app, x.full, "Hết hạn ${x.fact.value}" + (if (x.sure) "" else ", chưa xác nhận") + (if (x.day == null) ", cần kiểm lại năm" else ""), Modifier.clickable { go("note:${x.full.note.id}") })
@@ -101,7 +111,7 @@ fun Due(app: App, go: (String) -> Unit) {
             }
         } }
         if (cold.isNotEmpty()) {
-            Text("Đã lưu lâu chưa xem", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Hơn 90 ngày chưa mở lại", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Panel { cold.forEach { f -> Row2(app, f, "Lưu ngày " + day(f.note.createdAt), Modifier.clickable { go("note:${f.note.id}") }) } }
         }
     }
