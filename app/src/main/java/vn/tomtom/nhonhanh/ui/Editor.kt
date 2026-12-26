@@ -261,7 +261,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                         if (isNew) FilledTonalButton({ saveAndRemind() }, m, enabled = loaded && !lock, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                             // Chữ rất lớn thì nhường chỗ của hình chuông cho chữ.
                             if (!big) { Icon(Ic.bell, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
-                            Text("Lưu & nhắc", style = MaterialTheme.typography.titleMedium)
+                            Text("Lưu & nhắc", style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                         Button({ save() }, m.semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
                             Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)

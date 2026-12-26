@@ -123,8 +123,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
-      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay"]'), matrix.ten) }}
-        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'loi.png' || true
+      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du"]'), matrix.ten) }}
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

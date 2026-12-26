@@ -159,7 +159,7 @@ class SuaRc060Test {
 
     private fun soLan(ten: String) = runBlocking { r.dao.active().first().count { it.name == ten } }
     @Test fun luuVaNhacMotLuong() {
-        man("do:note"); cho("Lưu & nhắc"); ui.chamKhiYen("Lưu & nhắc"); cho("Chưa có gì để lưu"); assertFalse("chưa có nội dung thì không hỏi giờ", co("Sáng mai 9:00"))
+        man("do:note"); cho("Lưu & nhắc"); ui.waitForIdle(); ui.chamKhiYen("Lưu & nhắc"); cho("Chưa có gì để lưu"); assertFalse("chưa có nội dung thì không hỏi giờ", co("Sáng mai 9:00"))
         ui.onNode(hasSetTextAction()).performTextInput("Gia hạn bảo hiểm xe"); ui.waitForIdle(); ui.chamKhiYen("Lưu & nhắc"); cho("Sáng mai 9:00"); listOf("Sau 1 giờ", "Tuần sau", "Chọn ngày giờ").forEach { cho(it) }; chup("8a-luu-va-nhac")
         // Hủy: chữ còn nguyên, chưa lưu, chưa có lịch.
         ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Quay lại").performClick(); ui.waitForIdle(); ui.onNode(hasSetTextAction()).assertTextContains("Gia hạn bảo hiểm xe"); assertEquals(0, soLan("Gia hạn bảo hiểm xe")); assertTrue(runBlocking { r.dao.reminded().isEmpty() })
