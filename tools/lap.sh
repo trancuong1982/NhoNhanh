@@ -1,12 +1,5 @@
 #!/bin/bash
-# Dựng bản 0.5.0 và bản hiện tại bằng một khóa tạm của máy build, rồi so trên cùng máy ảo.
-export NN_MA_APP=vn.tomtom.nhonhanh PYTHONUNBUFFERED=1; K=/tmp/tam.p12; [ -f ra/moi.apk ] || exit 1
-adb shell settings put global window_animation_scale 0
-if [ "$VIEC" = widget ]; then python3 tools/thu-widget.py ra/cu.apk ra/moi.apk; R=$?; adb pull /sdcard/nnky || true; exit $R; fi
-python3 tools/do-hieu-nang.py ra/cu.apk ra/moi.apk; R=$?; adb pull /sdcard/nnky || true
-for v in cu moi cu moi; do
-  adb uninstall vn.tomtom.nhonhanh.thu >/dev/null; adb uninstall vn.tomtom.nhonhanh.thu.test >/dev/null; adb install ra/$v-d.apk >/dev/null; adb install ra/$v-t.apk >/dev/null; adb logcat -c
-  R1=$(adb shell pm list instrumentation | grep nhonhanh.thu.test | sed "s/instrumentation:\([^ ]*\) .*/\1/")
-  for i in 1 2 3 4; do adb shell am instrument -w -e class vn.tomtom.nhonhanh.TienIchTest#muoiNghinGhiNhoVanNhanh $R1 | grep -E "^OK|FAIL"; done; adb logcat -d -s NNDO:I | grep "10000 ghi" | sed "s/.*10000/DO $v 10000/"
-done
-exit $R
+adb shell settings put global window_animation_scale 0; adb shell settings put global hide_error_dialogs 1; adb shell mkdir -p /sdcard/nnshot
+adb install app/build/outputs/apk/debug/app-debug.apk; adb install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+for i in $(seq 1 15); do adb logcat -c; adb shell am instrument -w -e class vn.tomtom.nhonhanh.SuaRc2Test#oMauXemDungNguonAnhVaTrangPdf vn.tomtom.nhonhanh.thu.test/vn.tomtom.nhonhanh.MayThu > o.txt; if grep -q "^OK" o.txt; then echo "DO $i dat"; else echo "DO $i HONG"; grep -E "Error|Exception|nhonhanh" o.txt | head -12 | sed 's/^/DO   /'; adb logcat -d -s NhoNhanh AndroidRuntime | tail -15; fi; done
+exit 0
