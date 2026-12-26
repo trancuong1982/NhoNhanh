@@ -82,3 +82,12 @@ def khong_dung():
     if xau: raise SystemExit(f"LOI: app từng dừng hoặc treo: {xau[:5]}")
 def chuan_bi():
     sh("settings put system screen_off_timeout 1800000"); sh("svc power stayon true"); sh("settings put global hide_error_dialogs 1"); sh("logcat -b all -c"); sh("logcat -G 8M"); time.sleep(20); nodes()
+def cho_mang(sec=240):
+    """Máy ảo có lúc chưa nối được mạng. Đo bằng công cụ của hệ thống, không qua app; quá một phút thì tắt bật Wi-Fi."""
+    t = time.time(); lan = 0
+    while time.time() - t < sec:
+        if "1 received" in sh("ping -c 1 -W 3 api.github.com") or any("VALIDATED" in l and "NOT_VALIDATED" not in l for l in sh("dumpsys connectivity").splitlines() if "NetworkAgentInfo" in l):
+            print(f"KQ máy ảo có mạng sau {time.time()-t:.0f} giây, đã bật lại Wi-Fi {lan} lần", flush=True); return
+        if time.time() - t > 60 * (lan + 1): sh("svc wifi disable"); time.sleep(3); sh("svc wifi enable"); lan += 1
+        time.sleep(5)
+    raise SystemExit("LOI MOI TRUONG: máy ảo không có mạng, chưa thử được app")
