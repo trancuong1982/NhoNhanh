@@ -79,7 +79,8 @@ jobs:
           - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
           - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
           - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/cu.apk ra/1.apk' }
-          - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua42.apk ra/stable.apk ra/the.txt && python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
+          - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua42.apk ra/stable.apk ra/the.txt' }
+          - { ten: cap-nhat-ma-moi, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
           - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
           - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
           - { ten: widget, lenh: 'python3 tools/thu-widget.py ra/cu.apk ra/1.apk' }
