@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -57,7 +58,7 @@ fun Fold(app: App, key: String, title: String, all: Pair<String, () -> Unit>? = 
     Column {
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(onClickLabel = if (shut) "Mở ra" else "Thu gọn", role = Role.Button) { app.prefs.fold(key, !shut) }.semantics { stateDescription = if (shut) "Đang thu gọn" else "Đang mở" }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Head(title, Modifier.weight(1f, false)); Icon(if (shut) Ic.next else Ic.down, null, Modifier.padding(start = 2.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Head(title, Modifier.weight(1f, false)); Icon(Ic.next, null, Modifier.padding(start = 2.dp).size(20.dp).rotate(if (shut) 0f else 90f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (all != null && !shut) TextButton(all.second) { Text(all.first) }
         }

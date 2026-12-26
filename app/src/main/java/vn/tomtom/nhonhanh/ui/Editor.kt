@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -301,7 +302,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             val groupName = collections.firstOrNull { it.id == full?.note?.collectionId }?.name?.takeIf { !bare }
             val plan = full?.reminder?.plan?.takeIf { it.next != null && isNew }
             Column {
-                AssistChip({ details = !details }, { Text(if (details) "Thu gọn thông tin" else "Thêm thông tin") }, leadingIcon = { Icon(Ic.tune, null, Modifier.size(20.dp)) }, trailingIcon = { Icon(if (details) Ic.down else Ic.next, null, Modifier.size(20.dp)) })
+                AssistChip({ details = !details }, { Text(if (details) "Thu gọn thông tin" else "Thêm thông tin") }, leadingIcon = { Icon(Ic.tune, null, Modifier.size(20.dp)) }, trailingIcon = { Icon(Ic.next, null, Modifier.size(20.dp).rotate(if (details) 90f else 0f)) })
                 val chosen = if (details || bare) emptyList() else listOfNotNull(title.takeIf { it.isNotBlank() && sounds.isEmpty() }?.let { "Tiêu đề: $it" }, groupName?.let { "Nhóm: $it" }, tags.takeIf { it.isNotBlank() }?.let { "Tag: $it" }, Form.of(full?.note?.template)?.let { "Mẫu: ${it.label}" }, plan?.let { "Nhắc: ${whenText(it)}" })
                 chosen.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
