@@ -42,7 +42,7 @@ class ChamGoiYTest {
             val d = runBlocking { app.repo.newDraft(body = "Phiếu bảo hành, serial QW778899").also { app.repo.form(it, Form.WARRANTY) } }; nhap = d
             ui.waitUntil(15_000) { ui.onAllNodesWithText("Gợi ý: QW778899").fetchSemanticsNodes().isNotEmpty() }
             ui.onNodeWithText("Thiết bị").performScrollTo().performTextInput("lần $i"); Thread.sleep((i % 14) * 45L); ghi.clear(); ui.onNodeWithText("Gợi ý: QW778899").performScrollTo().performClick()
-            val het = System.currentTimeMillis() + 2000; var ok = false; while (!ok && System.currentTimeMillis() < het) { ok = runBlocking { app.repo.dao.fields(d).any { it.key == "code" && it.value == "QW778899" } }; Thread.sleep(20) }
+            val het = System.currentTimeMillis() + 2000; var ok = false; while (!ok && System.currentTimeMillis() < het) { ok = runBlocking { app.repo.dao.fields(d).any { it.key == "serial" && it.value == "QW778899" } }; Thread.sleep(20) }
             // "0..0" nghĩa là gợi ý đang bị bàn phím che hẳn: cú chạm không hề trúng nó.
             val l = ghi.toList(); val trung = l.size == 2 && l.all { (y, b) -> Regex("(-?\\d+)\\.\\.(-?\\d+)").matchEntire(b)?.let { val (t, d2) = it.destructured; d2.toInt() > t.toInt() && y in t.toInt()..d2.toInt() } == true }
             if (ok) an++ else if (trung) mat++ else truot++

@@ -66,7 +66,7 @@ class ThongMinhMayTest {
 
     @Test fun soDungLuonTruocVaKhongLanSoGanGiong() = runBlocking {
         ghi("Máy A", "Serial 7788990"); ghi("Máy B", "Serial 778899"); ghi("Máy C", "Serial 778898")
-        assertEquals("đúng số đứng trên số chỉ bắt đầu giống", listOf("Máy B", "Máy A"), tim("778899"))
+        assertEquals("đúng số đứng trên số chỉ bắt đầu giống", listOf("Máy B", "Máy A"), tim("778899")); r.search("778899").let { assertEquals(1, it.parts); assertEquals(listOf(false, true), it.hits.map { h -> h.part }) }
         r.search("778897").let { assertEquals("số sai một chữ số thì không có kết quả, kể cả gần đúng", 0, it.total); assertTrue(it.near.isEmpty()) }
         assertEquals(0, r.search("0903123457").total)
     }
@@ -152,8 +152,8 @@ class ThongMinhMayTest {
         val id = runBlocking { ghi("Thợ máy lạnh", "Gọi 0903 123 456, thu@vi-du.vn\nĐịa chỉ: 12 Lê Lợi, Quận 1\nHẹn đến 25/12") }; val bay = Bay(IntentFilter()); ins.addMonitor(bay)
         try {
             ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("note:$id") }) } }; cho("Thông tin nhận ra"); chup("60-thong-tin"); assertNull("mở ghi nhớ không được tự mở app nào", bay.i)
-            ui.onNodeWithText("Gọi").performScrollTo().performClick(); ui.waitUntil(5000) { bay.i != null }; assertEquals(Intent.ACTION_DIAL, bay.i!!.action); assertEquals("tel:0903123456", bay.i!!.dataString); bay.i = null
-            ui.onNodeWithText("Soạn thư").performScrollTo().performClick(); ui.waitUntil(5000) { bay.i != null }; assertEquals("mailto:thu@vi-du.vn", Uri.decode(bay.i!!.dataString)); bay.i = null
+            ui.onNodeWithText("Gọi").performScrollTo().performClick(); cho("Xác nhận và gọi"); assertNull("chưa xác nhận thì chưa mở app gọi", bay.i); ui.onNodeWithText("Xác nhận và gọi").performClick(); ui.waitUntil(5000) { bay.i != null }; assertEquals(Intent.ACTION_DIAL, bay.i!!.action); assertEquals("tel:0903123456", bay.i!!.dataString); bay.i = null
+            ui.onNodeWithText("Soạn thư").performScrollTo().performClick(); cho("Xác nhận và soạn thư"); assertNull(bay.i); ui.onNodeWithText("Xác nhận và soạn thư").performClick(); ui.waitUntil(5000) { bay.i != null }; assertEquals("mailto:thu@vi-du.vn", Uri.decode(bay.i!!.dataString)); bay.i = null
             // Sửa số rồi gọi: phải dùng số đã sửa.
             ui.onNodeWithContentDescription("Tùy chọn cho 0903123456").performScrollTo().performClick(); cho("Sửa cho đúng"); chup("61-tuy-chon"); ui.onNodeWithText("Sửa cho đúng").performClick(); cho("Trong nguồn ghi"); ui.onNode(hasSetTextAction()).performTextReplacement("0903123499"); ui.onNodeWithText("Xác nhận").performClick()
             cho("0903123499"); cho("Đã xác nhận"); ui.onNodeWithText("Gọi").performScrollTo().performClick(); ui.waitUntil(5000) { bay.i != null }; assertEquals("tel:0903123499", bay.i!!.dataString)
@@ -167,14 +167,14 @@ class ThongMinhMayTest {
     }
     @Test fun anhHoaDonGoiYDungNguonVaKhongTuDien() {
         val id = runBlocking { r.newDraft().also { r.attach(it, tep("a.png", "trang dau")).getOrThrow(); r.attach(it, tep("b.png", "HOA DON BAN HANG", "HONOR Magic8 Pro 20.500.000 VND", "Serial QX778899")).getOrThrow(); r.save(it, "", ""); app.reader.drain() } }
-        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("note:$id") }) } }; cho("QX778899"); cho("Gợi ý, số serial, ảnh 2"); chup("63-hoa-don")
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("note:$id") }) } }; cho("QX778899"); cho("Chưa xác nhận, số serial, ảnh 2"); chup("63-hoa-don")
         runBlocking { r.dao.get(id)!! }.let { assertEquals("", it.note.title); assertNull(it.note.collectionId); assertTrue(it.tags.isEmpty()) }; assertEquals(0, runBlocking { r.dao.facts(id) }.size)
-        ui.onNodeWithContentDescription("Tùy chọn cho QX778899").performScrollTo().performClick(); ui.onNodeWithText("Xem nguồn").performClick(); cho("2 trên 2")
+        ui.onAllNodesWithText("Xem nguồn")[0].performScrollTo().performClick(); cho("2 trên 2")
     }
     @Test fun saoChepDungGiaTri() {
         val id = runBlocking { ghi("Mã két", "Serial QX778899") }; ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("note:$id") }) } }; cho("QX778899"); cho("Thông tin nhận ra")
         fun dang(): String { var s = ""; ui.runOnUiThread { s = app.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text.toString() }; return s }
-        ui.onAllNodesWithText("Sao chép")[0].performScrollTo().performClick(); ui.waitUntil(5000) { dang() == "QX778899" }; ui.onAllNodesWithText("Sao chép").onLast().performClick(); ui.waitUntil(5000) { dang() == "Mã két\n\nSerial QX778899" }
+        ui.onAllNodesWithText("Sao chép")[0].performScrollTo().performClick(); cho("Xác nhận và sao chép"); assertNotEquals("QX778899", dang()); ui.onNodeWithText("Xác nhận và sao chép").performClick(); ui.waitUntil(5000) { dang() == "QX778899" }; ui.onAllNodesWithText("Sao chép").onLast().performClick(); ui.waitUntil(5000) { dang() == "Mã két\n\nSerial QX778899" }
     }
     @Test fun chonNhomNgayTrenManSoan() {
         val id = runBlocking { r.newDraft() }; ui.moManThat { NhoTheme { Editor(app, id, onSaved = {}, onClose = {}) } }; cho("Nhóm ▾"); ui.onNode(hasSetTextAction()).performTextInput("đôi giày số 42"); ui.onNodeWithText("Nhóm ▾").performScrollTo().performClick(); cho("Thêm nhóm mới"); chup("64-chon-nhom")

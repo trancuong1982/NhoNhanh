@@ -8,7 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +41,45 @@ private fun face(k: FactKind): Pair<ImageVector, Hue> = when (k) {
 }
 
 /** Một dòng: gợi ý của máy (row null) hoặc thông tin người dùng đã xác nhận. */
-private class Item(val f: Fact, val row: Known?) { val sure get() = row != null; val doubt get() = if (sure) null else f.doubt }
+private class Item(val f: Fact, val row: Known?, val spot: Spot) { val sure get() = row != null; val doubt get() = if (sure) null else f.doubt }
+
+/** Một thao tác dùng giá trị. verb ghép sau "Xác nhận và". Chỉ mở app khác với giá trị điền sẵn, không tự gọi hay gửi. */
+internal class Use(val label: String, val verb: String, val run: (String) -> Unit)
+
+/** Thao tác hợp với loại thông tin. Không có thao tác riêng thì là Sao chép. Ngày chỉ có Tạo nhắc khi đủ năm và còn ở phía trước. */
+internal fun useOf(c: Context, k: FactKind?, v: String, end: Boolean, locked: Boolean, remind: (LocalDate, Boolean) -> Unit): Use {
+    val day = if (k == FactKind.DATE) Facts.day(v) else null
+    return when {
+        k == FactKind.PHONE && Facts.clean(k, v) != null -> Use("Gọi", "gọi") { launch(c, k, Facts.clean(k, it) ?: it) }
+        k == FactKind.EMAIL && Facts.clean(k, v) != null -> Use("Soạn thư", "soạn thư") { launch(c, k, it.trim()) }
+        k == FactKind.URL && Facts.safeUrl(v) != null -> Use("Mở link", "mở link") { launch(c, k, it) }
+        k == FactKind.ADDRESS -> Use("Bản đồ", "mở bản đồ") { launch(c, k, it) }
+        day != null && day.isAfter(LocalDate.now()) && !locked -> Use("Tạo nhắc", "tạo nhắc") { t -> val d = Facts.day(t); if (d != null && d.isAfter(LocalDate.now())) remind(d, end) else toast(c, "Ngày này đã qua nên không tạo nhắc") }
+        else -> copyUse(c)
+    }
+}
+internal fun copyUse(c: Context) = Use("Sao chép", "sao chép") { copyText(c, it) }
+
+/** Chữ nguồn hiện có của ghi nhớ: phần người dùng viết trước, rồi từng trang theo thứ tự tệp. */
+internal fun partsOf(full: Full, pieces: List<Piece>): List<Part> = listOf(Part(full.note.title + "\n" + full.note.body)) +
+    pieces.filter { it.text.isNotBlank() }.sortedBy { p -> full.files.indexOfFirst { it.id == p.attachmentId } * 100_000L + p.page }.map { Part(it.text.take(20_000), it.attachmentId, it.page) }
+internal fun waitingOf(full: Full) = full.files.filter { it.textState == TextState.PENDING || it.textState == TextState.RUNNING }.map { it.id }.toSet()
+
+/** "ảnh 2", "PDF trang 3". Bản đang sửa mang bản sao của tệp nên khớp cả theo tệp gốc. */
+internal fun fromText(full: Full, file: String?, page: Int): String? {
+    val a = full.files.firstOrNull { it.id == file || file != null && it.originId == file } ?: return null
+    val pics = full.files.filter { it.isImage }
+    return when { a.isPdf -> "PDF trang ${page + 1}"; a.isAudio -> "tóm tắt ghi âm"; pics.size > 1 -> "ảnh ${pics.indexOf(a) + 1}"; else -> "ảnh" }
+}
+internal fun lostText(s: Spot): String? = when (s.at) { Trace.CHANGED -> "Nguồn đã thay đổi, hãy kiểm lại"; Trace.GONE -> "Tệp nguồn không còn, hãy kiểm lại"; else -> null }
+
+/** Xem đúng ảnh hoặc trang nguồn ngay trên màn đang mở, đóng lại là về chỗ cũ, không mất chữ đang gõ. */
+@Composable
+internal fun SourceView(app: App, file: String, page: Int, close: () -> Unit) {
+    val ctx = LocalContext.current
+    val a by produceState<Attachment?>(null, file) { value = app.repo.dao.file(file); if (value == null) { toast(ctx, "Tệp nguồn không còn"); close() } }
+    a?.let { x -> Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { Viewer(app, x.noteId, file, page, 0, "", close) } }
+}
 
 /** Gọi, soạn thư, mở bản đồ, mở link: chỉ mở app tương ứng với giá trị điền sẵn. Người dùng tự bấm gọi hoặc gửi ở app đó. */
 internal fun launch(c: Context, k: FactKind, v: String) {
@@ -53,94 +95,111 @@ internal fun launch(c: Context, k: FactKind, v: String) {
 
 @Composable
 fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit) {
-    val id = full.note.id
+    val id = full.note.id; val ctx = LocalContext.current
     val known by remember(id) { app.repo.dao.watchFacts(id) }.collectAsState(null)
-    val own = full.note.title + "\n" + full.note.body
-    val seen by produceState<List<Fact>?>(null, own, pieces) {
-        value = withContext(Dispatchers.Default) { Facts.of(listOf(Part(own)) + pieces.filter { it.text.isNotBlank() }.sortedBy { p -> full.files.indexOfFirst { it.id == p.attachmentId } * 100_000L + p.page }.map { Part(it.text.take(20_000), it.attachmentId, it.page) }) }
-    }
     val rows = known ?: return
+    val parts = remember(full, pieces) { partsOf(full, pieces) }; val waiting = waitingOf(full)
+    // Gợi ý và việc đối chiếu nguồn cùng tính một lượt, để hai phần không lệch nhau.
+    val seen by produceState<Pair<List<Fact>, Map<String, Spot>>?>(null, parts, rows, waiting) {
+        value = withContext(Dispatchers.Default) { Facts.of(parts) to rows.associate { it.id to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) } }
+    }
     val done = rows.map { it.key }.toSet()
-    val sure = rows.filter { it.state == Known.OK }.mapNotNull { k -> FactKind.of(k.kind)?.let { Item(Fact(it, k.value, k.raw, k.label, null, k.attachmentId, k.page), k) } }
+    val sure = rows.filter { it.state == Known.OK }.mapNotNull { k -> FactKind.of(k.kind)?.let { Item(Fact(it, k.value, k.raw, k.label, null, k.attachmentId, k.page), k, seen?.second?.get(k.id) ?: Spot(Trace.WAIT)) } }
     // Link đã có nút mở riêng thì không nhắc lại. Giá trị đã xác nhận thì không gợi ý thêm lần nữa.
-    val guess = seen.orEmpty().filter { g -> g.key !in done && !(g.kind == FactKind.URL && g.value == full.note.url) && sure.none { it.f.kind == g.kind && it.f.value == g.value } }.map { Item(it, null) }
-    // Đã điền vào ô của mẫu thì không nhắc lại lần nữa.
-    val typed = full.fields.map { T.index(it.value) }.toSet()
-    val all = (sure + guess).filter { T.index(it.f.value) !in typed }
+    val guess = seen?.first.orEmpty().filter { g -> g.key !in done && !(g.kind == FactKind.URL && g.value == full.note.url) && sure.none { it.f.kind == g.kind && it.f.value == g.value } }.map { Item(it, null, Spot(if (it.file == null) Trace.TEXT else Trace.FILE, it.file, it.page)) }
+    // Đã điền vào ô của mẫu (kể cả đã sửa lại ở đó) thì không nhắc lại lần nữa.
+    val typed = full.fields.flatMap { listOfNotNull(T.index(it.value), it.raw?.let { x -> T.index(x) }) }.toSet()
+    val all = (sure + guess).filter { it.sure && T.index(it.f.value) !in typed || !it.sure && T.index(it.f.value) !in typed && T.index(it.f.raw) !in typed }
     if (all.isEmpty()) return
     var open by rememberSaveable(id) { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Item?>(null) }
-    editing?.let { x -> FactDialog(x.f, x.doubt, { editing = null }) { v -> editing = null; app.scope.launch { app.repo.confirm(id, x.f, v) } } }
+    var checking by remember { mutableStateOf<Pair<Item, Use?>?>(null) }
+    checking?.let { (x, use) -> CheckDialog(app, x.f.label, x.f.kind, x.f.value, x.f.raw, x.doubt, x.spot, use?.verb, { checking = null }) { v ->
+        checking = null; app.scope.launch { if (x.row != null && (x.spot.lost || x.f.raw.isBlank())) app.repo.recheck(x.row, v) else app.repo.confirm(id, x.f, v) }; use?.run?.invoke(v)
+    } }
     Column {
         Head("Thông tin nhận ra")
         Panel(Modifier.fillMaxWidth()) {
             all.take(if (open) all.size else 3).forEachIndexed { i, x ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                FactRow(app, full, x, locked, view, remind) { editing = x }
+                val (icon, hue) = face(x.f.kind); val use = useOf(ctx, x.f.kind, x.f.value, x.f.label == "Ngày hết hạn", locked, remind)
+                val src = x.spot.file?.let { s -> full.files.firstOrNull { it.id == s && !it.isAudio } }
+                // Chưa xác nhận thì mọi nút dùng giá trị đều đi qua bước kiểm. Trong thùng rác thì chỉ xem.
+                fun go(u: Use) { if (x.sure) u.run(x.f.value) else checking = x to u }
+                val main: Pair<String, () -> Unit>? = if (!x.sure && locked) null else if (x.doubt != null) "Kiểm lại" to { checking = x to null } else use.label to { go(use) }
+                InfoRow(null, x.f.value, listOfNotNull(if (x.sure) "Đã xác nhận" else "Chưa xác nhận", x.f.label.replaceFirstChar { it.lowercase() }, x.doubt?.lowercase(), fromText(full, x.spot.file, x.spot.page)).joinToString(", "), lostText(x.spot).takeIf { x.sure },
+                    icon to hue, main, listOfNotNull(
+                        if (!x.sure && x.doubt == null && !locked) "Đúng, xác nhận" to { app.scope.launch { app.repo.confirm(id, x.f) }; Unit } else null,
+                        if (x.sure && x.spot.lost && !locked) "Kiểm lại" to { checking = x to null } else null,
+                        if (src != null && (!x.sure || x.spot.lost)) "Xem nguồn" to { view(src.id, x.spot.page) } else null)) {
+                    var menu by remember { mutableStateOf(false) }
+                    val more = listOfNotNull(
+                        if (use.label != "Sao chép" && main != null) "Sao chép" to { go(copyUse(ctx)) } else null,
+                        if (src != null && x.sure && !x.spot.lost) "Xem nguồn" to { view(src.id, x.spot.page) } else null,
+                        if (!locked) "Sửa cho đúng" to { checking = x to null } else null,
+                        if (!locked && x.sure) "Bỏ xác nhận" to { app.scope.launch { app.repo.unconfirm(x.row!!) }; Unit } else null,
+                        if (!locked && !x.sure) "Ẩn gợi ý này" to { app.scope.launch { app.repo.confirm(id, x.f, state = Known.HIDDEN) }; Unit } else null)
+                    if (more.isNotEmpty()) Box {
+                        IconBtn(Ic.more, "Tùy chọn cho ${x.f.value}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
+                        DropdownMenu(menu, { menu = false }) { more.forEach { (t, f) -> DropdownMenuItem({ Text(t) }, { menu = false; f() }) } }
+                    }
+                }
             }
             if (all.size > 3) TextButton({ open = !open }, Modifier.padding(horizontal = 6.dp)) { Text(if (open) "Thu gọn" else "Xem thêm ${all.size - 3}") }
         }
     }
 }
 
+/** Một dòng thông tin, dùng chung cho phần máy nhận ra và các ô của mẫu: giá trị, tình trạng, nút chính, và các nút kiểm ngay bên dưới. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FactRow(app: App, full: Full, x: Item, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit, edit: () -> Unit) {
-    val ctx = LocalContext.current
-    val f = x.f; val id = full.note.id
-    var menu by remember { mutableStateOf(false) }
-    val (icon, hue) = face(f.kind)
-    val at = full.files.indexOfFirst { it.id == f.file }
-    val src = full.files.getOrNull(at)
-    val from = when { src == null -> null; src.isPdf -> "PDF trang ${f.page + 1}"; src.isAudio -> "tóm tắt ghi âm"; full.files.count { it.isImage } > 1 -> "ảnh ${full.files.filter { it.isImage }.indexOf(src) + 1}"; else -> "trong ảnh" }
-    val day = if (f.kind == FactKind.DATE && x.doubt == null) Facts.day(f.value) else null
-    val (label, act) = when {
-        x.doubt != null && !locked -> "Kiểm lại" to edit
-        f.kind == FactKind.PHONE -> "Gọi" to { launch(ctx, f.kind, f.value) }
-        f.kind == FactKind.EMAIL -> "Soạn thư" to { launch(ctx, f.kind, f.value) }
-        f.kind == FactKind.URL -> "Mở link" to { launch(ctx, f.kind, f.value) }
-        f.kind == FactKind.ADDRESS -> "Bản đồ" to { launch(ctx, f.kind, f.value) }
-        day != null && day.isAfter(LocalDate.now()) && !locked -> "Tạo nhắc" to { remind(day, f.label == "Ngày hết hạn") }
-        else -> "Sao chép" to { copyText(ctx, f.value) }
-    }
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(24.dp), tint = hue.ink())
-        val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
-        @Composable fun words(m: Modifier) = Column(m) {
-            Text(f.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            Text(listOfNotNull(if (x.sure) "Đã xác nhận" else "Gợi ý", f.label.replaceFirstChar { it.lowercase() }, x.doubt?.lowercase(), from).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        @Composable fun button() = FilledTonalButton(act, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(label) }
-        // Chữ rất lớn thì nút xuống dưới, để giá trị luôn hiện đủ. Còn lại mọi dòng thẳng hàng như nhau.
-        if (big) Column(Modifier.weight(1f)) { words(Modifier); button() } else { words(Modifier.weight(1f)); button() }
-        Box {
-            IconBtn(Ic.more, "Tùy chọn cho ${f.value}", MaterialTheme.colorScheme.onSurfaceVariant) { menu = true }
-            DropdownMenu(menu, { menu = false }) {
-                if (label != "Sao chép") DropdownMenuItem({ Text("Sao chép") }, { menu = false; copyText(ctx, f.value) })
-                if (src != null && !src.isAudio) DropdownMenuItem({ Text("Xem nguồn") }, { menu = false; view(src.id, f.page) })
-                if (!locked) {
-                    if (!x.sure && x.doubt == null) DropdownMenuItem({ Text("Đúng rồi, xác nhận") }, { menu = false; app.scope.launch { app.repo.confirm(id, f) } })
-                    DropdownMenuItem({ Text("Sửa cho đúng") }, { menu = false; edit() })
-                    if (x.sure) DropdownMenuItem({ Text("Bỏ xác nhận") }, { menu = false; app.scope.launch { app.repo.unconfirm(x.row!!) } })
-                    else DropdownMenuItem({ Text("Ẩn gợi ý này") }, { menu = false; app.scope.launch { app.repo.confirm(id, f, state = Known.HIDDEN) } })
-                }
+internal fun InfoRow(top: String?, value: String, sub: String?, warn: String?, icon: Pair<ImageVector, Hue>?, main: Pair<String, () -> Unit>?, checks: List<Pair<String, () -> Unit>>, end: @Composable () -> Unit) {
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant; val small = MaterialTheme.typography.bodyMedium
+    val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = if (checks.isEmpty()) 6.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            icon?.let { (i, h) -> Icon(i, null, Modifier.size(24.dp), tint = h.ink()) }
+            @Composable fun words(m: Modifier) = Column(m) {
+                top?.let { Text(it, style = small, color = soft) }
+                Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                sub?.let { Text(it, style = small, color = soft) }
+                warn?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
             }
+            @Composable fun button() = main?.let { (t, run) -> FilledTonalButton(run, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(t) } }
+            // Chữ rất lớn thì nút xuống dưới, để giá trị luôn hiện đủ. Còn lại mọi dòng thẳng hàng như nhau.
+            if (big) Column(Modifier.weight(1f)) { words(Modifier); button() } else { words(Modifier.weight(1f)); button() }
+            end()
         }
+        if (checks.isNotEmpty()) FlowRow(Modifier.padding(start = if (icon == null) 2.dp else 36.dp, end = 8.dp, bottom = 4.dp)) { checks.forEach { (t, run) -> TextButton(run, Modifier.heightIn(min = 48.dp)) { Text(t) } } }
     }
 }
 
+/**
+ * Bước kiểm trước khi dùng: xem nguồn, sửa nếu máy đọc sai, rồi xác nhận. verb khác null thì xác nhận xong làm luôn thao tác vừa bấm.
+ * Giá trị sửa ở đây không đổi ảnh hay chữ gốc.
+ */
 @Composable
-private fun FactDialog(f: Fact, doubt: String?, close: () -> Unit, ok: (String) -> Unit) {
-    var t by rememberSaveable(f.key) { mutableStateOf(f.value) }
-    val v = Facts.clean(f.kind, t)
-    AlertDialog(onDismissRequest = close, title = { Text(f.label) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(when (doubt) { null -> "Trong nguồn ghi: ${f.raw}"; "Thiếu năm" -> "Trong nguồn chỉ ghi “${f.raw}”, thiếu năm. Hãy nhập đủ ngày/tháng/năm."; else -> "Trong nguồn ghi “${f.raw}”. Hãy kiểm lại năm trước khi dùng." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), isError = v == null, singleLine = f.kind != FactKind.ADDRESS,
-                keyboardOptions = KeyboardOptions(keyboardType = when (f.kind) { FactKind.PHONE -> KeyboardType.Phone; FactKind.EMAIL -> KeyboardType.Email; FactKind.URL -> KeyboardType.Uri; else -> KeyboardType.Text }),
-                supportingText = { if (v == null) Text(when (f.kind) { FactKind.DATE -> "Ví dụ: 25/12/2027"; FactKind.PHONE -> "Chỉ gồm chữ số"; FactKind.URL -> "Link phải bắt đầu bằng http:// hoặc https://"; else -> "Chưa đúng dạng" }) })
+internal fun CheckDialog(app: App, label: String, kind: FactKind?, value: String, raw: String?, doubt: String?, spot: Spot, verb: String?, close: () -> Unit, ok: (String) -> Unit) {
+    var t by rememberSaveable(label, value) { mutableStateOf(value) }
+    var look by remember { mutableStateOf(false) }
+    val v = if (kind == null) t.trim().ifEmpty { null } else Facts.clean(kind, t)
+    if (look && spot.file != null) SourceView(app, spot.file, spot.page) { look = false }
+    AlertDialog(onDismissRequest = close, title = { Text(if (verb == null) label else "Kiểm lại ${label.replaceFirstChar { it.lowercase() }}") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(when {
+                spot.at == Trace.GONE -> "Tệp nguồn không còn trong ghi nhớ. Chỉ xác nhận nếu bạn chắc giá trị này đúng."
+                spot.at == Trace.CHANGED -> "Trong nguồn không còn “${raw.orEmpty()}”. Chỉ xác nhận nếu bạn chắc giá trị này vẫn đúng."
+                doubt == "Thiếu năm" -> "Trong nguồn chỉ ghi “$raw”, thiếu năm. Hãy nhập đủ ngày/tháng/năm."
+                doubt != null -> "Trong nguồn ghi “$raw”. Hãy kiểm lại năm trước khi dùng."
+                raw.isNullOrBlank() -> "Sửa nếu chưa đúng."
+                else -> "Trong nguồn ghi: $raw" + if (verb != null) ". Máy có thể đọc sai, hãy so lại trước khi dùng." else ""
+            }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth(), isError = v == null, singleLine = kind != FactKind.ADDRESS,
+                keyboardOptions = KeyboardOptions(keyboardType = when (kind) { FactKind.PHONE -> KeyboardType.Phone; FactKind.EMAIL -> KeyboardType.Email; FactKind.URL -> KeyboardType.Uri; else -> KeyboardType.Text }),
+                supportingText = { if (v == null) Text(when (kind) { FactKind.DATE -> "Ví dụ: 25/12/2027"; FactKind.PHONE -> "Chỉ gồm chữ số"; FactKind.URL -> "Link phải bắt đầu bằng http:// hoặc https://"; else -> "Chưa đúng dạng" }) })
+            if (spot.file != null) TextButton({ look = true }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Xem nguồn") }
             Text("Ảnh và chữ gốc vẫn giữ nguyên.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton({ ok(v!!) }, enabled = v != null) { Text("Xác nhận") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
+    }, confirmButton = { TextButton({ ok(v!!) }, enabled = v != null) { Text(if (verb == null) "Xác nhận" else "Xác nhận và $verb") } }, dismissButton = { TextButton(close) { Text("Đóng") } })
 }
 
 /** Ẩn hẳn khi không có ghi nhớ nào thật sự liên quan. */

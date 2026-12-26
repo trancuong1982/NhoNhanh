@@ -18,10 +18,10 @@ data class Filter(val kind: Kind = Kind.ALL, val collection: String? = null, val
     val narrows get() = copy(newest = false) != Filter()
 }
 
-/** fileId và page: chỗ khớp nằm ở tệp nào, trang nào; null nếu khớp ở phần người dùng viết. */
-data class Hit(val full: Full, val snippet: String?, val where: String, val fileId: String?, val page: Int, val marks: List<Term> = emptyList())
-/** near: các từ gần giống đã dùng thay từ gõ vào; rỗng nghĩa là khớp đúng. */
-data class Found(val total: Int, val hits: List<Hit>, val near: List<String> = emptyList())
+/** fileId và page: chỗ khớp nằm ở tệp nào, trang nào; null nếu khớp ở phần người dùng viết. part: số, mã trong từ khóa chỉ trùng một phần với số trong ghi nhớ này. */
+data class Hit(val full: Full, val snippet: String?, val where: String, val fileId: String?, val page: Int, val marks: List<Term> = emptyList(), val part: Boolean = false)
+/** near: các từ gần giống đã dùng thay từ gõ vào; rỗng nghĩa là khớp đúng. parts: trong total có bao nhiêu kết quả chỉ trùng một phần số, luôn xếp sau. */
+data class Found(val total: Int, val hits: List<Hit>, val near: List<String> = emptyList(), val parts: Int = 0)
 /** Ghi nhớ liên quan và lý do, để người dùng hiểu vì sao nó hiện ra. */
 data class Kin(val full: Full, val why: String)
 
@@ -58,19 +58,40 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         }
     }
 
-    suspend fun typing(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null) = editing {
-        db.withTransaction { if (dao.typing(id, title, body, now()) > 0) { if (tags != null) writeTags(id, tags); if (fields != null) writeFields(id, fields) } }
+    suspend fun typing(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap()) = editing {
+        db.withTransaction { if (dao.typing(id, title, body, now()) > 0) { if (tags != null) writeTags(id, tags); if (fields != null) writeFields(id, fields, taken) } }
     }
 
-    /** Ô để trống thì không lưu dòng nào. Nhãn lấy theo mẫu đang dùng; ô ngoài mẫu giữ nhãn cũ. */
-    private suspend fun writeFields(id: String, fields: Map<String, String>) {
+    /**
+     * Ô để trống thì không lưu dòng nào. Nhãn lấy theo mẫu đang dùng; ô ngoài mẫu giữ nhãn cũ.
+     * taken: ô nào vừa nhận từ gợi ý nào. Nhận nguyên giá trị thì chưa tính là đã xác nhận; người dùng gõ khác đi thì là đã sửa, vẫn nhớ nguồn cũ.
+     */
+    private suspend fun writeFields(id: String, fields: Map<String, String>, taken: Map<String, Fact> = emptyMap()) {
         val form = Form.of(dao.get(id)?.note?.template); val old = dao.fields(id).associateBy { it.key }
         dao.clearFields(id)
         val order = form?.slots?.map { it.key }.orEmpty()
         fields.filterValues { it.isNotBlank() }.entries.sortedBy { e -> order.indexOf(e.key).let { if (it < 0) 100 + (old[e.key]?.position ?: 0) else it } }
-            .forEachIndexed { i, (k, v) -> dao.put(Field(id, k, form?.slot(k)?.label ?: old[k]?.label ?: k, v.trim().take(4000), i)) }
+            .forEachIndexed { i, (k, raw) ->
+                val v = raw.trim().take(4000); val o = old[k]; val t = taken[k]
+                val f = Field(id, k, form?.slot(k)?.label ?: o?.label ?: Form.entries.firstNotNullOfOrNull { it.slot(k) }?.label ?: k, v, i)
+                dao.put(when {
+                    t != null -> f.copy(raw = t.raw, attachmentId = t.file?.takeIf { dao.file(it) != null }, page = t.page, fromFile = t.file != null, sure = v != t.value || o != null && o.sure && o.value == v && o.raw == t.raw)
+                    o != null -> f.copy(raw = o.raw, attachmentId = o.attachmentId, page = o.page, fromFile = o.fromFile, sure = o.sure || v != o.value)
+                    else -> f
+                })
+            }
     }
-    /** Đổi hoặc bỏ mẫu trên nháp. Mọi giá trị đã điền đều được giữ, chỉ đổi nhãn khi mẫu mới có ô cùng ý nghĩa. */
+    /**
+     * Người dùng đã kiểm một ô: giá trị này là đúng. fresh: nguồn cũ không còn khớp và người dùng đã kiểm lại, nên thôi gắn với nguồn đó.
+     * Đang có bản sửa dở mà ô ấy chưa bị sửa khác đi thì bản sửa cũng nhận theo, để lúc lưu không quay về giá trị cũ.
+     */
+    suspend fun checkField(noteId: String, key: String, value: String, fresh: Boolean = false) = editing { db.withTransaction {
+        val o = dao.fields(noteId).firstOrNull { it.key == key } ?: return@withTransaction
+        suspend fun put(f: Field) = dao.put(f.copy(value = value.trim().take(4000), sure = true).let { if (fresh) it.copy(raw = null, attachmentId = null, page = 0, fromFile = false) else it })
+        dao.copyOf(noteId)?.fields?.firstOrNull { it.key == key && it.value == o.value }?.let { put(it) }
+        put(o); index(noteId)
+    } }
+    /** Đổi hoặc bỏ mẫu trên nháp. Mọi giá trị đã điền đều được giữ; chỉ ô cùng ý nghĩa mới vào ô của mẫu mới, ô khác giữ nhãn cũ. */
     suspend fun form(id: String, form: Form?) = editing {
         db.withTransaction { dao.get(id)?.takeIf { it.note.state == "draft" }?.let { f -> dao.update(f.note.copy(template = form?.code, updatedAt = now())); writeFields(id, f.fields.associate { it.key to it.value }) }; Unit }
     }
@@ -87,7 +108,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
      * Lưu nháp trong một giao dịch: hoặc đổi hết, hoặc không đổi gì. Trả về id ghi nhớ đã lưu, null nếu chưa có gì để lưu.
      * Bấm nhiều lần vẫn là một bản ghi vì cùng một id.
      */
-    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null): String? = editing {
+    suspend fun save(id: String, title: String, body: String, tags: String? = null, fields: Map<String, String>? = null, taken: Map<String, Fact> = emptyMap()): String? = editing {
         var dropped = emptyList<String>()
         val out = blobLock.withLock {
             val r = db.withTransaction {
@@ -96,7 +117,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 val b = body.trimEnd()
                 if (t.isEmpty() && b.isBlank() && d.files.isEmpty() && (fields?.values?.all { it.isBlank() } ?: d.rawFields.isEmpty()) && dao.intakeOf(id).isEmpty()) return@withTransaction null
                 if (tags != null) writeTags(id, tags)
-                if (fields != null) writeFields(id, fields)
+                if (fields != null) writeFields(id, fields, taken)
                 val url = Text.firstUrl("$b\n$t")
                 val p = d.note.parentId?.let { dao.get(it) }
                 if (p == null) {
@@ -398,7 +419,6 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             val c = uid(); val t = now()
             dao.insert(f.note.copy(id = c, title = f.name.take(120) + " (bản sao)", parentId = null, pinned = false, favorite = false, archived = false, viewedAt = null, deletedAt = null, createdAt = t, updatedAt = t))
             f.tags.forEach { dao.insert(it.copy(noteId = c)) }
-            f.fields.forEach { dao.put(it.copy(noteId = c)) }
             dao.dossiersOf(id).forEach { dao.insert(Link(it, c, t)) }
             val twin = HashMap<String, String>()
             f.files.forEach { a ->
@@ -406,6 +426,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
                 dao.insert(a.copy(id = n, noteId = c, originId = null, attempts = 0, textState = if (a.textState == TextState.RUNNING) TextState.PENDING else a.textState))
                 dao.pagesOf(a.id).forEach { p -> dao.put(p.copy(attachmentId = n, tries = 0, state = if (p.state == PageState.READING) PageState.WAITING else p.state)) }
             }
+            f.fields.forEach { dao.put(it.copy(noteId = c, attachmentId = it.attachmentId?.let { a -> twin[a] })) }
             dao.facts(id).forEach { k -> dao.put(k.copy(id = uid(), noteId = c, attachmentId = k.attachmentId?.let { twin[it] })) }
             dao.addIntake(intake.map { it.copy(id = uid(), noteId = c) })
             index(c)
@@ -453,9 +474,12 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         if (dao.get(noteId) == null) return@withTransaction
         val old = dao.facts(noteId).firstOrNull { it.key == f.key }
         val file = f.file?.takeIf { dao.file(it) != null }
-        dao.put(old?.copy(value = value, state = state, attachmentId = old.attachmentId ?: file) ?: Known(uid(), noteId, f.kind.code, f.label, value, f.raw, file, f.page, state, now()))
+        val moved = old != null && old.attachmentId == null && file != null
+        dao.put(old?.copy(value = value, state = state, attachmentId = old.attachmentId ?: file, page = if (moved) f.page else old.page, fromFile = old.fromFile || f.file != null) ?: Known(uid(), noteId, f.kind.code, f.label, value, f.raw, file, f.page, state, now(), f.file != null))
         index(noteId)
     }
+    /** Nguồn cũ không còn khớp, người dùng đã kiểm lại: giữ giá trị này và thôi gắn với nguồn đó. */
+    suspend fun recheck(k: Known, value: String) = db.withTransaction { if (dao.fact(k.id) != null) { dao.put(k.copy(value = value, raw = "", attachmentId = null, page = 0, fromFile = false)); index(k.noteId) } }
     suspend fun unconfirm(k: Known) = db.withTransaction { dao.dropFact(k.id); index(k.noteId) }
 
     // ---- Hồ sơ ----
@@ -480,7 +504,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     // ---- Gợi ý nhắc ----
 
     /** Ghi nhớ có ngày hết hạn sắp tới mà chưa có lời nhắc. sure: ngày người dùng đã điền hoặc xác nhận; ngược lại là máy đọc được. */
-    data class Expiring(val full: Full, val day: java.time.LocalDate?, val fact: Fact, val sure: Boolean) { val key get() = full.note.id + ":" + fact.value }
+    data class Expiring(val full: Full, val day: java.time.LocalDate?, val fact: Fact, val sure: Boolean, val field: Boolean = false) { val key get() = full.note.id + ":" + fact.value }
 
     /** Chỉ xem ghi nhớ có từ về hạn dùng, không quét cả sổ. Đã có lời nhắc (kể cả đã xong) thì không gợi ý nữa. */
     suspend fun expiring(today: java.time.LocalDate = java.time.LocalDate.now(), max: Int = 5): List<Expiring> = withContext(Dispatchers.Default) {
@@ -491,7 +515,7 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             val end = FactKind.DATE; val known = dao.facts(f.note.id)
             val field = f.fields.firstOrNull { it.key == "expires" }
             val x = when {
-                field != null -> Facts.day(field.value)?.let { Expiring(f, it, Fact(end, field.value, field.value, field.label), true) }
+                field != null -> Facts.day(field.value)?.let { Expiring(f, it, Fact(end, field.value, field.raw ?: field.value, field.label, null, field.attachmentId, field.page), field.sure, true) }
                 else -> known.firstOrNull { it.state == Known.OK && it.kind == end.code && it.label == "Ngày hết hạn" }?.let { k -> Expiring(f, Facts.day(k.value), Fact(end, k.value, k.raw, k.label, null, k.attachmentId, k.page), true) }
                     ?: run {
                         val parts = listOf(Part(f.note.title + "\n" + f.note.body)) + dao.pieces(f.note.id).map { Part(it.text.take(20_000), it.attachmentId, it.page) }
@@ -534,17 +558,18 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         return if (ids.isEmpty()) emptyList() else dao.metas().filter { it.id in ids }
     }
 
-    /** Từ thật có trong sổ, chỉ khác vài lỗi gõ. Từ giống nhất đứng trước. */
+    /** Từ thật có trong sổ, chỉ khác vài lỗi gõ. Từ giống nhất đứng trước. Nơi gọi chọn lấy những từ có trong phạm vi đang tìm. */
     private suspend fun alike(t: Term): List<String> {
         val k = Text.slack(t); if (k == 0) return emptyList()
         val q = androidx.sqlite.db.SimpleSQLiteQuery("SELECT DISTINCT term FROM note_words WHERE col='*' AND length(term) BETWEEN ? AND ?", arrayOf<Any>(t.text.length - k, t.text.length + k))
-        return dao.words(q).filter { w -> w != t.text && w.all { it in 'a'..'z' } }.map { it to Text.typos(t.text, it, k) }.filter { it.second <= k }.sortedBy { it.second }.map { it.first }.take(12)
+        return dao.words(q).filter { w -> w != t.text && w.all { it in 'a'..'z' } }.map { it to Text.typos(t.text, it, k) }.filter { it.second <= k }.sortedBy { it.second }.map { it.first }
     }
 
     /**
      * Lọc và xếp hạng trên TOÀN BỘ kết quả rồi mới lấy trang đầu, nên ghi nhớ cũ không bị bỏ sót.
      * Thứ tự: đúng nguyên từ và liền cụm, đúng nguyên từ, rồi khớp phần đầu từ; cùng mức thì tiêu đề, tag, nội dung, tệp.
-     * Chỉ khi cả sổ không có gì khớp đúng mới tìm gần đúng, và nói rõ đã thay bằng từ nào.
+     * Lọc phạm vi trước (hồ sơ, nhóm, loại, tag, ngày...). Trong phạm vi đó không có gì khớp đúng thì mới tìm gần đúng, cũng chỉ trong phạm vi đó, và nói rõ đã thay bằng từ nào.
+     * Serial, số điện thoại chỉ trùng một phần được đánh dấu riêng và luôn xếp sau kết quả khớp đủ.
      */
     suspend fun search(q: String, f: Filter = Filter(), limit: Int = PAGE): Found = withContext(Dispatchers.Default) {
         val terms = Text.terms(q)
@@ -559,24 +584,26 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         }
         val groups = dao.groups(); val dossiers = dao.dossiers()
         val ways = listOf(terms) + Text.spellings(q)
-        val found = LinkedHashMap<String, Meta>(); ways.forEach { w -> full(w, groups, dossiers).forEach { found.putIfAbsent(it.id, it) } }
+        val found = LinkedHashMap<String, Meta>(); ways.forEach { w -> full(w, groups, dossiers).filter(::ok).forEach { found.putIfAbsent(it.id, it) } }
         val near = LinkedHashSet<String>(); val marks = ArrayList(ways.flatten().distinct())
         // Xếp hạng theo cách viết đã khớp; gần đúng thì theo từ thật giống nhất, cùng một thang điểm.
         var ranked = ways
         if (found.isEmpty()) {
+            val scope = dao.metas().filter(::ok).associateBy { it.id }
             var left: Set<String>? = null; val best = ArrayList<Term>()
             for (t in terms) {
-                val a = alike(t); val ids = dao.ids(Text.match(listOf(t))).toHashSet()
-                a.forEach { w -> val x = dao.ids("\"$w\""); if (x.isNotEmpty()) { if (best.size == terms.indexOf(t)) best += Term(w, false); ids += x; near += w; marks += Term(w, true) } }
+                val ids = dao.ids(Text.match(listOf(t))).filterTo(HashSet()) { it in scope }; var n = 0
+                if (scope.isNotEmpty()) for (w in alike(t)) { val x = dao.ids("\"$w\"").filter { it in scope }; if (x.isNotEmpty()) { if (best.size == terms.indexOf(t)) best += Term(w, false); ids += x; near += w; marks += Term(w, true); if (++n == 12) break } }
                 if (best.size == terms.indexOf(t)) best += t
                 left = left?.intersect(ids) ?: ids
                 if (left.isEmpty()) break
             }
             ranked = listOf(best)
-            if (near.isNotEmpty() && !left.isNullOrEmpty()) { val ids = left; dao.metas().forEach { if (it.id in ids) found[it.id] = it } }
+            if (near.isNotEmpty() && !left.isNullOrEmpty()) left.forEach { found[it] = scope.getValue(it) }
         }
-        val all = found.values.filter(::ok)
-        val order = if (f.newest) all.sortedByDescending { it.createdAt } else {
+        val all = found.values.toList()
+        val codes = if (near.isEmpty()) Text.codes(q) else emptyList(); val parts = if (codes.isEmpty()) emptySet() else partial(all.map { it.id }, codes)
+        val ranking = if (f.newest) all.sortedByDescending { it.createdAt } else {
             val s = HashMap<String, Int>()
             suspend fun give(n: Int, ids: suspend () -> List<String>) = ids().toHashSet().forEach { s[it] = (s[it] ?: 0) + n }
             ranked.forEachIndexed { i, w ->
@@ -587,13 +614,24 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             }
             all.sortedWith(compareByDescending<Meta> { s[it.id] ?: 0 }.thenByDescending { it.createdAt })
         }
+        val order = ranking.sortedBy { it.id in parts }
         val used = if (found.isEmpty()) emptyList() else near.toList()
-        Found(all.size, load(order).map { n -> locate(n, if (near.isNotEmpty()) marks else ways.singleOrNull() ?: ways.firstOrNull { covers(n, it) } ?: marks, groups, dossiers).copy(marks = marks) }, used)
+        Found(all.size, load(order).map { n -> locate(n, if (near.isNotEmpty()) marks else ways.singleOrNull() ?: ways.firstOrNull { covers(n, it) } ?: marks, groups, dossiers).copy(marks = marks, part = n.note.id in parts) }, used, parts.size)
     }
+
+    /** Ghi nhớ mà số, mã cần tìm chỉ là một phần của số dài hơn. Quá nhiều kết quả thì dựa vào chỉ mục, không đọc lại từng ghi nhớ. */
+    private suspend fun partial(ids: List<String>, codes: List<List<String>>): Set<String> {
+        val whole = if (ids.size > 300) codes.flatMap { w -> w.map { dao.ids("\"$it\"").toHashSet() }.reduce { a, b -> a.apply { retainAll(b) } } }.toHashSet()
+            else dao.byIds(ids).filter { f -> val have = words(f).flatMapTo(HashSet()) { Text.wholes(it) }; codes.any { have.containsAll(it) } }.map { it.note.id }.toHashSet()
+        return ids.filterTo(HashSet()) { it !in whole }
+    }
+
+    /** Mọi phần chữ của ghi nhớ mà tìm kiếm nhìn vào. */
+    private suspend fun words(f: Full) = listOf(f.note.title, f.note.body, f.note.source) + f.tags.map { it.name } + f.files.map { it.name } + dao.pieces(f.note.id).map { it.text } + dao.facts(f.note.id).filter { it.state == Known.OK }.map { it.value } + f.fields.map { it.value }
 
     /** Cách viết này có mặt trong phần chữ của ghi nhớ không; dùng để tô và chỉ đúng chỗ khớp. */
     private suspend fun covers(f: Full, l: List<Term>): Boolean {
-        val all = listOf(f.note.title, f.note.body, f.note.source) + f.tags.map { it.name } + f.files.map { it.name } + dao.pieces(f.note.id).map { it.text } + dao.facts(f.note.id).map { it.value } + f.fields.map { it.value }
+        val all = words(f)
         return l.any { t -> all.any { Text.hits(it, listOf(t)).isNotEmpty() } }
     }
 

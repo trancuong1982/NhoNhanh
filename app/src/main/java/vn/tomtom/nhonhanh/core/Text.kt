@@ -50,6 +50,29 @@ object Text {
         return listOf(glued, apart, joined).filter { it != now }.distinct()
     }
 
+    /**
+     * Số và mã trong từ khóa (serial, số điện thoại), viết liền, từ 6 ký tự và có ít nhất 4 chữ số. Mỗi phần tử là một cách hiểu; khớp đủ khi có một cách mà mọi mã trong đó đều nằm trọn.
+     * Năm, giá ngắn hay "iphone 15" không tính. Có ngoặc kép thì đã tìm đúng nguyên văn.
+     */
+    fun codes(q: String): List<List<String>> {
+        if ('"' in q || '“' in q) return emptyList()
+        fun of(l: List<Term>) = l.map { it.text.replace(" ", "") }.filter { it.length >= 6 && it.count { c -> c.isDigit() } >= 4 }
+        return (listOf(terms(q)) + spellings(q)).map { of(it) }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    private val run = Regex("[\\p{L}\\p{M}\\d]+(?:[./_-][\\p{L}\\p{M}\\d]+)*")
+    /** Các số, mã đứng trọn vẹn trong văn bản, viết liền. "778899-01" là một mã khác "778899"; "0903 123 456" là "0903123456". */
+    fun wholes(s: String): Set<String> {
+        val out = HashSet<String>(); var last = ""; var end = -1
+        for (m in run.findAll(s)) {
+            val x = index(m.value).replace(" ", ""); out += x
+            if (last.isNotEmpty() && last.all { it.isLetter() } && m.range.first == end + 2 && s[end + 1] == ' ') out += last + x
+            last = x; end = m.range.last
+        }
+        split.findAll(s).forEach { m -> out += m.value.filter { it.isDigit() } }
+        return out
+    }
+
     /** Khoảng cách gõ sai: thêm, bớt, thay hoặc đảo hai ký tự kề nhau đều tính một. Trả về lớn hơn max ngay khi chắc chắn vượt. */
     fun typos(a: String, b: String, max: Int): Int {
         if (kotlin.math.abs(a.length - b.length) > max) return max + 1

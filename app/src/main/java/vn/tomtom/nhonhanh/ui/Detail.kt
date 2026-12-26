@@ -157,7 +157,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, say: (S
             }
             n.url?.let { u -> OutlinedButton({ openLink(ctx, u) }) { Icon(Ic.link, null); Spacer(Modifier.width(8.dp)); Text("Mở link bằng trình duyệt") } }
             if (!trashed && !n.suggestOff) Suggestions(app, f, pieces, collections)
-            FieldsPanel(f, trashed) { d, end -> preset = d to end; planning = true }
+            FieldsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
             FactsPanel(app, f, pieces, trashed, { file, page -> go("view:$id:$file:$page:0:") }) { d, end -> preset = d to end; planning = true }
             // Xếp theo loại: ảnh, PDF, ghi âm, tệp khác. Chỉ ghi tên loại khi có từ hai loại trở lên.
             val parts = f.files.groupBy { if (it.isImage) 0 else if (it.isPdf) 1 else if (it.isAudio) 2 else 3 }.toSortedMap()

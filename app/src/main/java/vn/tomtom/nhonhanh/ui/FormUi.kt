@@ -10,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -37,21 +36,38 @@ fun FormChip(now: Form?, enabled: Boolean, pick: (Form?) -> Unit) {
     }
 }
 
-/** Các ô của mẫu trên màn soạn, cộng những ô đã điền từ mẫu trước. */
+/** Các ô của mẫu trên màn soạn, cộng những ô đã điền từ mẫu trước. set: fact khác null khi giá trị lấy từ gợi ý, để nhớ nguồn. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FormFields(app: App, note: Full, form: Form?, body: String, values: Map<String, String>, lock: Boolean, set: (String, String) -> Unit) {
+fun FormFields(app: App, note: Full, form: Form?, body: String, values: Map<String, String>, taken: Map<String, Fact>, lock: Boolean, set: (String, String, Fact?) -> Unit) {
     val rest = note.fields.filter { form?.slot(it.key) == null && !values[it.key].isNullOrEmpty() }
     if (form == null && rest.isEmpty()) return
     val pieces by remember(note.note.id) { app.repo.dao.watchPieces(note.note.id) }.collectAsState(emptyList())
     var hints by remember { mutableStateOf(emptyMap<String, Fact>()) }
     LaunchedEffect(form, body, pieces, values) { delay(300); hints = if (form == null) emptyMap() else withContext(Dispatchers.Default) { Form.fill(form, values, Facts.of(listOf(Part(body)) + pieces.map { Part(it.text.take(20_000), it.attachmentId, it.page) })) } }
+    var look by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    look?.let { (f, p) -> SourceView(app, f, p) { look = null } }
+    val soft = MaterialTheme.colorScheme.onSurfaceVariant
+    @Composable fun source(key: String) {
+        if (values[key].isNullOrBlank()) return
+        val t = taken[key]; val old = note.fields.firstOrNull { it.key == key }
+        val file = if (t != null) t.file else old?.attachmentId; val page = t?.page ?: old?.page ?: 0
+        val from = fromText(note, file, page) ?: return
+        FlowRow(verticalArrangement = Arrangement.Center) { Text("Lấy từ $from", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium, color = soft); TextButton({ look = file!! to page }, Modifier.heightIn(min = 48.dp)) { Text("Xem nguồn") } }
+    }
     Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
         Text(form?.let { "${it.label}: điền ô nào cũng được" } ?: "Thông tin đã điền", fontWeight = FontWeight.SemiBold)
-        form?.slots?.forEach { s -> key(s.key) { One(s, values[s.key].orEmpty(), lock) { set(s.key, it) }
+        form?.slots?.forEach { s -> key(s.key) { Column {
+            One(s, values[s.key].orEmpty(), lock) { set(s.key, it, null) }
+            source(s.key)
             // Ô vừa có chữ thì gợi ý của nó tắt ngay, không đợi lượt tính sau.
-            hints[s.key]?.takeIf { values[s.key].isNullOrBlank() }?.let { h -> SuggestionChip({ set(s.key, h.value) }, { Text("Gợi ý: ${h.value}") }, enabled = !lock) } } }
-        if (form != null && rest.isNotEmpty()) Text("Giữ lại từ mẫu trước", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        rest.forEach { f -> key(f.key) { One(Slot(f.key, f.label, long = f.value.length > 60), values[f.key].orEmpty(), lock) { set(f.key, it) } } }
+            hints[s.key]?.takeIf { values[s.key].isNullOrBlank() }?.let { h -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SuggestionChip({ set(s.key, h.value, h) }, { Text("Gợi ý: ${h.value}") }, enabled = !lock)
+                h.file?.let { f -> TextButton({ look = f to h.page }, Modifier.heightIn(min = 48.dp)) { Text("Xem nguồn") } }
+            } }
+        } } }
+        if (form != null && rest.isNotEmpty()) Text("Thông tin từ mẫu trước", style = MaterialTheme.typography.bodyMedium, color = soft)
+        rest.forEach { f -> key(f.key) { Column { One(Slot(f.key, f.label, Form.kindOf(f.key), f.value.length > 60), values[f.key].orEmpty(), lock) { set(f.key, it, null) }; source(f.key) } } }
     } }
 }
 
@@ -66,31 +82,35 @@ private fun One(s: Slot, v: String, lock: Boolean, set: (String) -> Unit) {
         trailingIcon = if (date) { { IconBtn(Ic.event, "Chọn ngày cho ${s.label}") { if (!lock) { val d = Facts.day(v) ?: LocalDate.now(); DatePickerDialog(ctx, { _, y, m, x -> set("%02d/%02d/%04d".format(x, m + 1, y)) }, d.year, d.monthValue - 1, d.dayOfMonth).show() } } } } else null)
 }
 
-/** Các ô đã điền trên màn chi tiết, có thao tác đúng với từng loại. */
+/** Các ô đã điền trên màn chi tiết, có thao tác đúng với từng loại. Ô lấy từ gợi ý phải được xác nhận trước khi dùng; ô từ mẫu trước nằm riêng với nhãn cũ. */
 @Composable
-fun FieldsPanel(full: Full, locked: Boolean, remind: (LocalDate, Boolean) -> Unit) {
+fun FieldsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view: (String, Int) -> Unit, remind: (LocalDate, Boolean) -> Unit) {
     val l = full.fields; if (l.isEmpty()) return
-    val form = Form.of(full.note.template); val ctx = LocalContext.current
-    val big = LocalDensity.current.fontScale > 1.3f
-    Column {
-        Head(form?.label ?: "Thông tin đã điền")
-        Panel(Modifier.fillMaxWidth()) { l.forEachIndexed { i, f ->
+    val form = Form.of(full.note.template); val ctx = LocalContext.current; val id = full.note.id
+    val parts = remember(full, pieces) { partsOf(full, pieces) }; val waiting = waitingOf(full)
+    val spots by produceState(emptyMap<String, Spot>(), parts, l, waiting) { value = withContext(Dispatchers.Default) { l.associate { it.key to Facts.trace(it.raw, it.fromFile, it.attachmentId, it.page, parts, waiting) } } }
+    var checking by remember { mutableStateOf<Pair<Field, Use?>?>(null) }
+    checking?.let { (f, use) -> val spot = spots[f.key] ?: Spot(Trace.NONE)
+        CheckDialog(app, f.label, Form.kindOf(f.key), f.value, f.raw, null, spot, use?.verb, { checking = null }) { v -> checking = null; app.scope.launch { app.repo.checkField(id, f.key, v, spot.lost) }; use?.run?.invoke(v) }
+    }
+    @Composable fun block(title: String, some: List<Field>) = Column {
+        Head(title)
+        Panel(Modifier.fillMaxWidth()) { some.forEachIndexed { i, f ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            val k = form?.slot(f.key)?.kind; val day = if (k == FactKind.DATE) Facts.day(f.value) else null
-            val act: Pair<String, () -> Unit>? = when {
-                k == FactKind.PHONE && Facts.clean(k, f.value) != null -> "Gọi" to { launch(ctx, k, Facts.clean(k, f.value)!!) }
-                k == FactKind.EMAIL && Facts.clean(k, f.value) != null -> "Soạn thư" to { launch(ctx, k, f.value.trim()) }
-                k == FactKind.URL && Facts.safeUrl(f.value) != null -> "Mở link" to { launch(ctx, k, f.value) }
-                k == FactKind.ADDRESS -> "Bản đồ" to { launch(ctx, k, f.value) }
-                day != null && day.isAfter(LocalDate.now()) && !locked -> "Tạo nhắc" to { remind(day, f.key == "expires") }
-                else -> null
-            }
-            @Composable fun words(m: Modifier) = Column(m) { Text(f.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant); Text(f.value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
-            @Composable fun button() = act?.let { (t, run) -> FilledTonalButton(run, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(t) } }
-            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 14.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                if (big) Column(Modifier.weight(1f)) { words(Modifier); button() } else { words(Modifier.weight(1f)); button() }
-                IconBtn(Ic.copy, "Sao chép ${f.label}", MaterialTheme.colorScheme.onSurfaceVariant) { copyText(ctx, f.value) }
+            val spot = spots[f.key] ?: Spot(Trace.WAIT); val k = Form.kindOf(f.key); val use = useOf(ctx, k, f.value, f.key == "expires", locked, remind)
+            fun go(u: Use) { if (f.sure) u.run(f.value) else checking = f to u }
+            val from = fromText(full, spot.file, spot.page); val src = spot.file?.let { s -> full.files.firstOrNull { it.id == s && !it.isAudio } }
+            val shut = !f.sure && locked
+            InfoRow(f.label, f.value, if (!f.sure) "Chưa xác nhận" + (from?.let { ", lấy từ $it" } ?: "") else from?.let { "Lấy từ $it" }, lostText(spot), null,
+                if (use.label == "Sao chép" || shut) null else use.label to { go(use) }, listOfNotNull(
+                    if (!f.sure && !locked && !spot.lost) "Đúng, xác nhận" to { app.scope.launch { app.repo.checkField(id, f.key, f.value) }; Unit } else null,
+                    if (!locked && (spot.lost || !f.sure)) (if (spot.lost) "Kiểm lại" else "Sửa") to { checking = f to null } else null,
+                    if (src != null) "Xem nguồn" to { view(src.id, spot.page) } else null)) {
+                if (!shut) IconBtn(Ic.copy, "Sao chép ${f.label}", MaterialTheme.colorScheme.onSurfaceVariant) { go(copyUse(ctx)) }
             }
         } }
     }
+    val (own, rest) = if (form == null) l to emptyList() else l.partition { form.slot(it.key) != null }
+    if (own.isNotEmpty()) block(form?.label ?: "Thông tin đã điền", own)
+    if (rest.isNotEmpty()) block("Thông tin từ mẫu trước", rest)
 }

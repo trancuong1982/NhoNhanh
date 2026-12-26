@@ -73,13 +73,13 @@ class App : Application() {
     val saves = MutableStateFlow<Map<String, SaveOp>>(emptyMap())
     private val count = java.util.concurrent.atomic.AtomicLong()
     /** Trả về false nếu nháp này đang được lưu: bấm đôi không tạo lần lưu thứ hai. */
-    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null): Boolean {
+    fun save(draft: String, title: String, body: String, tags: String, shared: Boolean = false, fields: Map<String, String>? = null, taken: Map<String, vn.tomtom.nhonhanh.core.Fact> = emptyMap()): Boolean {
         val op = SaveOp(count.incrementAndGet(), draft, title, body, tags, shared, fields = fields); var mine = false
         saves.update { m -> mine = m[draft]?.busy != true; if (mine) m + (draft to op) else m }
         if (!mine) return false
         scope.launch {
             // Cất chữ vào nháp trước, để lưu hỏng thì nội dung vẫn nằm trong nháp.
-            val r = runCatching { repo.typing(draft, title, body, tags, fields); repo.save(draft, title, body, tags, fields) }
+            val r = runCatching { repo.typing(draft, title, body, tags, fields, taken); repo.save(draft, title, body, tags, fields, taken) }
             val id = r.getOrNull()
             saves.update { m -> if (m[draft]?.no == op.no) m + (draft to op.copy(state = if (r.isFailure) SaveState.FAILED else if (id == null) SaveState.EMPTY else SaveState.DONE, saved = id)) else m }
         }

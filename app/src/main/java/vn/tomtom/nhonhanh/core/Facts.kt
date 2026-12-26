@@ -20,6 +20,10 @@ data class Fact(val kind: FactKind, val value: String, val raw: String, val labe
     val key get() = Facts.key(kind.code, raw)
 }
 
+/** Nguồn của một thông tin đã lưu hiện ra sao. WAIT: tệp nguồn đang được đọc lại nên chưa kết luận. CHANGED: chữ nguồn đã khác. GONE: tệp nguồn đã bị bỏ. */
+enum class Trace { NONE, TEXT, FILE, WAIT, CHANGED, GONE }
+data class Spot(val at: Trace, val file: String? = null, val page: Int = 0) { val lost get() = at == Trace.CHANGED || at == Trace.GONE }
+
 /** Nhận ra thông tin bằng luật, chạy trong máy. Chỉ lấy chữ có thật trong nguồn; mã và số cần có từ dẫn đi kèm mới nhận. */
 object Facts {
     fun key(kind: String, raw: String) = kind + ":" + Text.index(raw)
@@ -63,6 +67,31 @@ object Facts {
             if (out.size >= max) return out.values.toList()
         }
         return out.values.toList()
+    }
+
+    /**
+     * Đối chiếu thông tin đã lưu với nguồn hiện tại. raw: đúng chữ trong nguồn lúc nhận ra. fromFile: lúc đó lấy từ tệp; file: tệp ấy, null nếu đã bị bỏ.
+     * Chỉ đánh dấu, không đổi giá trị. waiting: các tệp đang chờ đọc chữ.
+     */
+    fun trace(raw: String?, fromFile: Boolean, file: String?, page: Int, parts: List<Part>, waiting: Set<String> = emptySet()): Spot {
+        val k = Text.index(raw.orEmpty()); if (k.isEmpty()) return Spot(Trace.NONE)
+        fun has(p: Part): Boolean {
+            val t = Text.index(p.text); var i = t.indexOf(k)
+            while (i >= 0) {
+                val e = i + k.length
+                // Số liền kề nghĩa là con số đã dài ra: "25/12" không còn đúng trong "25/12/2027".
+                if ((i == 0 || t[i - 1] == ' ' && !(k[0].isDigit() && i > 1 && t[i - 2].isDigit())) && (e == t.length || t[e] == ' ' && !(k.last().isDigit() && t[e + 1].isDigit()))) return true
+                i = t.indexOf(k, i + 1)
+            }
+            return k in t && of(listOf(p), 200).any { Text.index(it.raw) == k }
+        }
+        val own = parts.filter { it.file == null }; val inFiles = parts.filter { it.file != null }
+        if (file != null && inFiles.any { it.file == file && it.page == page && has(it) }) return Spot(Trace.FILE, file, page)
+        if (file != null && file in waiting) return Spot(Trace.WAIT, file, page)
+        if (!fromFile && own.any(::has)) return Spot(Trace.TEXT)
+        inFiles.firstOrNull(::has)?.let { return Spot(Trace.FILE, it.file, it.page) }
+        if (own.any(::has)) return Spot(Trace.TEXT)
+        return if (fromFile && file == null) Spot(Trace.GONE) else Spot(Trace.CHANGED, file, page)
     }
 
     private fun one(p: Part): List<Fact> {

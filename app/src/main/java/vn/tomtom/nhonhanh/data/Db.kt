@@ -38,10 +38,15 @@ data class Note(
     val template: String? = null,
 )
 
-/** Một ô đã điền của mẫu. Nhãn lưu kèm, nên bỏ mẫu rồi vẫn biết ô này là gì. */
+/**
+ * Một ô đã điền của mẫu. Nhãn lưu kèm, nên bỏ mẫu rồi vẫn biết ô này là gì.
+ * raw, attachmentId, page, fromFile: nguồn, chỉ có khi ô lấy từ gợi ý của máy. sure: người dùng tự gõ, đã sửa hoặc đã xác nhận.
+ */
 @Entity(tableName = "field", primaryKeys = ["noteId", "key"],
-    foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE)])
-data class Field(val noteId: String, val key: String, val label: String, val value: String, val position: Int)
+    foreignKeys = [ForeignKey(entity = Note::class, parentColumns = ["id"], childColumns = ["noteId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["attachmentId"], onDelete = ForeignKey.SET_NULL)],
+    indices = [Index("attachmentId")])
+data class Field(val noteId: String, val key: String, val label: String, val value: String, val position: Int, val raw: String? = null, val attachmentId: String? = null, val page: Int = 0, val fromFile: Boolean = false, val sure: Boolean = true)
 
 /** Hồ sơ: tập hợp ghi nhớ quanh một chủ đề. cover: tệp dùng làm bìa. */
 @Entity(tableName = "dossier", foreignKeys = [ForeignKey(entity = Attachment::class, parentColumns = ["id"], childColumns = ["cover"], onDelete = ForeignKey.SET_NULL)], indices = [Index("cover")])
@@ -177,6 +182,8 @@ data class Known(
     val page: Int,
     val state: String = OK,
     val createdAt: Long,
+    /** Lúc nhận ra thì nguồn là một tệp. attachmentId trống mà cờ này bật nghĩa là tệp đã bị bỏ. */
+    val fromFile: Boolean = attachmentId != null,
 ) {
     val key get() = vn.tomtom.nhonhanh.core.Facts.key(kind, raw)
     companion object { const val OK = "ok"; const val HIDDEN = "hidden" }
@@ -196,7 +203,7 @@ data class Full(
     val fields get() = rawFields.sortedBy { it.position }
     val files get() = rawFiles.sortedBy { it.position }
     val name: String get() = note.title.ifBlank {
-        rawFields.firstOrNull { it.key == "name" }?.value?.take(80) ?: note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
+        fields.firstOrNull { it.key in vn.tomtom.nhonhanh.core.Form.NAMES }?.value?.take(80) ?: note.body.lineSequence().map { it.removePrefix(Checks.OFF).removePrefix(Checks.ON).trim() }.firstOrNull { it.isNotEmpty() }?.take(80)
             ?: files.firstOrNull()?.let { if (it.isImage) "Ảnh chưa đặt tên" else it.name }
             ?: note.url ?: "Chưa đặt tên"
     }
@@ -214,9 +221,10 @@ const val META = """SELECT n.id, n.createdAt, n.collectionId, n.pinned, n.favori
         EXISTS(SELECT 1 FROM reminder r WHERE r.noteId=n.id AND (r.at IS NOT NULL OR r.snooze IS NOT NULL OR r.due)) AS reminded, n.source
         FROM note n WHERE n.state='saved' AND n.deletedAt IS NULL"""
 
+/** face: bìa đã chọn, chỉ khi ghi nhớ chứa nó còn trong hồ sơ và không nằm trong thùng rác; không thì ảnh đầu tiên. Lựa chọn vẫn được nhớ, nên hoàn tác thì bìa trở lại. */
 const val FOLDER = """SELECT d.*, (SELECT COUNT(*) FROM dossier_note l JOIN note n ON n.id=l.noteId WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL) AS n,
         MAX(d.updatedAt, COALESCE((SELECT MAX(n.updatedAt) FROM dossier_note l JOIN note n ON n.id=l.noteId WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL), 0)) AS last,
-        COALESCE(d.cover, (SELECT a.id FROM dossier_note l JOIN note n ON n.id=l.noteId JOIN attachment a ON a.noteId=n.id WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL AND a.mime LIKE 'image/%' ORDER BY l.addedAt, a.position LIMIT 1)) AS face
+        COALESCE((SELECT a.id FROM attachment a JOIN note n ON n.id=a.noteId JOIN dossier_note l ON l.noteId=n.id AND l.dossierId=d.id WHERE a.id=d.cover AND n.state='saved' AND n.deletedAt IS NULL), (SELECT a.id FROM dossier_note l JOIN note n ON n.id=l.noteId JOIN attachment a ON a.noteId=n.id WHERE l.dossierId=d.id AND n.state='saved' AND n.deletedAt IS NULL AND a.mime LIKE 'image/%' ORDER BY l.addedAt, a.position LIMIT 1)) AS face
         FROM dossier d"""
 
 /** Thông tin vừa đủ để lọc và xếp hạng, không kéo nội dung dài vào bộ nhớ. */
@@ -383,7 +391,7 @@ abstract class Db : RoomDatabase() {
     var valve: Valve? = null; private set
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         /** Cách dựng chỉ mục tìm. Đổi cách dựng thì tăng số này, app tự dựng lại lúc mở. Ghi trong chính tệp sổ, nên sổ khôi phục hay quay lại cũng tự biết. */
         const val INDEX = 2
         val defaults = listOf("Công việc", "Cá nhân", "Gia đình", "Mua sắm", "Du lịch", "Ý tưởng", "Tài liệu", "Khác")
@@ -473,10 +481,32 @@ abstract class Db : RoomDatabase() {
             }
         }
 
+        /**
+         * Ô của mẫu mang key theo ý nghĩa và nhớ được nguồn. Nhãn đang lưu quyết định key mới, nên nhãn và giá trị người dùng đang thấy giữ nguyên.
+         * Ô điền ở bản trước không có dấu nguồn, coi là người dùng tự điền.
+         */
+        val M6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE fact ADD COLUMN fromFile INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE fact SET fromFile=1 WHERE attachmentId IS NOT NULL")
+                db.execSQL("""CREATE TABLE field_new (noteId TEXT NOT NULL, `key` TEXT NOT NULL, label TEXT NOT NULL, value TEXT NOT NULL, position INTEGER NOT NULL, raw TEXT, attachmentId TEXT, page INTEGER NOT NULL, fromFile INTEGER NOT NULL, sure INTEGER NOT NULL, PRIMARY KEY(noteId, `key`),
+                    FOREIGN KEY(noteId) REFERENCES note(id) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(attachmentId) REFERENCES attachment(id) ON UPDATE NO ACTION ON DELETE SET NULL )""")
+                db.execSQL("""INSERT INTO field_new SELECT noteId, CASE `key`
+                    WHEN 'name' THEN CASE label WHEN 'Tên' THEN 'person' WHEN 'Chủ đề' THEN 'topic' WHEN 'Tên tài liệu' THEN 'paper' WHEN 'Chuyến đi' THEN 'trip' ELSE 'item' END
+                    WHEN 'code' THEN CASE label WHEN 'Mã đơn, số hóa đơn' THEN 'order' WHEN 'Số, mã' THEN 'docno' WHEN 'Mã đặt chỗ' THEN 'booking' ELSE 'serial' END
+                    WHEN 'date' THEN CASE label WHEN 'Ngày họp' THEN 'met' WHEN 'Ngày cấp' THEN 'issued' WHEN 'Ngày đi' THEN 'depart' ELSE 'bought' END
+                    WHEN 'place' THEN CASE label WHEN 'Nơi mua' THEN 'shop' WHEN 'Địa điểm' THEN 'spot' ELSE 'address' END
+                    WHEN 'phone' THEN CASE label WHEN 'Số bảo hành' THEN 'support' ELSE 'phone' END
+                    ELSE `key` END, label, value, position, NULL, NULL, 0, 0, 1 FROM field""")
+                db.execSQL("DROP TABLE field"); db.execSQL("ALTER TABLE field_new RENAME TO field")
+                db.execSQL("CREATE INDEX index_field_attachmentId ON field (attachmentId)")
+            }
+        }
+
         // Cố ý KHÔNG dùng fallbackToDestructiveMigration: lỗi nâng cấp phải báo lỗi, không được xóa dữ liệu.
         fun open(c: Context, name: String? = "nhonhanh.db", valve: Valve? = null): Db {
             val b = if (name == null) Room.inMemoryDatabaseBuilder(c, Db::class.java) else Room.databaseBuilder(c, Db::class.java, name)
-            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6).addCallback(object : Callback() {
+            return b.addMigrations(M1_2, M2_3, M3_4, M4_5, M5_6, M6_7).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     defaults.forEachIndexed { i, n -> db.execSQL("INSERT INTO collection(id,name,position,hidden) VALUES(?,?,?,0)", arrayOf<Any>("c$i", n, i)) }
                 }

@@ -42,6 +42,7 @@ import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.SaveState
 import vn.tomtom.nhonhanh.data.Intake
 import vn.tomtom.nhonhanh.core.Checks
+import vn.tomtom.nhonhanh.core.Fact
 import vn.tomtom.nhonhanh.core.Form
 import vn.tomtom.nhonhanh.core.Suggest
 import vn.tomtom.nhonhanh.core.Suggestion
@@ -49,7 +50,7 @@ import vn.tomtom.nhonhanh.data.Full
 import java.io.File
 
 /** Phần đang gõ trên màn, so với phần đã cất vào nháp. */
-private data class Typed(val title: String, val body: String, val tags: String, val fields: Map<String, String>)
+private data class Typed(val title: String, val body: String, val tags: String, val fields: Map<String, String>, val taken: Map<String, Fact> = emptyMap())
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,6 +74,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     var body by remember(id) { mutableStateOf("") }
     var tags by remember(id) { mutableStateOf("") }
     var fields by remember(id) { mutableStateOf(emptyMap<String, String>()) }
+    /** Ô nào vừa nhận từ gợi ý nào, để nhớ nguồn. Đã cất vào nháp rồi thì nguồn nằm trong nháp. */
+    var taken by remember(id) { mutableStateOf(emptyMap<String, Fact>()) }
     var kept by remember(id) { mutableStateOf(Typed("", "", "", emptyMap())) }
     var talking by remember { mutableStateOf(false) }
     val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
@@ -135,9 +138,9 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     }
 
     // Lưu nháp liên tục khi gõ, và ghi ngay khi app bị ẩn hoặc máy bị khóa.
-    LaunchedEffect(title, body, tags, fields, loaded, lock) {
-        val v = Typed(title, body, tags, fields)
-        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.title, v.body, v.tags, v.fields); kept = v }
+    LaunchedEffect(title, body, tags, fields, taken, loaded, lock) {
+        val v = Typed(title, body, tags, fields, taken)
+        if (loaded && !lock && v != kept) { delay(400); repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); kept = v }
     }
     /**
      * Cất ngay chữ chưa kịp vào nháp. Gọi trên luồng chính nên chỉ đợi tối đa một giây; việc ghi vẫn chạy tiếp ngoài màn hình.
@@ -145,10 +148,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
      */
     fun keep() {
         if (!loaded || closing || app.saves.value[id]?.busy == true) return
-        val v = Typed(title, body, tags, fields); val old = kept
+        val v = Typed(title, body, tags, fields, taken); val old = kept
         if (v == old) return
         kept = v
-        val j = app.write { runCatching { repo.typing(id, v.title, v.body, v.tags, v.fields) }.onFailure { kept = old } }
+        val j = app.write { runCatching { repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken) }.onFailure { kept = old } }
         if (!app.changing.value) runBlocking { withTimeoutOrNull(1000) { j.join() } }
     }
     val owner = LocalLifecycleOwner.current
@@ -169,8 +172,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     }
 
     /** Cất chữ đang gõ trước rồi mới đổi mẫu, để không ô nào vừa điền bị bỏ sót. */
-    fun form(f: Form?) { val v = Typed(title, body, tags, fields); ui.launch { repo.typing(id, v.title, v.body, v.tags, v.fields); repo.form(id, f) } }
-    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields) } }
+    fun form(f: Form?) { val v = Typed(title, body, tags, fields, taken); ui.launch { repo.typing(id, v.title, v.body, v.tags, v.fields, v.taken); repo.form(id, f) } }
+    fun save() { if (loaded && !lock) { error = null; app.save(id, title, body, tags, shared, fields, taken) } }
     LaunchedEffect(op?.no) { slow = false; if (op != null) { delay(3000); slow = true } }
     // Nhận kết quả của đúng lần lưu này. Màn đã đổi thì hàm này không còn chạy, và Main nhận thay mà không đóng màn nào.
     LaunchedEffect(op?.no, op?.state) {
@@ -198,7 +201,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         if (closing) return
         if (!loaded) { onClose(); return }
         ui.launch {
-            repo.typing(id, title, body, tags, fields)
+            repo.typing(id, title, body, tags, fields, taken)
             if (repo.changed(id)) asking = true
             else { closing = true; app.scope.launch { repo.discard(id) }; onClose() }
         }
@@ -271,7 +274,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
             if (!bare && held.isNotEmpty()) Text("Lưu vào hồ sơ " + folders.filter { it.d.id in held }.joinToString(", ") { it.d.name }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            full?.let { f -> FormFields(app, f, Form.of(f.note.template), title + "\n" + body, fields, lock) { k, v -> fields = fields + (k to v) } }
+            full?.let { f -> FormFields(app, f, Form.of(f.note.template), title + "\n" + body, fields, taken, lock) { k, v, from -> fields = fields + (k to v); if (from != null) taken = taken + (k to from) else if (v.isBlank()) taken = taken - k } }
             if (!bare && isNew && !lock) Hints(app, full, title, body, collections, { form(it) }) { g, t, name ->
                 if (name != null) title = name
                 if (g != null) ui.launch { repo.move(listOf(id), g) }

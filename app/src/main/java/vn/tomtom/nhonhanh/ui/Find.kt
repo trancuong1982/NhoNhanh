@@ -156,8 +156,9 @@ fun Find(app: App, go: (String) -> Unit) {
                 if (on.isNotEmpty()) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
             }
             else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text(if (!fresh) "Đang tìm…" else if (now.near.isEmpty()) "${now.total} kết quả" else "${now.total} kết quả gần đúng", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (fresh && now.near.isNotEmpty()) Notice("Không có ghi nhớ nào khớp đúng “${ans.q.trim()}”. Đây là kết quả gần đúng, theo từ: ${now.near.take(4).joinToString(", ")}.", Modifier.padding(vertical = 6.dp))
+                item { Text(if (!fresh) "Đang tìm…" else if (now.parts > 0) partsText(now) else if (now.near.isEmpty()) "${now.total} kết quả" else "${now.total} kết quả gần đúng", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (fresh && now.near.isNotEmpty()) Notice("Không có ghi nhớ nào khớp đúng “${ans.q.trim()}”" + (if (on.isEmpty()) "" else " trong phạm vi đang lọc") + ". Đây là kết quả gần đúng, theo từ: ${now.near.take(4).joinToString(", ")}.", Modifier.padding(vertical = 6.dp))
+                    if (fresh && now.parts > 0 && now.parts == now.total) Notice("Không có số nào đúng trọn “${ans.q.trim()}”. Các ghi nhớ dưới đây chỉ trùng một phần.", Modifier.padding(vertical = 6.dp))
                     if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
@@ -168,6 +169,7 @@ fun Find(app: App, go: (String) -> Unit) {
                             Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                                 Text(marked(f.name, x.marks), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 x.snippet?.let { if (it != f.name) Text(marked(it, x.marks), maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                                if (x.part) Text(PART, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
                                 Text(listOfNotNull(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null).joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -178,6 +180,10 @@ fun Find(app: App, go: (String) -> Unit) {
         }
     }
 }
+
+/** Dùng chung cho mọi chỗ hiện kết quả tìm. */
+internal const val PART = "Chỉ trùng một phần số, mã"
+internal fun partsText(f: Found) = if (f.parts == f.total) "${f.total} kết quả chỉ trùng một phần" else "${f.total - f.parts} kết quả khớp đủ, ${f.parts} chỉ trùng một phần"
 
 /** Khi chưa gõ gì: từ khóa đã dùng và nhóm hay mở. */
 @OptIn(ExperimentalLayoutApi::class)

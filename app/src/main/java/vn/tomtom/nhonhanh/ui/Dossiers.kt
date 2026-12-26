@@ -21,7 +21,7 @@ import vn.tomtom.nhonhanh.App
 import vn.tomtom.nhonhanh.core.Text as T
 import vn.tomtom.nhonhanh.data.*
 
-/** Bìa: tệp đã chọn, không có thì ảnh đầu tiên trong hồ sơ, không có nữa thì hình thư mục. */
+/** Bìa: tệp đã chọn nếu còn thuộc hồ sơ, không có thì ảnh đầu tiên trong hồ sơ, không có nữa thì hình thư mục. */
 @Composable
 private fun Cover(app: App, f: Folder, size: Dp) {
     val a by produceState<Attachment?>(null, f.face) { value = f.face?.let { app.repo.dao.file(it) } }
@@ -83,7 +83,7 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
     val f = folder ?: return Column(Modifier.fillMaxSize().safeDrawingPadding()) { IconBtn(Ic.back, "Quay lại") { back() }; if (gone) Empty("Không còn hồ sơ này", "Hồ sơ đã bị xóa. Các ghi nhớ của nó vẫn nằm trong Thư viện.", Ic.folder) }
 
     if (editing) DossierDialog("Sửa hồ sơ", f.d.name, f.d.about, { editing = false }) { n, a -> editing = false; app.scope.launch { app.repo.editDossier(id) { it.copy(name = n.trim(), about = a.trim()) } } }
-    if (cover) CoverDialog(app, notes.orEmpty(), f.d.cover, { cover = false }) { a -> cover = false; app.scope.launch { app.repo.editDossier(id) { it.copy(cover = a) } } }
+    if (cover) CoverDialog(app, notes.orEmpty(), f.d.cover?.takeIf { it == f.face }, { cover = false }) { a -> cover = false; app.scope.launch { app.repo.editDossier(id) { it.copy(cover = a) } } }
     if (removing) Confirm("Xóa hồ sơ “${f.d.name}”?", "Chỉ xóa hồ sơ. ${f.n} ghi nhớ và mọi tệp bên trong vẫn giữ nguyên trong Thư viện.", "Xóa hồ sơ", { removing = false }) {
         removing = false; app.scope.launch { val undo = app.repo.removeDossier(id); say(Say("Đã xóa hồ sơ, ghi nhớ vẫn còn", "Hoàn tác" to { app.scope.launch { undo() } })) }; back()
     }
@@ -128,11 +128,13 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
                 val r = found
                 if (narrow && r != null && r.first == ask) {
                     if (r.second.hits.isEmpty()) item { Empty("Không có kết quả", "Thử từ khác hoặc bỏ lọc loại nội dung.", Ic.find) }
-                    if (r.second.near.isNotEmpty()) item { Notice("Không có ghi nhớ nào khớp đúng. Đây là kết quả gần đúng, theo từ: ${r.second.near.take(4).joinToString(", ")}.") }
+                    if (r.second.near.isNotEmpty()) item { Notice("Không có ghi nhớ nào trong hồ sơ này khớp đúng. Đây là kết quả gần đúng, theo từ: ${r.second.near.take(4).joinToString(", ")}.") }
                 }
+                if (narrow && r != null && r.first == ask && r.second.parts > 0) item { Text(partsText(r.second), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                val part = if (narrow) r?.second?.hits?.filter { it.part }?.map { it.full.note.id }?.toSet().orEmpty() else emptySet()
                 val show = if (!narrow) all.orEmpty() else r?.takeIf { it.first == ask }?.second?.hits?.map { it.full }.orEmpty()
                 items(show, { it.note.id }) { n ->
-                    Panel(Modifier.clickable { go("note:${n.note.id}") }) { Row2(app, n, "${kindOf(n)}, ${day(n.note.createdAt)}") {
+                    Panel(Modifier.clickable { go("note:${n.note.id}") }) { Row2(app, n, if (n.note.id in part) PART else "${kindOf(n)}, ${day(n.note.createdAt)}") {
                         IconBtn(Ic.close, "Bỏ ${n.name} khỏi hồ sơ", MaterialTheme.colorScheme.onSurfaceVariant) { app.scope.launch { app.repo.unlink(id, listOf(n.note.id)) }; toast(ctx, "Đã bỏ khỏi hồ sơ. Ghi nhớ vẫn còn trong Thư viện.") }
                     } }
                 }
@@ -154,16 +156,16 @@ private fun PickNotes(app: App, id: String, have: Set<String>, close: () -> Unit
     var q by rememberSaveable { mutableStateOf("") }
     var sel by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<Set<String>, String>({ it.toList() }, { it.toSet() })) { mutableStateOf(setOf<String>()) }
     val recent by remember { app.repo.dao.newest(200) }.collectAsState(null)
-    val found by produceState<Pair<String, List<Full>>?>(null, q) { if (T.terms(q).isEmpty()) value = null else { delay(120); value = q to app.repo.search(q, limit = 200).hits.map { it.full } } }
+    val found by produceState<Pair<String, List<Hit>>?>(null, q) { if (T.terms(q).isEmpty()) value = null else { delay(120); value = q to app.repo.search(q, limit = 200).hits } }
     androidx.activity.compose.BackHandler { close() }
     Column(Modifier.safeDrawingPadding()) {
         Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.close, "Đóng") { close() }; Text(if (sel.isEmpty()) "Thêm ghi nhớ có sẵn" else "Đã chọn ${sel.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("Tìm ghi nhớ để thêm", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) })
-        val l = (if (T.terms(q).isEmpty()) recent else found?.takeIf { it.first == q }?.second)?.filter { it.note.id !in have }
+        val l = (if (T.terms(q).isEmpty()) recent else found?.takeIf { it.first == q }?.second?.map { it.full })?.filter { it.note.id !in have }; val part = found?.takeIf { it.first == q }?.second?.filter { it.part }?.map { it.full.note.id }?.toSet().orEmpty()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (l != null && l.isEmpty()) item { Empty("Không có gì để thêm", "Thử từ khác. Ghi nhớ đã nằm trong hồ sơ không hiện lại ở đây.", Ic.find) }
             items(l.orEmpty(), { it.note.id }) { n -> val on = n.note.id in sel
-                Panel(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Checkbox) { sel = if (on) sel - n.note.id else sel + n.note.id }) { Row2(app, n, "${kindOf(n)}, ${day(n.note.createdAt)}") { Checkbox(on, null) } } }
+                Panel(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Checkbox) { sel = if (on) sel - n.note.id else sel + n.note.id }) { Row2(app, n, if (n.note.id in part) PART else "${kindOf(n)}, ${day(n.note.createdAt)}") { Checkbox(on, null) } } }
         }
         Button({ val x = sel.toList(); app.scope.launch { app.repo.link(id, x) }; close() }, Modifier.fillMaxWidth().padding(16.dp, 10.dp).heightIn(min = 52.dp), enabled = sel.isNotEmpty(), shape = RoundedCornerShape(14.dp)) { Text(if (sel.isEmpty()) "Chọn ghi nhớ để thêm" else "Thêm ${sel.size} ghi nhớ") }
     }
