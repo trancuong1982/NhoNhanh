@@ -12,7 +12,7 @@ kho(); wait("Thử lưu ghi nhớ đầu tiên")
 for d, w in CO:
     for t in (0, 1): che(d, t); kho(); wait("Thử lưu ghi nhớ đầu tiên"); shot(f"c0-huong-dan-{w}-{'toi' if t else 'sang'}")
 tap("Bỏ qua"); wait("Chưa có ghi nhớ nào"); kho(); assert not find("Thử lưu ghi nhớ đầu tiên"); say("hướng dẫn chỉ hiện một lần")
-for s in ("Mua_sua_va_banh_mi", "Goi_tho_sua_may_lanh_0903123456", "https://example.com/cong-thuc-pho-bo", "Bao_hanh_tu_lanh_han_25/12/2030_serial_QW778899"): note(s)
+for s in ("Mua sua va banh mi", "Goi tho sua may lanh 0903 123 456", "https://example.com/cong-thuc-pho-bo", "Bao hanh tu lanh, han bao hanh 25/12/2030, serial QW778899"): note(s)
 kho(); them_tep(); tai_xuong("chu.png"); wait("Bỏ tệp chu.png"); time.sleep(6); shot("anh-truoc-khi-luu"); tap("Lưu"); wait("Đã lưu"); time.sleep(10)
 def xem(w, t):
     n = lambda k: f"{k}-{w}-{'toi' if t else 'sang'}"
