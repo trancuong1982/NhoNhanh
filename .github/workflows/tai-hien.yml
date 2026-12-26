@@ -29,7 +29,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         env: { NN_MA_APP: vn.tomtom.nhonhanh }
-        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: python3 tools/thu-tim.py ra/cu.apk; R=$?; adb pull /sdcard/nnky || true; exit $R }
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: 'python3 tools/thu-tim.py ra/cu.apk; R=$?; adb pull /sdcard/nnky || true; exit $R' }
       - if: always()
         run: sudo apt-get install -y -qq python3-pil >/dev/null; /usr/bin/python3 tools/anh-ra-log.py nnky 'tk-*.png' 'loi.png' || true
   bai-thu:
