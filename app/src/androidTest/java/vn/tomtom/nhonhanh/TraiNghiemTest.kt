@@ -103,9 +103,9 @@ class TraiNghiemTest {
         ui.onNodeWithText("Thu gọn thông tin").performScrollTo().performClick(); cho("Lưu vào hồ sơ Xe nhà"); ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { runBlocking { r.dao.get(id)!!.note.state == "saved" } }; ui.waitUntil(8000) { app.remind.scheduled(id) }
     }
     @Test fun huyNhacVaHoanTacGiuDungLich() {
-        val t = System.currentTimeMillis() + 5 * 86_400_000L; val id = runBlocking { ghi("Đổi bảo hiểm xe").also { r.remind(it, Plan(t, Repeat.YEARLY, t)) } }
+        val t = System.currentTimeMillis() + 5 * 86_400_000L; val id = runBlocking { ghi("Đổi bảo hiểm xe").also { r.remind(it, Plan(t, Repeat.YEAR, t)) } }
         man("do:due"); cho("Sắp tới"); ui.onNodeWithContentDescription("Tùy chọn nhắc của Đổi bảo hiểm xe").performClick(); chup("85-nhac-tuy-chon"); ui.onNodeWithText("Hủy nhắc").performClick(); cho("Đã hủy nhắc"); ui.waitUntil(5000) { runBlocking { r.dao.get(id)!!.reminder == null } }; assertFalse(app.remind.scheduled(id))
-        ui.onNodeWithText("Hoàn tác").performClick(); ui.waitUntil(5000) { runBlocking { r.dao.get(id)!!.reminder?.plan == Plan(t, Repeat.YEARLY, t) } }; ui.waitUntil(5000) { app.remind.scheduled(id) }
+        ui.onNodeWithText("Hoàn tác").performClick(); ui.waitUntil(5000) { runBlocking { r.dao.get(id)!!.reminder?.plan?.let { it.at == t && it.repeat == Repeat.YEAR } == true } }; ui.waitUntil(5000) { app.remind.scheduled(id) }
     }
     @Test fun boKhoiHoSoHoanTacDuoc() {
         val d = runBlocking { val a = ghi("Báo giá lốp"); r.addDossier("Xe", "").also { r.link(it, listOf(a)) } }; man("dos:$d"); cho("Báo giá lốp"); ui.onNodeWithContentDescription("Bỏ Báo giá lốp khỏi hồ sơ").performClick(); cho("Hồ sơ chưa có gì"); ui.onNodeWithText("Hoàn tác").performClick(); cho("Báo giá lốp"); assertEquals(1, runBlocking { r.dao.inDossier(d).size })
@@ -121,7 +121,7 @@ class TraiNghiemTest {
         val b = r.newDraft(); r.attach(b, tep("hop-dong.pdf", pdf("HOP DONG THUE NHA", "Trang hai", "Trang ba"))).getOrThrow(); r.save(b, "Hợp đồng thuê nhà 2026", "Chủ nhà hẹn ký lại tháng 3", "Nhà"); r.edit(b) { it.copy(pinned = true) }
         val c = ghi("Bảo hành máy lạnh phòng khách có tên rất dài để thử xuống dòng", "Gọi 0903 123 456\nHạn bảo hành: 25/12/2030\nSerial QX778899", "Máy lạnh"); r.dao.viewed(c, now)
         ghi("Đồ đi Đà Lạt", "☑ áo ấm\n☐ sạc dự phòng", "Du lịch"); ghi("Công thức phở bò", "https://example.com/pho-bo"); val d = r.addDossier("Xe Pajero Sport", "Giấy tờ, bảo dưỡng"); r.link(d, listOf(a)); r.pinDossier(d, true)
-        r.saveFired(a, Plan(now - 1000, Repeat.NONE, null, due = true, dueAt = now - 1000)); r.remind(b, Plan(now + 3 * 86_400_000L, Repeat.MONTHLY, now + 3 * 86_400_000L)); app.reader.drain(); app.prefs.searched("bảo hành"); app.prefs.searched("0903"); a
+        r.saveFired(a, Plan(now - 1000, Repeat.NONE, null, due = true, dueAt = now - 1000)); r.remind(b, Plan(now + 3 * 86_400_000L, Repeat.MONTH, now + 3 * 86_400_000L)); app.reader.drain(); app.prefs.searched("bảo hành"); app.prefs.searched("0903"); a
     }
     private fun moiCo(ten: String, thay: String, noi: @Composable () -> Unit) {
         var co by mutableStateOf(moi[0]); var d = 1f

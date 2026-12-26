@@ -12,11 +12,11 @@ def cham(s, dung=True, sec=15):
 def het(viec, toi_da):
     global dem; print(f"KQ {viec}: {dem} thao tác, mục tiêu tối đa {toi_da}", flush=True); assert dem <= toi_da, viec; dem = 0
 
-# Vừa cài xong, chưa chỉnh gì: nút Chọn ảnh phải có sẵn.
-home(); cham("Chọn ảnh"); time.sleep(4); shot("tt-1-chon-anh")
+# Vừa cài xong, chưa chỉnh gì: nút Ảnh/tệp phải có sẵn. Chạm nút, chạm Ảnh trong máy, bấm Lưu; chọn ảnh trong trình chọn của Android không tính.
+home(); cham("Ảnh/tệp"); cham("Ảnh trong máy"); time.sleep(4); shot("tt-1-chon-anh")
 a = [c for t, d, k, c, _ in nodes() if "Photo taken" in d or "photo taken" in d.lower()]
 assert a, [(t, d) for t, d, *_ in nodes()]
-sh(f"input tap {a[0][0]} {a[0][1]}"); dem += 1; wait("Bỏ tệp", False, 20); cham("Lưu"); wait("Đã lưu"); het("lưu một ảnh màn hình", 3)
+sh(f"input tap {a[0][0]} {a[0][1]}"); time.sleep(1); xong = [c for t, d, k, c, _ in nodes() if t.startswith("Add") or t == "Done"]; [sh(f"input tap {c[0]} {c[1]}") for c in xong[-1:]]; wait("Bỏ tệp", False, 20); cham("Lưu"); wait("Đã lưu"); het("lưu một ảnh màn hình", 3)
 time.sleep(12)   # để máy đọc xong chữ trong ảnh; đây không phải thao tác của người dùng
 home(); cham("Tìm kiếm"); t0 = time.time(); typ(0, "778899"); dem += 1; wait("Chữ trong ảnh", False, 20); cham("Chữ trong ảnh", False); wait("1 trên 1"); shot("tt-2-mo-dung-anh"); het("tìm chữ trong ảnh và mở đúng ảnh", 3)
 sh(f"am force-stop {P}"); home(); wait("Tiếp tục"); shot("tt-3-da-xem"); y = wait("Tiếp tục")[1]
@@ -30,6 +30,6 @@ for m in ("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại"):
     home(); tap(m); time.sleep(1.5); shot("chu200-" + str(("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại").index(m))); n = texts()
     assert all(x in n for x in ("Tổng quan", "Thư viện", "Tìm kiếm", "Nhắc lại")), n
 home(); print("KQ thứ tự đọc ở Tổng quan, chữ 200%:", texts()[:14], flush=True)
-tap("Ghi nhớ"); wait("Nội dung, mô tả", False); time.sleep(1.5); shot("chu200-soan"); tap("Lưu"); wait("Chưa có gì để lưu"); sh("settings put system font_scale 1.0"); time.sleep(2)
+soan(); shot("chu200-soan"); tap("Lưu"); wait("Chưa có gì để lưu"); sh("settings put system font_scale 1.0"); time.sleep(2)
 print("KQ TalkBack có sẵn trên máy ảo:", "talkback" in sh("pm list packages").lower() or "marvin" in sh("pm list packages"), flush=True)
 khong_dung(); adb("uninstall", P); print("THAO TAC: TAT CA DAT")

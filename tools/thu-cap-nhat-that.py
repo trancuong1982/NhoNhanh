@@ -7,7 +7,7 @@ cu, stable, the = sys.argv[1], open(sys.argv[2], "rb").read(), open(sys.argv[3])
 chuan_bi(); sh(f"rm -f {TAI}/NhoNhanh-*"); adb("uninstall", P, ok=False); adb("install", cu); note("ghi_nho_truoc_cap_nhat")
 # Bỏ các màn chào của Chrome trên máy ảo mới; không đổi đường tải.
 sh("am set-debug-app --persistent com.android.chrome"); sh("echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); sh("pm grant com.android.chrome android.permission.POST_NOTIFICATIONS")
-cho_mang(); home(); tap("Cài đặt"); wait("Ghi nhớ"); y = scroll_to("Kiểm tra bản mới")[1]
+cho_mang(); home(); tap("Cài đặt"); wait("Nút ghi nhanh"); y = scroll_to("Kiểm tra bản mới")[1]
 if y > 1300: sh("input swipe 500 1300 500 900 400"); time.sleep(1)
 wait("Kiểm tra bản mới")
 for _ in range(5):
@@ -26,7 +26,7 @@ while time.time() - t < 300:
     l = [x.strip() for x in sh(f"ls {TAI}").splitlines()]
     if tep() and not any(x.endswith(".crdownload") for x in l): break
     if lai < 2 and time.time() - t > 80 * (lai + 1) and not any(x.endswith(".crdownload") or x.startswith(".pending") for x in sh(f"ls -a {TAI}").split()):
-        lai += 1; shot(f"that-cho-{lai}"); print(f"KQ trình duyệt chưa bắt đầu tải, bấm Cập nhật lại lần {lai}. Đang có:", texts()[:12], flush=True); home(); tap("Cài đặt"); wait("Ghi nhớ"); scroll_to(f"Có bản mới {so}"); sh("input swipe 500 1300 500 1000 400"); time.sleep(1); c = [c for t_, d, k, c, _ in nodes() if t_ == "Cập nhật"][-1]; sh(f"input tap {c[0]} {c[1]}"); time.sleep(6); continue
+        lai += 1; shot(f"that-cho-{lai}"); print(f"KQ trình duyệt chưa bắt đầu tải, bấm Cập nhật lại lần {lai}. Đang có:", texts()[:12], flush=True); home(); tap("Cài đặt"); wait("Nút ghi nhanh"); scroll_to(f"Có bản mới {so}"); sh("input swipe 500 1300 500 1000 400"); time.sleep(1); c = [c for t_, d, k, c, _ in nodes() if t_ == "Cập nhật"][-1]; sh(f"input tap {c[0]} {c[1]}"); time.sleep(6); continue
     c = next((find(x) for x in ("Use without an account", "No thanks", "Got it", "Download anyway", "Keep", "Download", "Continue", "Allow") if find(x)), None)
     if c: print("KQ bấm trong Chrome:", c, flush=True); sh(f"input tap {c[0]} {c[1]}")
     time.sleep(3)
