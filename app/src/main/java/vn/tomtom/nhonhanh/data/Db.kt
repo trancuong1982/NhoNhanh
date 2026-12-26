@@ -248,9 +248,10 @@ interface NoteDao {
     fun archived(): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE state='saved' AND deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun trash(): Flow<List<Full>>
-    /** Nháp mới tinh chưa có gì bên trong (mở ra rồi thoát hẳn app) thì không báo, để không nhắc người dùng về một nháp trống. */
+    /** Nháp mới tinh chưa có gì bên trong (mở ra rồi thoát hẳn app) thì không báo, để không nhắc người dùng về một nháp trống. Nháp chỉ có tệp chưa chép được hoặc chỉ điền ô của mẫu thì vẫn phải thấy. */
     @Transaction @Query("""SELECT * FROM note WHERE state='draft' AND (parentId IS NOT NULL OR trim(title)!='' OR trim(body)!='' OR url IS NOT NULL
-        OR EXISTS(SELECT 1 FROM attachment a WHERE a.noteId=note.id) OR EXISTS(SELECT 1 FROM tag t WHERE t.noteId=note.id)) ORDER BY updatedAt DESC""")
+        OR EXISTS(SELECT 1 FROM attachment a WHERE a.noteId=note.id) OR EXISTS(SELECT 1 FROM tag t WHERE t.noteId=note.id)
+        OR EXISTS(SELECT 1 FROM intake i WHERE i.noteId=note.id AND i.state<>'done') OR EXISTS(SELECT 1 FROM field f WHERE f.noteId=note.id)) ORDER BY updatedAt DESC""")
     fun drafts(): Flow<List<Full>>
     @Transaction @Query("SELECT * FROM note WHERE id=:id") fun watch(id: String): Flow<Full?>
     @Transaction @Query("SELECT * FROM note WHERE id=:id") suspend fun get(id: String): Full?

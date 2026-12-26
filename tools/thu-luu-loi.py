@@ -26,6 +26,7 @@ tap("Lưu"); wait("Đã lưu", False); time.sleep(2); assert dem("phieu_hen_hai"
 n = sql("SELECT COUNT(*) FROM note WHERE state='saved'"); r = sql("SELECT COUNT(*) FROM reminder")
 sh(f"am start -a android.intent.action.SEND -t image/png --eu android.intent.extra.STREAM content://khong.ton.tai/1 -n {P}/vn.tomtom.nhonhanh.ShareActivity"); wait("chưa hoàn tất", False); time.sleep(1); tap("Lưu"); wait("Chưa lưu: tệp không chép được", False); shot("ll-3-tep-hong")
 assert not find("Đã lưu", False), texts(); assert (n, r) == (sql("SELECT COUNT(*) FROM note WHERE state='saved'"), sql("SELECT COUNT(*) FROM reminder")), "tệp hỏng mà vẫn lưu hoặc hẹn"; say("tệp không chép được: báo chưa lưu, không tạo ghi nhớ, không hẹn nhắc")
+home(); wait("Có bản nháp chưa lưu"); shot("ll-5-thay-nhap"); tap("Viết tiếp", False); wait("Lưu nhanh"); wait("chưa hoàn tất", False); say("tắt app mở lại: nháp có tệp hỏng vẫn thấy ở Tổng quan và mở lại được")
 # 4. Có chữ kèm tệp hỏng: nói rõ chỉ lưu phần chữ.
 sh(f"am force-stop {P}"); sh(f"am start -a android.intent.action.SEND -t image/png --es android.intent.extra.TEXT chu_kem_tep --eu android.intent.extra.STREAM content://khong.ton.tai/2 -n {P}/vn.tomtom.nhonhanh.ShareActivity"); wait("chưa hoàn tất", False); time.sleep(1); luu_nhac(); wait("Mới lưu được một phần"); shot("ll-4-mot-phan"); tap("Đóng"); time.sleep(1)
 assert dem("chu_kem_tep") == "saved" and gio("chu_kem_tep"); say("có chữ kèm tệp hỏng: báo rõ chỉ lưu phần chữ, nhắc vẫn đúng")

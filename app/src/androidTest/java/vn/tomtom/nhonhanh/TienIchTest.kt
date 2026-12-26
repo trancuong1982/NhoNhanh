@@ -67,7 +67,10 @@ class TienIchTest {
         suspend fun ds() = r.dao.drafts().first().map { it.note.id }.toSet()
         r.newDraft(); assertEquals("mở ra chưa gõ gì", emptySet<String>(), ds())
         val chu = r.newDraft(body = "viết dở"); val coTep = r.newDraft(); r.attach(coTep, tep("nhap.png", anh(4))).getOrThrow()
-        val sua = r.startEdit(ghi("Đã lưu"))!!; assertEquals(setOf(chu, coTep, sua), ds())
+        val sua = r.startEdit(ghi("Đã lưu"))!!; 
+        // Tệp gửi tới mà không chép được, hoặc chỉ điền ô của mẫu: cũng là nháp có nội dung.
+        val hong = r.newDraft(); r.receive(hong, listOf(Uri.parse("content://khong.ton.tai/1"))); r.copyWaiting(); val mau = r.newDraft(); r.form(mau, Form.entries.first()); r.typing(mau, "", "", null, mapOf(Form.entries.first().slots.first().key to "AB12"))
+        assertEquals(setOf(chu, coTep, sua, hong, mau), ds())
     }
     @Test fun donHopDenHangLoatVaHoanTac() = runBlocking {
         val ids = List(5) { ghi("Mục $it", tags = if (it == 0) "Xe" else null) }; val nhom = r.dao.collections().first()[0].id

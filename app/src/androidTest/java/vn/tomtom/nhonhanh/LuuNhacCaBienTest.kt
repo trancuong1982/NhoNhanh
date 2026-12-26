@@ -62,7 +62,8 @@ class LuuNhacCaBienTest {
     private fun gioNhac(f: Full) = f.reminder?.at?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime() }
     private fun luuRoi() = runBlocking { r.dao.active().first() }
     private fun nhap() = runBlocking { r.dao.drafts().first() }
-    private fun man(route: String?) = ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf(route) }) } }
+    /** Mở nháp và đợi đúng màn soạn. Tổng quan hiện trước một nhịp và cũng có tên nháp, nên không đợi theo tên. */
+    private fun moNhap(id: String) { ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf<String?>("edit:$id:") }) } }; cho("Lưu nhanh"); cho("Lưu & nhắc") }
 
     @Before fun sach() = runBlocking {
         hongLuu(false); app.saves.value = emptyMap()
@@ -83,13 +84,13 @@ class LuuNhacCaBienTest {
     }
     @Test fun luuLoiRoiDungLaiManTrongAppVanConGioNhac() {
         val id = runBlocking { r.newDraft(body = "gia hạn tên miền") }; val lai = DungLaiThat(ui); lai.setContent { NhoTheme { Main(app, remember { mutableStateOf<String?>("edit:$id:") }) } }
-        cho("gia hạn tên miền"); hongLuu(true); chonSangMai(); cho("Chưa lưu được"); lai.emulateSavedInstanceStateRestore(); cho("gia hạn tên miền")
+        cho("Lưu & nhắc"); hongLuu(true); chonSangMai(); cho("Chưa lưu được"); lai.emulateSavedInstanceStateRestore(); cho("Lưu & nhắc")
         hongLuu(false); ui.chamKhiYen("Lưu"); cho("Đã lưu"); assertEquals(sangMai, gioNhac(runBlocking { r.dao.get(id)!! }))
     }
     /** Mạnh hơn dựng lại màn: rời hẳn màn soạn (như khi app bị tắt), không còn trạng thái nào trong bộ nhớ. */
     @Test fun luuLoiRoiMoLaiNhapVanConGioNhac() {
-        val id = runBlocking { r.newDraft(body = "kiểm định xe") }; man("edit:$id:"); cho("kiểm định xe"); hongLuu(true); chonSangMai(); cho("Chưa lưu được")
-        ui.moManThat { }; app.saves.value = emptyMap(); hongLuu(false); man("edit:$id:"); cho("kiểm định xe"); ui.chamKhiYen("Lưu"); cho("Đã lưu"); assertEquals(sangMai, gioNhac(runBlocking { r.dao.get(id)!! }))
+        val id = runBlocking { r.newDraft(body = "kiểm định xe") }; moNhap(id); hongLuu(true); chonSangMai(); cho("Chưa lưu được")
+        ui.moManThat { }; app.saves.value = emptyMap(); hongLuu(false); moNhap(id); ui.chamKhiYen("Lưu"); cho("Đã lưu"); assertEquals(sangMai, gioNhac(runBlocking { r.dao.get(id)!! }))
     }
 
     // ---- Ca 2: nhận tệp mà không chép được ----
@@ -133,13 +134,13 @@ class LuuNhacCaBienTest {
 
     @Test fun gioDaQuaThiHoiLaiKhongLangLeBo() {
         fun moi(b: String) = runBlocking { r.newDraft(body = b).also { val t = System.currentTimeMillis() - 60_000; r.remind(it, Plan(t, Repeat.NONE, t)) } }
-        val a = moi("giờ đã qua một"); man("edit:$a:"); cho("giờ đã qua một"); ui.chamKhiYen("Lưu"); cho("Giờ nhắc đã chọn trước đó đã qua"); chup("84-gio-da-qua"); assertTrue(luuRoi().isEmpty())
+        val a = moi("giờ đã qua một"); moNhap(a); ui.chamKhiYen("Lưu"); cho("Giờ nhắc đã chọn trước đó đã qua"); chup("84-gio-da-qua"); assertTrue(luuRoi().isEmpty())
         ui.onNodeWithText("Sáng mai 9:00").performClick(); xacNhan(); cho("Đã lưu, sẽ nhắc"); assertEquals(sangMai, gioNhac(runBlocking { r.dao.get(a)!! }))
-        val b = moi("giờ đã qua hai"); man("edit:$b:"); cho("giờ đã qua hai"); ui.chamKhiYen("Lưu"); cho("Giờ nhắc đã chọn trước đó đã qua"); ui.onNodeWithText("Lưu, không nhắc").performClick(); ui.waitUntil(8000) { luuRoi().size == 2 }; assertNull(runBlocking { r.dao.get(b)!!.reminder }); assertFalse(app.remind.scheduled(b))
+        val b = moi("giờ đã qua hai"); moNhap(b); ui.chamKhiYen("Lưu"); cho("Giờ nhắc đã chọn trước đó đã qua"); ui.onNodeWithText("Lưu, không nhắc").performClick(); ui.waitUntil(8000) { luuRoi().size == 2 }; assertNull(runBlocking { r.dao.get(b)!!.reminder }); assertFalse(app.remind.scheduled(b))
     }
     /** Giữ được giờ thì cũng phải bỏ được. */
     @Test fun tatNhacSauKhiLuuLoi() {
-        val id = runBlocking { r.newDraft(body = "không cần nhắc nữa") }; man("edit:$id:"); cho("không cần nhắc nữa"); hongLuu(true); chonSangMai(); cho("Chưa lưu được"); hongLuu(false)
+        val id = runBlocking { r.newDraft(body = "không cần nhắc nữa") }; moNhap(id); hongLuu(true); chonSangMai(); cho("Chưa lưu được"); hongLuu(false)
         ui.onNodeWithText("Thêm thông tin").performScrollTo().performClick(); cho("Nhắc: Ngày mai, 09:00"); ui.onNodeWithText("Nhắc: Ngày mai, 09:00").performScrollTo().performClick(); cho("Tắt nhắc"); ui.onNodeWithText("Tắt nhắc").performClick(); cho("Nhắc lại")
         ui.chamKhiYen("Lưu"); ui.waitUntil(8000) { luuRoi().size == 1 }; assertNull(luuRoi().single().reminder); assertFalse(app.remind.scheduled(id))
     }
