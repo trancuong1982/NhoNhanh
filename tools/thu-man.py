@@ -15,9 +15,12 @@ def khung(*ds):
         time.sleep(1)
     shot("loi"); raise SystemExit(f"LOI: không thấy đủ {ds}: {texts()}")
 def ban_phim():
-    """Mép trên của bàn phím; không mở thì None."""
-    x = sh("dumpsys window InputMethod"); return None if "mInputShown=true" not in sh("dumpsys input_method") else (lambda m: int(m[1]) if m else None)(re.search(r"mGivenContentInsets=\[\d+,(\d+)\]", x))
-def cao(): return int(re.search(r"cur=\d+x(\d+)", sh("dumpsys window displays"))[1])
+    """Mép trên của bàn phím trên màn hình: mép trên cửa sổ bàn phím cộng phần trong suốt phía trên các phím. Không mở thì None."""
+    if "mInputShown=true" not in sh("dumpsys input_method"): return None
+    x = sh("dumpsys window InputMethod"); t = re.search(r"\bframe=\[\d+,(\d+)\]", x); i = re.search(r"mGivenContentInsets=\[\d+,(\d+)\]", x); return int(t[1]) + int(i[1])
+def xoay(n):
+    sh(f"cmd window user-rotation lock {n}"); sh(f"settings put system user_rotation {n}"); time.sleep(3)
+    w, h = map(int, re.search(r"cur=(\d+)x(\d+)", sh("dumpsys window displays")).groups()); assert (w > h) == (n == 1), f"máy ảo chưa xoay: {w}x{h}"
 home(); n = 0
 for d, w in ((480, 360), (450, 384), (420, 412), (400, 432)):
     for f in (1.0, 1.3, 2.0):
@@ -27,9 +30,9 @@ for d, w in ((480, 360), (450, 384), (420, 412), (400, 432)):
         assert k, f"{chu}: bàn phím không mở"; assert luu[3] <= k + 2 and nhac[3] <= k + 2, f"{chu}: bàn phím ở {k} che nút {luu} {nhac}"; assert luu[0] >= nhac[2], (luu, nhac)
         sh("input keyevent 4"); time.sleep(1)
         if f != 1.0 or w in (360, 432):
-            sh("settings put system user_rotation 1"); time.sleep(3); khung("Lưu"); assert any(chu in t for t in texts()) or find(chu, False), f"{chu}: xoay ngang mất chữ {texts()}"
+            xoay(1); khung("Lưu"); assert any(chu in t for t in texts()) or find(chu, False), f"{chu}: xoay ngang mất chữ {texts()}"
             if f == 1.3: shot(f"mh-{w}-130-ngang")
-            sh("settings put system user_rotation 0"); time.sleep(3)
+            xoay(0)
         assert find(chu, False), f"{chu}: xoay lại mất chữ"; tap("Lưu"); b, t, g, _ = khung("Đã lưu", "Tổng quan", "Ghi tiếp", "Xem"); assert max(b[3], g[3]) <= t[1], f"{chu}: thanh báo {b} đè thanh bốn mục {t}"
         print(f"KQ {w}dp chữ {int(f * 100)}% {'tối' if toi else 'sáng'}: đạt", flush=True)
 sh("wm density reset"); sh("settings put system font_scale 1.0"); sh("cmd uimode night no"); khong_dung(); say("12 tổ hợp khổ màn và cỡ chữ: nút Lưu không bị che, xoay máy không mất chữ, thanh báo không đè thanh dưới"); print("KHO MAN: TAT CA DAT")
