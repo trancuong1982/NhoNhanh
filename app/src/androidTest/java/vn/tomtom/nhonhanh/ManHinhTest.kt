@@ -83,7 +83,7 @@ class ManHinhTest {
         assertTrue(f.files.all { it.isScreenshot && app.repo.files.file(it.sha256).exists() })
         ActivityScenario.launch(MainActivity::class.java).use {
             cho("Pajero"); chup("7-tong-quan")
-            ui.onNodeWithText("Thư viện").performClick(); cho("Hộp đến"); chup("8-thu-vien")
+            ui.onNodeWithText("Thư viện").performClick(); cho("2 ảnh"); chup("8-thu-vien")
             ui.onAllNodesWithText("Pajero", substring = true)[0].performClick()
             cho("Ảnh 1 trên 2"); chup("9-chi-tiet-anh")
             ui.onNodeWithContentDescription("Ảnh 1, Screenshot_1.png").performClick()
@@ -145,7 +145,7 @@ class ManHinhTest {
             ui.onNodeWithText("ảnh số 2", substring = true).performClick(); cho("2 trên 2"); Thread.sleep(1200); chup("13-mo-dung-anh")
             ui.onNodeWithContentDescription("Quay lại").performClick()
             ui.onNodeWithText("Tổng quan").performClick(); cho("Vừa xem"); cho("Ảnh “"); ui.onAllNodesWithText("Ảnh “", substring = true)[0].performClick()
-            cho("Gợi ý"); chup("14-goi-y"); ui.onAllNodesWithText("Nhóm: Mua sắm")[0].performScrollTo().performClick(); cho("Mua sắm, ")
+            cho("Gợi ý"); chup("14-goi-y"); ui.onAllNodesWithText("Nhóm: Mua sắm")[0].performScrollTo().performClick(); cho("Mua sắm · ")
             ui.onNodeWithText("Nhắc lại").performClick(); cho("Sáng mai"); chup("15-dat-nhac")
             ui.onNodeWithText("Sáng mai 9:00").performClick(); ui.onNodeWithText("Lưu nhắc").performClick(); cho("Nhắc xem lại: Ngày mai")
             ui.onNodeWithContentDescription("Quay lại").performClick(); ui.onNodeWithText("Nhắc lại").performClick(); cho("Sắp tới"); chup("16-nhac-lai")

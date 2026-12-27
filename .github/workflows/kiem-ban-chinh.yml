@@ -75,7 +75,9 @@ jobs:
           # Bản 0.6.0 đã giao, chưa công khai.
           gh release download v0.6.0 -p '*.apk' -O cu60.apk
           echo "962e1682aa691e3ac0b826c8f2479d8753f569c93834d3555a430eceb9749f9e  cu60.apk" | sha256sum -c
-          # Hai bản đã công khai trước đó.
+          # Các bản đã công khai trước đó.
+          gh release download v0.6.1 -p '*.apk' -O cu61.apk
+          echo "34e833b804ab0b634db76dcc321606f326433aa4dc6da684123d1aa27781a57a  cu61.apk" | sha256sum -c
           gh release download v0.4.2 -p '*.apk' -O cu42.apk
           echo "9176c932cb8b1ef7e2e59e3c95b4f6b1bf56e5843b9b132f78f4c8f07112b250  cu42.apk" | sha256sum -c
           # Bản Stable mới nhất, lấy không cần đăng nhập, như người dùng.
@@ -102,6 +104,9 @@ jobs:
           - { ten: nang-cap-tu-rc3, lenh: 'python3 tools/thu-nang-cap.py ra/curc3.apk ra/1.apk' }
           - { ten: tam, lenh: 'python3 tools/thu-tam.py ra/curc3.apk ra/1.apk' }
           - { ten: nang-cap-tu-060, lenh: 'python3 tools/thu-nang-cap.py ra/cu60.apk ra/1.apk' }
+          - { ten: nang-cap-tu-061, lenh: 'python3 tools/thu-nang-cap.py ra/cu61.apk ra/1.apk' }
+          - { ten: kho-man, lenh: 'python3 tools/thu-man.py ra/1.apk' }
+          - { ten: widget-tu-061, lenh: 'python3 tools/thu-widget.py ra/cu61.apk ra/1.apk' }
           - { ten: tim, lenh: 'python3 tools/thu-tim.py ra/1.apk' }
           - { ten: luu-loi, lenh: 'python3 tools/thu-luu-loi.py ra/1.apk' }
           - { ten: ho-so-tu-050, lenh: 'python3 tools/thu-ho-so.py ra/cu.apk ra/1.apk' }
@@ -119,14 +124,7 @@ jobs:
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          python3 -m pip install -q --break-system-packages pillow && python3 - <<'PY'
-          import wave,math,struct
-          from PIL import Image,ImageDraw,ImageFont as F
-          def t(s): i=Image.new('RGB',(1000,500),'white'); ImageDraw.Draw(i).text((60,150),s,fill='black',font=F.load_default(80)); return i
-          i=t('Serial ABX 778899'); i.save('/tmp/chu.png'); i.save('/tmp/ho_so.pdf')
-          a=[t(s) for s in ('Trang mot 110011','Trang hai 220022','Trang ba 330033','Trang bon 440044')]; a[0].save('/tmp/bon_trang.pdf',save_all=True,append_images=a[1:])
-          w=wave.open('/tmp/ghi_am.wav','wb'); w.setparams((1,2,16000,0,'NONE','')); w.writeframes(b''.join(struct.pack('<h',int(9000*math.sin(n/8))) for n in range(960000))); w.close()
-          PY
+          python3 -m pip install -q --break-system-packages pillow && python3 tools/tep-mau.py
       - name: Thử chính APK bản chính
         uses: reactivecircus/android-emulator-runner@v2
         env: { NN_MA_APP: vn.tomtom.nhonhanh }
@@ -136,8 +134,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
-      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim"]'), matrix.ten) }}
-        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'loi.png' || true
+      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim", "kho-man"]'), matrix.ten) }}
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'mh-*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

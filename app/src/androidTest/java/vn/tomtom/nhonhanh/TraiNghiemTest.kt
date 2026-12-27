@@ -82,7 +82,7 @@ class TraiNghiemTest {
     }
     @Test fun thuVienLocTheoTagNgayVaBoLoc() {
         runBlocking { ghi("Lốp xe mới", "", "Xe"); val b = ghi("Lốp xe cũ", "", "Xe"); r.edit(b) { it.copy(createdAt = System.currentTimeMillis() - 100 * 86_400_000L) }; ghi("Thực đơn", "", "Ăn") }
-        man("lib"); cho("Tag ▾"); ui.onNodeWithText("Tag ▾").performScrollTo().performClick(); cho("Lọc theo tag"); ui.onNodeWithText("#Xe").performClick(); het("Thực đơn"); cho("Lốp xe cũ")
+        man("lib"); cho("Tag ▾"); ui.onNodeWithText("Tag ▾").performScrollTo().performClick(); cho("Lọc theo tag"); ui.onAllNodesWithText("#Xe").onLast().performClick(); het("Thực đơn"); cho("Lốp xe cũ")
         ui.onNodeWithText("Mọi lúc ▾").performScrollTo().performClick(); ui.onNodeWithText("30 ngày").performClick(); het("Lốp xe cũ"); cho("Lốp xe mới"); chup("81-thu-vien-loc"); ui.onNodeWithContentDescription("Bỏ lọc").performScrollTo().performClick(); cho("Thực đơn"); cho("Lốp xe cũ")
     }
     @Test fun timTrongPdfVaToiDungTrang() {

@@ -37,7 +37,7 @@ fun Guide(first: Boolean, start: () -> Unit, close: () -> Unit) {
             Text("Khi cần, app mới hỏi quyền micro để ghi âm và quyền thông báo để nhắc. Từ chối thì các phần khác vẫn dùng bình thường.", style = MaterialTheme.typography.bodyMedium, color = soft)
         }
         Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-            Button(start, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (first) "Thử lưu ghi nhớ đầu tiên" else "Tạo ghi nhớ mới", style = MaterialTheme.typography.titleMedium) }
+            Button(start, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (first) "Thử lưu ghi nhớ đầu tiên" else "Tạo ghi nhớ mới", style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             TextButton(close, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (first) "Bỏ qua" else "Đóng") }
         }
     }

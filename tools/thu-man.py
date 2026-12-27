@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Khổ màn hình và cỡ chữ thật của máy: 360 / 384 / 412 / 432dp, chữ 100 / 130 / 200%, sáng tối, bàn phím mở, xoay ngang.   thu-man.py app.apk
+Mỗi lượt: gõ ghi chú, hai nút Lưu phải nằm trọn trên bàn phím; xoay ngang rồi xoay lại, chữ còn nguyên; bấm Lưu, thanh báo không đè thanh bốn mục."""
+import html, re, sys, time
+from may import *
+chuan_bi(); adb("uninstall", P, ok=False); adb("install", sys.argv[1]); sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS"); sh("settings put system accelerometer_rotation 0")
+def khung(s, exact=True):
+    """Khung [trái, trên, phải, dưới] của chữ s, đọc từ cây giao diện thật."""
+    for _ in range(12):
+        sh("uiautomator dump /sdcard/ui.xml"); x = adb("exec-out", "cat", "/sdcard/ui.xml", ok=False)
+        for m in re.finditer(r'<node [^>]*>', x):
+            t = html.unescape(re.search(r'\btext="([^"]*)"', m[0])[1]) or html.unescape(re.search(r'\bcontent-desc="([^"]*)"', m[0])[1])
+            if t == s if exact else s in t: return list(map(int, re.findall(r"\d+", re.search(r'bounds="([^"]*)"', m[0])[1])))
+        time.sleep(1)
+    shot("loi"); raise SystemExit(f"LOI: không thấy {s}: {texts()}")
+def ban_phim():
+    """Mép trên của bàn phím; không mở thì None."""
+    x = sh("dumpsys window InputMethod"); return None if "mInputShown=true" not in sh("dumpsys input_method") else (lambda m: int(m[1]) if m else None)(re.search(r"mGivenContentInsets=\[\d+,(\d+)\]", x))
+def cao(): return int(re.search(r"cur=\d+x(\d+)", sh("dumpsys window displays"))[1])
+home(); n = 0
+for d, w in ((480, 360), (450, 384), (420, 412), (400, 432)):
+    for f in (1.0, 1.3, 2.0):
+        n += 1; toi = n % 2 == 0; chu = f"thu_{w}_{int(f * 100)}"; sh(f"wm density {d}"); sh(f"settings put system font_scale {f}"); sh(f"cmd uimode night {'yes' if toi else 'no'}"); time.sleep(3)
+        home(); soan(); typ(0, chu); time.sleep(1); k = ban_phim(); luu, nhac = khung("Lưu"), khung("Lưu & nhắc")
+        if f == 1.3: shot(f"mh-{w}-130-ban-phim")
+        assert k, f"{chu}: bàn phím không mở"; assert luu[3] <= k + 2 and nhac[3] <= k + 2, f"{chu}: bàn phím ở {k} che nút {luu} {nhac}"; assert luu[0] >= nhac[2], (luu, nhac)
+        sh("input keyevent 4"); time.sleep(1)
+        if f != 1.0 or w in (360, 432):
+            sh("settings put system user_rotation 1"); time.sleep(3); khung("Lưu"); assert any(chu in t for t in texts()) or find(chu, False), f"{chu}: xoay ngang mất chữ {texts()}"
+            if f == 1.3: shot(f"mh-{w}-130-ngang")
+            sh("settings put system user_rotation 0"); time.sleep(3)
+        assert find(chu, False), f"{chu}: xoay lại mất chữ"; tap("Lưu"); b = khung("Đã lưu"); t = khung("Tổng quan"); assert b[3] <= t[1], f"{chu}: thanh báo {b} đè thanh bốn mục {t}"; assert find("Ghi tiếp") and find("Xem")
+        print(f"KQ {w}dp chữ {int(f * 100)}% {'tối' if toi else 'sáng'}: đạt", flush=True)
+sh("wm density reset"); sh("settings put system font_scale 1.0"); sh("cmd uimode night no"); khong_dung(); say("12 tổ hợp khổ màn và cỡ chữ: nút Lưu không bị che, xoay máy không mất chữ, thanh báo không đè thanh dưới"); print("KHO MAN: TAT CA DAT")

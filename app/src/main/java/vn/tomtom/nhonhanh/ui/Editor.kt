@@ -332,7 +332,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             val side = if (looks.size == 1 && coming.isEmpty() && !looks[0].let { !it.isImage && !it.isPdf }) 160.dp else 112.dp
             if (looks.isNotEmpty() || coming.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                 looks.forEach { a ->
-                    Column(Modifier.width(side)) {
+                    Column(Modifier.width(side), Arrangement.spacedBy(2.dp)) {
                         Box {
                             Thumb(app, a, iconOf(a), Modifier.size(side).clickable(onClickLabel = "Xem thử") { focusing.clearFocus(); if (a.isImage || a.isPdf) peek = a.id else ui.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }.semantics { contentDescription = "Xem ${a.name}" })
                             FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp), enabled = !lock) {
