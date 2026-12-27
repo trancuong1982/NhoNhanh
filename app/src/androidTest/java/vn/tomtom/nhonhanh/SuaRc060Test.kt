@@ -152,7 +152,7 @@ class SuaRc060Test {
     @Test fun timSerialTrangHaiGiuaCacPdfGanGiong() {
         runBlocking { listOf("QX778891", "QX778819", "QX7788914").forEachIndexed { i, s -> r.newDraft().also { r.attach(it, tep("hoa-don-${i + 1}.pdf", pdf("HOA DON BAN HANG", "Serial $s", "Cam on quy khach"))).getOrThrow(); r.save(it, "", ""); app.reader.drain(); r.machineText(r.dao.get(it)!!.files[0].id, 1, "ocr", "Serial $s", null) } } }
         man("do:find"); cho("Bộ lọc"); ui.onNode(hasSetTextAction()).performTextInput("QX778891"); cho("1 khớp đủ · 1 trùng một phần"); cho("Chỉ trùng một phần số, mã"); assertFalse("serial đảo số không được lẫn vào", co("hoa-don-2.pdf")); chup("79-serial-gan-giong")
-        ui.onNodeWithText("hoa-don-1.pdf").performClick(); cho("Trang 2 trên 3"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("1 kết quả khớp đủ"); ui.onNode(hasSetTextAction()).performTextReplacement("QX778819"); cho("1 kết quả"); ui.onNodeWithText("hoa-don-2.pdf").performClick(); cho("Trang 2 trên 3")
+        ui.onNodeWithText("hoa-don-1.pdf").performClick(); cho("Trang 2 trên 3"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("1 khớp đủ"); ui.onNode(hasSetTextAction()).performTextReplacement("QX778819"); cho("1 kết quả"); ui.onNodeWithText("hoa-don-2.pdf").performClick(); cho("Trang 2 trên 3")
     }
 
     // ---- Lưu & nhắc ----

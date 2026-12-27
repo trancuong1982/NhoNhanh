@@ -84,7 +84,7 @@ class HoanThien062Test {
         ui.onNodeWithText("Lưu").performClick(); cho("Đã lưu"); val f = runBlocking { r.dao.active().first().single() }; assertEquals("quạt phòng khách", f.note.body); assertEquals(1, f.files.size)
     }
     @Test fun gioDangChonSangLenTrenNut() {
-        val id = runBlocking { r.newDraft(body = "gọi thợ") }; man("edit:$id:"); cho("Lưu & nhắc"); ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Nhắc lúc nào?")
+        val id = runBlocking { r.newDraft(body = "gọi thợ") }; man("edit:$id:"); ui.waitUntil(15_000) { ui.onAllNodes(hasText("Lưu & nhắc") and hasClickAction() and isEnabled()).fetchSemanticsNodes().isNotEmpty() }; ui.onNodeWithText("Lưu & nhắc").performClick(); cho("Nhắc lúc nào?")
         assertTrue(tren("Sau 1 giờ") < tren("Chế độ lưu")); assertTrue(tren("Chế độ lưu") < tren("Lặp lại")); listOf("Sau 1 giờ", "Sáng mai 9:00", "Chọn ngày giờ").forEach { ui.onNodeWithText(it).assertIsNotSelected() }
         ui.onNodeWithText("Sau 1 giờ").performClick().assertIsSelected(); ui.onNodeWithText("Sáng mai 9:00").performClick().assertIsSelected(); ui.onNodeWithText("Sau 1 giờ").assertIsNotSelected(); ui.onNodeWithText("Chọn ngày giờ").assertIsNotSelected(); chup("84-gio-dang-chon")
         ui.onAllNodesWithText("Lưu & nhắc").onLast().performClick(); cho("Đã lưu, sẽ nhắc"); val f = runBlocking { r.dao.active().first().single() }; assertFalse("mặc định lưu lâu dài", f.note.temp); assertNotNull(f.reminder?.plan?.next)

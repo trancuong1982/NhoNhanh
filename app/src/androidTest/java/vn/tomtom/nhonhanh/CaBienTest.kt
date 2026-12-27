@@ -139,7 +139,7 @@ class CaBienTest {
         ui.moManThat { NhoTheme { Find(app) { mo += it } } }; ui.onNode(hasSetTextAction()).performTextInput("bao gia"); cho("1 kết quả"); dong()
         ui.onNode(hasSetTextAction()).performTextReplacement("ho chieu"); nghi(400); if (co("Báo giá lốp xe")) ui.onAllNodesWithText("Báo giá lốp xe", substring = true)[0].performClick(); nghi(300)
         val luc = mo.toList(); val nho = app.prefs.searches.value; r.unseal(); assertTrue("mở kết quả cũ $luc, ghi nhầm từ khóa $nho", luc.isEmpty() && nho.isEmpty())
-        cho("Hộ chiếu của mẹ"); ui.onAllNodesWithText("Hộ chiếu của mẹ", substring = true)[0].performClick(); ui.waitForIdle(); assertEquals(1, mo.size); assertEquals(listOf("ho chieu"), app.prefs.searches.value)
+        cho("Hộ chiếu của mẹ"); ui.onAllNodesWithText("Hộ chiếu của mẹ", substring = true)[0].performClick(); ui.waitUntil(8000) { mo.isNotEmpty() }; nghi(200); assertEquals(1, mo.size); assertEquals(listOf("ho chieu"), app.prefs.searches.value)
     }
     @Test fun goXoaDoiLocLienTucKhongDung() {
         runBlocking { val n = r.dao.collections().first(); List(30) { ghi("Báo giá số $it") }.forEachIndexed { i, x -> r.move(listOf(x), n[i % 3].id) } }; var mo = 0
