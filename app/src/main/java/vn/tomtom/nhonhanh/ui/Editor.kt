@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -88,6 +89,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     var taken by remember(id) { mutableStateOf(emptyMap<String, Fact>()) }
     var kept by remember(id) { mutableStateOf(Typed("", "", "", emptyMap())) }
     var talking by remember { mutableStateOf(false) }
+    var peek by rememberSaveable(id) { mutableStateOf<String?>(null) }   // tệp đang xem thử
     var filing by remember { mutableStateOf(false) }
     var planning by remember { mutableStateOf(false) }
     val same by remember(id) { repo.dao.sameFiles(id) }.collectAsState(emptyList())
@@ -279,6 +281,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
     // Chọn giờ trước khi lưu. Quay lại thì chưa có gì được lưu hay hẹn, nội dung đang nhập còn nguyên.
     if (alarm && loaded) full?.let { f -> PlanDialog(app, held(f, wish, temp), save = { p, t -> save(p, t) }, skip = if (late) ({ wish = null; ui.launch { repo.remind(id, null); if (!lock) app.save(id, title, body, tags, shared, fields, taken, temp = wishTemp) }; Unit }) else null) { alarm = false } }
     if (modes) AlertDialog({ modes = false }, { TextButton({ modes = false }) { Text("Xong") } }, title = { Text("Chế độ lưu") }, text = { ModeRows(temp) { t -> wishTemp = null; ui.launch { repo.mode(id, t) } } })
+    // Xem thử ảnh hoặc PDF trước khi lưu. Màn soạn vẫn nằm đó: chữ đang gõ, giờ nhắc, chỗ cuộn đều còn khi quay lại.
+    val scroll = rememberScrollState()
+    val looking = peek?.let { k -> full?.files?.firstOrNull { it.id == k } }
+    if (looking != null && !saving) { Viewer(app, id, looking.id, app.prefs.place(looking.id), 0, "") { peek = null }; return }
     if (talking) Talk({ talking = false }) { t -> talking = false; body = if (body.isBlank()) t else body.trimEnd() + "\n" + t }
 
     Scaffold(
@@ -310,7 +316,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             }
         },
     ) { pad ->
-        if (loaded) Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
+        if (loaded) Column(Modifier.padding(pad).verticalScroll(scroll).padding(16.dp), Arrangement.spacedBy(16.dp)) {
             if (note != null) Notice(note)
             val files = full?.files.orEmpty()
             val coming = intake.filter { it.state == Intake.WAITING }
@@ -328,7 +334,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                 looks.forEach { a ->
                     Column(Modifier.width(side)) {
                         Box {
-                            Thumb(app, a, iconOf(a), Modifier.size(side))
+                            Thumb(app, a, iconOf(a), Modifier.size(side).clickable(onClickLabel = "Xem thử") { focusing.clearFocus(); if (a.isImage || a.isPdf) peek = a.id else ui.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }.semantics { contentDescription = "Xem ${a.name}" })
                             FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp), enabled = !lock) {
                                 Icon(Ic.close, "Bỏ tệp ${a.name}", Modifier.size(18.dp))
                             }
@@ -354,8 +360,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             LaunchedEffect(typing) { if (typing) { focus.requestFocus(); typing = false } }
             // Sáu công cụ trong một khối: chữ thường thì một hàng, chữ lớn thì tự chia hàng.
             Tools(!lock, listOf(
-                Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.PURPLE, "Nói thành chữ") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.TEAL, "Chọn ảnh") { pickImages() },
-                Tool(Ic.file, Hue.GREEN, "Thêm tệp") { focusing.clearFocus(); docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
+                Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.INDIGO, "Nói thành chữ") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.BLUE, "Chọn ảnh") { pickImages() },
+                Tool(Ic.file, Hue.TEAL, "Thêm tệp") { focusing.clearFocus(); docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
             val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
             // Mọi thứ không bắt buộc nằm sau một nút. Đã chọn gì thì tóm tắt ngay dưới nút, không cần mở ra.
@@ -395,11 +401,11 @@ private fun countFiles(l: List<vn.tomtom.nhonhanh.data.Attachment>, coming: Int)
     l.count { it.isImage }.takeIf { it > 0 }?.let { "$it ảnh" }, l.count { it.isPdf }.takeIf { it > 0 }?.let { "$it PDF" }, l.count { it.isAudio }.takeIf { it > 0 }?.let { "$it bản ghi âm" },
     l.count { !it.isImage && !it.isPdf && !it.isAudio }.takeIf { it > 0 }?.let { "$it tệp khác" }, coming.takeIf { it > 0 }?.let { "đang chép $it tệp" }).joinToString(", ").ifEmpty { null }
 
-/** Tệp đã nằm trong máy; dòng này chỉ nói việc đọc chữ tới đâu. */
-private fun stateOf(a: vn.tomtom.nhonhanh.data.Attachment): String? = if (!a.isImage && !a.isPdf) "Đã chép" else when (a.textState) {
-    vn.tomtom.nhonhanh.data.TextState.PENDING, vn.tomtom.nhonhanh.data.TextState.RUNNING -> "Đã chép, đang đọc chữ"
-    vn.tomtom.nhonhanh.data.TextState.FAILED -> "Đã chép, chưa đọc được chữ"
-    else -> "Đã chép và đọc chữ"
+/** Chỉ nói việc đọc chữ tới đâu. Tệp đã vào máy hay chưa thì nhìn hình là biết: đang chép có vòng quay và chữ Đang chép. */
+private fun stateOf(a: vn.tomtom.nhonhanh.data.Attachment): String? = if (!a.isImage && !a.isPdf) bytes(a.size) else when (a.textState) {
+    vn.tomtom.nhonhanh.data.TextState.PENDING, vn.tomtom.nhonhanh.data.TextState.RUNNING -> "Đang đọc chữ"
+    vn.tomtom.nhonhanh.data.TextState.FAILED -> "Chưa đọc được chữ"
+    else -> "Đã đọc chữ"
 }
 
 private class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val hue: Hue, val label: String, val run: () -> Unit)

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val Light = lightColorScheme(
@@ -37,7 +38,11 @@ private val Type = Typography().run { copy(
     bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp), bodySmall = bodySmall.copy(letterSpacing = 0.sp),
     labelLarge = labelLarge.copy(letterSpacing = 0.sp), labelMedium = labelMedium.copy(letterSpacing = 0.sp), labelSmall = labelSmall.copy(letterSpacing = 0.sp)) }
 
-/** Màu theo nghĩa, dùng giống nhau ở mọi màn: ảnh xanh dương, ghi chú cam, ghi âm đỏ, tài liệu xanh ngọc... Icon trắng trên các màu này đều đủ tương phản. */
+/** Độ bo góc chung: thẻ 16, ô và khối nhỏ 12, chip 8. Hộp thoại dùng 20 thay cho 28 mặc định để cùng dáng với thẻ. */
+private val Round = androidx.compose.material3.Shapes(small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+
+/** Màu theo nghĩa, dùng giống nhau ở mọi màn: ảnh xanh dương, ghi chú cam, ghi âm đỏ, tệp và tài liệu xanh ngọc... Icon trắng trên các màu này đều đủ tương phản. */
 enum class Hue(val solid: Color) {
     INDIGO(Color(0xFF4B4FC4)), BLUE(Color(0xFF2F6FED)), ORANGE(Color(0xFFC2570C)), RED(Color(0xFFC9304A)), TEAL(Color(0xFF0B7F8C)),
     GREEN(Color(0xFF1B8553)), PURPLE(Color(0xFF8A3FC9)), AMBER(Color(0xFFC27C00)), SLATE(Color(0xFF5B6478));
@@ -58,7 +63,7 @@ fun faceOf(name: String): Pair<ImageVector, Hue> = when (val k = vn.tomtom.nhonh
 
 @Composable
 fun NhoTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, content = content)
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, shapes = Round, content = content)
 
 @Composable
 fun highlight(): Color = if (isSystemInDarkTheme()) Color(0xFF6B5200) else Color(0xFFFFE27A)

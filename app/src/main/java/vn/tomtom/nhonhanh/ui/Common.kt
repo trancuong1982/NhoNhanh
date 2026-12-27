@@ -129,7 +129,9 @@ fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modi
     val img = if (a != null && (a.isImage || a.isPdf)) rememberThumb(app, a).value else null
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(hue.soft()), Alignment.Center) {
         // Viền mảnh để trang giấy trắng không lẫn vào thẻ trắng.
-        if (img != null) Image(img, null, Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+        if (img != null) Image(img, null, Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,
+            // Ảnh dọc và trang giấy thường có phần dễ nhận ra ở trên cùng: tên cửa hàng, tiêu đề.
+            alignment = if (img.height > img.width * 1.15f) Alignment.TopCenter else Alignment.Center)
         else Icon(icon, null, Modifier.size(26.dp), tint = hue.ink())
     }
 }
@@ -146,12 +148,13 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) { Column(content = content) }
 
 @Composable
-fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: String? = null, end: @Composable () -> Unit = {}) =
-    Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: String? = null, peek: String? = null, end: @Composable () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val a = f.files.firstOrNull()
-        Thumb(app, a, iconOf(f), Modifier.size(52.dp), hueOf(f))
+        Thumb(app, a, iconOf(f), Modifier.size(48.dp), hueOf(f))
         Column(Modifier.weight(1f)) {
             Text(nameOf(app, f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (peek != null) Text(peek, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (f.note.temp) TempTag()
                 Text(sub, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,9 +165,14 @@ fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: St
         end()
     }
 
-/** Nhãn nhỏ của ghi nhớ lưu tạm. */
+/** Nhãn nhỏ, một kiểu cho cả app. */
 @Composable
-fun TempTag() = Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) { Text("Tạm", Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium) }
+fun Label(t: String, hue: Hue = Hue.INDIGO) = Surface(shape = RoundedCornerShape(6.dp), color = hue.soft(), contentColor = hue.ink()) { Text(t, Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium) }
+/** Nhãn của ghi nhớ lưu tạm. */
+@Composable
+fun TempTag() = Label("Tạm")
+/** Nối các thông tin phụ trên một dòng. */
+fun dots(vararg s: String?) = s.filter { !it.isNullOrEmpty() }.joinToString(" · ")
 
 /** Hai chế độ lưu, chọn một. Lưu lâu dài luôn đứng đầu và là mặc định. */
 @Composable

@@ -54,7 +54,7 @@ class TraiNghiemTest {
     @After fun don() { sach() }
 
     @Test fun huongDanKhongTaoDuLieuVaMoDuocManSoan() {
-        man("guide"); cho("Lưu trong vài giây"); listOf("1. Lưu bất cứ thứ gì", "2. App giữ và đọc chữ", "3. Gõ một từ còn nhớ", "Ví dụ: tìm lại số serial", "Lưu từ app khác").forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
+        man("guide"); cho("Lưu trong vài giây"); listOf("1. Chụp hóa đơn, bấm Lưu", "2. Khi cần, gõ số serial", "3. App mở đúng ảnh, đúng trang PDF", "Lưu từ app khác").forEach { ui.onNodeWithText(it).performScrollTo().assertIsDisplayed() }
         assertTrue("xem hướng dẫn không tạo gì", runBlocking { r.dao.active().first().isEmpty() && r.dao.drafts().first().isEmpty() })
         ui.onNodeWithText("Tạo ghi nhớ mới").performClick(); cho("Nội dung, mô tả"); ui.onNodeWithContentDescription("Đóng").performClick(); cho("Bạn muốn tìm lại"); ui.waitForIdle(); assertTrue(runBlocking { r.dao.drafts().first().isEmpty() })
         ui.onNodeWithText("Xem hướng dẫn").performScrollTo().performClick(); cho("Lưu trong vài giây"); ui.onNodeWithText("Đóng").performClick(); cho("Chưa có ghi nhớ nào")
@@ -63,7 +63,7 @@ class TraiNghiemTest {
         runBlocking { val a = ghi("Ghi nhớ vừa xem"); r.dao.viewed(a, System.currentTimeMillis()); ghi("Ghi nhớ mới tinh") }
         man(null); cho("Ghi nhớ mới tinh"); cho("Ghi nhớ vừa xem"); ui.onNodeWithText("Mới lưu").performScrollTo().performClick(); het("Ghi nhớ mới tinh"); assertTrue("mục khác vẫn mở", co("Ghi nhớ vừa xem"))
         assertEquals("nhớ qua lần mở sau", setOf("new"), Prefs(app).folded.value); ui.onNodeWithText("Mới lưu").performClick(); cho("Ghi nhớ mới tinh")
-        ui.onNodeWithContentDescription("Cài đặt").performScrollTo().performClick(); cho("Các mục trên Tổng quan"); ui.onNodeWithText("Các mục trên Tổng quan").performClick(); cho("Bỏ chọn để ẩn"); ui.onNodeWithText("Mới lưu").performClick(); ui.onNodeWithText("Xong").performClick()
+        ui.onNodeWithContentDescription("Cài đặt").performScrollTo().performClick(); cho("Các mục trên Tổng quan"); ui.onNodeWithText("Các mục trên Tổng quan").performScrollTo().performClick(); cho("Bỏ chọn để ẩn"); ui.onNodeWithText("Mới lưu").performClick(); ui.onNodeWithText("Xong").performClick()
         cho("Đang ẩn: Mới lưu"); ui.onNodeWithContentDescription("Quay lại").performClick(); cho("Vừa xem"); assertFalse(co("Mới lưu")); assertEquals(setOf("new"), Prefs(app).hidden.value)
     }
     /** Lỗi cụ thể của 0.5: chỉ chọn được 20 hồ sơ, 20 tag, 15 nguồn đầu tiên. */
@@ -110,10 +110,10 @@ class TraiNghiemTest {
         val d = runBlocking { val a = ghi("Báo giá lốp"); r.addDossier("Xe", "").also { r.link(it, listOf(a)) } }; man("dos:$d"); cho("Báo giá lốp"); ui.onNodeWithContentDescription("Bỏ Báo giá lốp khỏi hồ sơ").performClick(); cho("Hồ sơ chưa có gì"); ui.onNodeWithText("Hoàn tác").performClick(); cho("Báo giá lốp"); assertEquals(1, runBlocking { r.dao.inDossier(d).size })
     }
 
-    // ---- Mọi màn chính, sáng và tối, 360 / 384 / 412dp, chữ 100 / 130 / 200% ----
+    // ---- Mọi màn chính, sáng và tối, 360 / 384 / 412 / 432dp, chữ 100 / 130 / 200% ----
 
     private data class Co(val w: Int, val chu: Float, val toi: Boolean)
-    private val moi = listOf(360, 384, 412).flatMap { w -> listOf(1f, 1.3f, 2f).flatMap { f -> listOf(false, true).map { Co(w, f, it) } } }
+    private val moi = listOf(360, 384, 412, 432).flatMap { w -> listOf(1f, 1.3f, 2f).flatMap { f -> listOf(false, true).map { Co(w, f, it) } } }
     private fun duLieu(): String = runBlocking {
         val nhom = r.dao.collections().first(); val now = System.currentTimeMillis()
         val a = r.newDraft(source = "Zalo"); r.attach(a, tep("Screenshot_gia.png", anh("Bao gia mam lop", "Mam 18 inch: 7.000.000", "Lop 265/60R18"))).getOrThrow(); r.save(a, "Bảng giá mâm lốp Pajero Sport", "", "Xe"); r.move(listOf(a), nhom[3].id)

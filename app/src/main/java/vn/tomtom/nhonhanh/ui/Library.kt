@@ -104,7 +104,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             if (sel.isEmpty()) {
                 Title(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f))
                 // Nằm trên thanh tiêu đề, không nổi đè lên thẻ và ô chọn.
-                if (place == "active") FilledIconButton(create, Modifier.size(48.dp)) { Icon(Ic.plus, "Ghi nhớ mới") }
+                if (place == "active") FilledIconButton(create, Modifier.size(48.dp), shape = RoundedCornerShape(14.dp)) { Icon(Ic.plus, "Ghi nhớ mới") }
                 if (!folders) IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
                 Box {
                     IconBtn(Ic.more, "Tùy chọn") { menu = true }
@@ -170,10 +170,16 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             }
         }
         if (group == "in" && place == "active" && sel.isEmpty() && list.size > 1) Text("Nhấn giữ để chọn nhiều ghi nhớ rồi xếp nhóm, thêm tag một lần.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (src != null && list.isEmpty()) Empty("Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else "Thử chọn nhóm khác hoặc thêm ghi nhớ mới.", Ic.folder)
+        val narrow = group != "*" || type != Kind.ALL || tag != null || days != 0 || mode != 0
+        if (src != null && list.isEmpty()) Empty(if (narrow && group != "in") "Không có ghi nhớ nào khớp" else "Chưa có gì ở đây", if (place == "trash") "Ghi nhớ đã xóa sẽ nằm ở đây cho tới khi được xóa vĩnh viễn." else if (group == "in") "Mọi ghi nhớ đều đã được xếp nhóm." else if (narrow) "Bỏ lọc để xem lại mọi ghi nhớ." else if (place == "archived") "Ghi nhớ đã lưu trữ sẽ nằm ở đây." else "Lưu ghi chú, ảnh hay PDF đầu tiên để bắt đầu.", Ic.folder) {
+            if (narrow) OutlinedButton({ group = "*"; type = Kind.ALL; tag = null; days = 0; mode = 0 }) { Text("Xem tất cả") } else if (place == "active") Button(create) { Text("Tạo ghi nhớ") }
+        }
         fun tap(f: Full) { val i = f.note.id; if (sel.isNotEmpty()) sel = if (i in sel) sel - i else sel + i else go("note:$i") }
         val pad = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp)
-        fun where(f: Full) = (listOf(names[f.note.collectionId] ?: "Hộp đến") + f.tags.take(3).map { "#" + it.name } + listOfNotNull(f.files.map { it.textState }.let { t -> if (TextState.PENDING in t || TextState.RUNNING in t) "đang đọc chữ" else if (TextState.FAILED in t) "chưa đọc được chữ" else null })).joinToString("  ")
+        /** Chỉ nói điều phân biệt được các thẻ: chưa xếp nhóm thì không ghi gì, đang lọc theo một nhóm thì không lặp lại tên nhóm đó. */
+        fun where(f: Full): String? = (listOfNotNull(names[f.note.collectionId]?.takeIf { f.note.collectionId != group }) + f.tags.take(3).map { "#" + it.name } + listOfNotNull(f.files.map { it.textState }.let { t -> if (TextState.PENDING in t || TextState.RUNNING in t) "đang đọc chữ" else if (TextState.FAILED in t) "chưa đọc được chữ" else null })).joinToString(" · ").ifEmpty { null }
+        /** Ghi chú có tiêu đề riêng thì hé một dòng nội dung cho dễ nhận ra. */
+        fun peek(f: Full) = f.note.body.takeIf { f.note.title.isNotBlank() && f.files.isEmpty() && f.note.url == null && !Checks.has(it) }?.take(200)?.replace('\n', ' ')?.trim()?.ifEmpty { null }
         /** "Hôm nay" trên thẻ cũng phải đổi khi sang ngày mới. */
         @Composable fun on(f: Full) = remember(day0, zone, f.note.createdAt) { day(f.note.createdAt) }
         @Composable fun Modifier.pick(f: Full) = selectable(f, sel).combinedClickable(onLongClick = { sel = sel + f.note.id }, onLongClickLabel = "Chọn") { tap(f) }
@@ -183,13 +189,18 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
                     Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp), hueOf(f))
                     Column(Modifier.padding(12.dp, 10.dp)) {
                         Text(nameOf(app, f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (f.note.temp) TempTag()
-                        Text("${kindOf(f)}, ${on(f)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                if (f.note.temp) TempTag()
+                                Text(dots(kindOf(f), on(f)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (f.note.pinned) Icon(Ic.pin, "Đã ghim", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
         } else LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, "${kindOf(f)}, ${on(f)}", more = where(f)) } }
+            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, dots(kindOf(f), on(f)), more = where(f), peek = peek(f)) } }
         }
     }
 }

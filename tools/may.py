@@ -89,6 +89,13 @@ def them_tep():
         if find("PDF, âm thanh, tệp khác"): tap("PDF, âm thanh, tệp khác"); return
         print("CHAM LAI: Thêm tệp", flush=True)
     wait("PDF, âm thanh, tệp khác", sec=1)
+def cai_dat():
+    """Mở Cài đặt ở mọi bản: thứ tự các mục khác nhau, nên chờ một mục bất kỳ nằm ở đầu trang của từng bản."""
+    tap("Cài đặt"); t = time.time()
+    while time.time() - t < 40:
+        if any(find(x) for x in ("Sao lưu và khôi phục", "Nút ghi nhanh", "Các mục trên Tổng quan")): return
+        time.sleep(.7)
+    shot("loi"); raise SystemExit(f"LOI: không mở được Cài đặt: {texts()}")
 def backup_screen(): home(); tap("Cài đặt"); scroll_to("Sao lưu và khôi phục"); tap("Sao lưu và khôi phục"); wait("Sao lưu có mật khẩu")
 def pick(): tap("Khôi phục từ tệp"); tai_xuong("NhoNhanh-"); wait("Nhập mật khẩu của tệp")
 def khong_dung():

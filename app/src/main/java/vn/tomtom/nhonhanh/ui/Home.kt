@@ -22,7 +22,7 @@ import vn.tomtom.nhonhanh.data.Collection
 
 val LIVE = setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
 
-fun hueOfQuick(k: String) = when (k) { "cam" -> Hue.BLUE; "pic" -> Hue.TEAL; "note" -> Hue.ORANGE; "talk" -> Hue.PURPLE; "rec" -> Hue.RED; "file" -> Hue.GREEN; else -> Hue.SLATE }
+fun hueOfQuick(k: String) = when (k) { "cam", "pic" -> Hue.BLUE; "note" -> Hue.ORANGE; "talk" -> Hue.INDIGO; "rec" -> Hue.RED; "file" -> Hue.TEAL; else -> Hue.SLATE }
 fun quickOf(k: String): Pair<ImageVector, String> = when (k) {
     "cam" -> Ic.cam to "Chụp ảnh"; "pic" -> Ic.image to "Chọn ảnh"; "note" -> Ic.note to "Ghi chú"; "talk" -> Ic.mic to "Nói thành chữ"
     "rec" -> Ic.audio to "Ghi âm"; "file" -> Ic.file to "Ảnh/tệp"; else -> Ic.paste to "Dán"
@@ -101,12 +101,27 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 TextButton({ go("guide") }) { Text("Xem hướng dẫn") }
             }
         }
-        // Thứ tự: mở lại nhanh, rồi hồ sơ và nhóm, rồi việc cần xử lý. Mỗi ghi nhớ chỉ hiện một lần trên trang đầu.
+        // Thứ tự: mở lại nhanh, việc đang chờ người dùng, mới lưu, rồi hồ sơ và nhóm. Mỗi ghi nhớ chỉ hiện một lần trên trang đầu.
+        val open by remember { dao.openTemps() }.collectAsState(0)
+        val need: @Composable () -> Unit = { Fold(app, "need", "Cần xử lý") {
+            val jobs = ArrayList<Need>()
+            if (due > 0) jobs += Need(Ic.bell, Hue.AMBER, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
+            if (open > 0) jobs += Need(Ic.done, Hue.GREEN, "$open ghi nhớ tạm cần hoàn thành", "Chạm để xem") { tab("due") }
+            drafts.firstOrNull()?.let { d ->
+                jobs += Need(Ic.edit, Hue.ORANGE, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
+            }
+            if (unread.isNotEmpty()) jobs += Need(Ic.doc, Hue.TEAL, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
+            Panel { jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open)) { Chevron() } } }
+        } }
+        // Việc chờ người dùng thì đứng ngay sau Vừa xem. Chỉ còn tệp máy đang đọc dở thì để cuối trang, vì đọc xong là tự hết.
+        val waits = due > 0 || open > 0 || drafts.isNotEmpty()
+        var whole by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         val off by app.prefs.hidden.collectAsState()
-        val b = if (showSeen) seen.take(2) else emptyList(); val ib = b.map { it.note.id }.toSet()
+        val b = if (showSeen) seen.take(if (whole) 7 else 2) else emptyList(); val ib = b.map { it.note.id }.toSet()
         val a = if ("pin" in off) emptyList() else pinned.filter { it.note.id !in ib }.take(3); val ia = ib + a.map { it.note.id }
         val c = if ("new" in off) emptyList() else all.orEmpty().filter { it.note.id !in ia }.take(4)
-        if (b.isNotEmpty()) Fold(app, "seen", "Vừa xem") { Rows(app, b, go) { it.note.viewedAt ?: it.note.createdAt } }
+        if (b.isNotEmpty()) Fold(app, "seen", "Vừa xem", if (seen.size > 2) (if (whole) "Thu bớt" else "Xem thêm") to { whole = !whole } else null) { Rows(app, b, go) { it.note.viewedAt ?: it.note.createdAt } }
+        if (waits) need()
         if (c.isNotEmpty()) Fold(app, "new", "Mới lưu", "Xem tất cả" to { tab("lib") }) { Rows(app, c, go) { it.note.createdAt } }
         if (a.isNotEmpty()) Fold(app, "pin", "Đã ghim", "Xem tất cả" to { go("lib:pin") }) { Rows(app, a, go) { it.note.createdAt } }
         val folders by remember { dao.folders() }.collectAsState(emptyList())
@@ -123,17 +138,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 if (inbox > 0) AssistChip({ go("lib:in") }, { Text("Dọn Hộp đến ($inbox)") }, leadingIcon = { Icon(Ic.inbox, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) })
             }
         }
-        val open by remember { dao.openTemps() }.collectAsState(0)
-        if (due > 0 || open > 0 || drafts.isNotEmpty() || unread.isNotEmpty()) Fold(app, "need", "Cần xử lý") {
-            val jobs = ArrayList<Need>()
-            if (due > 0) jobs += Need(Ic.bell, Hue.AMBER, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
-            if (open > 0) jobs += Need(Ic.done, Hue.GREEN, "$open ghi nhớ tạm cần hoàn thành", "Chạm để xem") { tab("due") }
-            drafts.firstOrNull()?.let { d ->
-                jobs += Need(Ic.edit, Hue.ORANGE, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
-            }
-            if (unread.isNotEmpty()) jobs += Need(Ic.doc, Hue.TEAL, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
-            Panel { jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open)) { Chevron() } } }
-        }
+        if (!waits && unread.isNotEmpty()) need()
         // Có bản mới thì báo ở đây, không chen lên trước việc của người dùng.
         val fresh by app.update.found.collectAsState()
         fresh?.let { n -> UpdateCard(n) }
@@ -153,8 +158,8 @@ private fun Quick(icon: ImageVector, label: String, hue: Hue, onClick: () -> Uni
 
 @Composable
 private fun Rows(app: App, list: List<Full>, go: (String) -> Unit, at: (Full) -> Long) = Panel { list.forEachIndexed { i, f ->
-    if (i > 0) HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Row2(app, f, "${kindOf(f)}, ${day(at(f))}", Modifier.clickable { go("note:${f.note.id}") })
+    if (i > 0) HorizontalDivider(Modifier.padding(start = 74.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Row2(app, f, dots(kindOf(f), day(at(f))), Modifier.clickable { go("note:${f.note.id}") })
 } }
 
 /** Một dòng chọn được, đủ cao cho ngón tay và đọc đúng bằng TalkBack. */

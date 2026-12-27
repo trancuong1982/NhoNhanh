@@ -120,20 +120,21 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: B
             }
         },
         bottomBar = {
-            Row(Modifier.navigationBarsPadding().padding(12.dp, 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+            // Cùng nền với thanh bốn mục và thanh Lưu, để nội dung là phần nổi nhất.
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                 val p = PaddingValues(6.dp)
                 if (trashed) {
                     Button({ scope.launch { repo.recover(id) } }, m) { Text("Khôi phục") }
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
                 } else {
-                    FilledTonalButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
+                    TextButton({ change() }, m, contentPadding = p) { Act(Ic.edit, "Sửa") }
                     val words = listOf(n.title, n.body, f.fields.joinToString("\n") { "${it.label}: ${it.value}" }).filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty { pieces.filter { it.text.isNotBlank() }.joinToString("\n\n") { it.text } }
-                    FilledTonalButton({ if (words.isEmpty()) toast(ctx, "Ghi nhớ này chưa có chữ để sao chép") else copyText(ctx, words) }, m, contentPadding = p) { Act(Ic.copy, "Sao chép") }
-                    FilledTonalButton({ planning = true }, m, contentPadding = p) { Act(Ic.bell, "Nhắc lại") }
-                    FilledTonalButton({ sharing = true }, m, contentPadding = p) { Act(Ic.share, "Chia sẻ") }
+                    TextButton({ if (words.isEmpty()) toast(ctx, "Ghi nhớ này chưa có chữ để sao chép") else copyText(ctx, words) }, m, contentPadding = p) { Act(Ic.copy, "Sao chép") }
+                    TextButton({ planning = true }, m, contentPadding = p) { Act(Ic.bell, "Nhắc lại") }
+                    TextButton({ sharing = true }, m, contentPadding = p) { Act(Ic.share, "Chia sẻ") }
                 }
-            }
+            } }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(16.dp)) {
@@ -142,7 +143,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: B
                 SelectionContainer { Title(shown) }
                 if (f.unnamed && shown != f.name) Text("Nhãn gợi ý từ chữ trong ảnh, chưa phải tiêu đề", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val group = collections.firstOrNull { it.id == n.collectionId }?.name ?: "Hộp đến"
-                Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }, if (n.temp) "lưu tạm" else "lưu lâu dài").joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(listOfNotNull(group, day(n.createdAt), n.source.takeIf { it.isNotEmpty() }?.let { "từ $it" }, if (n.temp) "lưu tạm" else "lưu lâu dài").joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (f.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     f.tags.forEach { Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) { Text("#" + it.name, Modifier.padding(8.dp, 4.dp), style = MaterialTheme.typography.bodyMedium) } }
                 }

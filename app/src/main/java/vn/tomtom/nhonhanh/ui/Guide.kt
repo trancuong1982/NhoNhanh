@@ -24,14 +24,11 @@ fun Guide(first: Boolean, start: () -> Unit, close: () -> Unit) {
     BackHandler { close() }
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp, 16.dp), Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Title("Lưu trong vài giây, tìm lại bất cứ lúc nào")
                 Text("Không cần nhớ đã lưu ở đâu. Chỉ cần nhớ một từ.", style = MaterialTheme.typography.bodyLarge, color = soft)
             }
-            Step(Ic.plus, Hue.INDIGO, "1. Lưu bất cứ thứ gì", "Ghi chú, ảnh, ảnh màn hình, PDF, link hoặc giọng nói. Không cần đặt tên hay xếp nhóm.")
-            Step(Ic.doc, Hue.TEAL, "2. App giữ và đọc chữ", "Chữ trong ảnh và PDF được đọc ngay trong máy, không gửi đi đâu.")
-            Step(Ic.find, Hue.BLUE, "3. Gõ một từ còn nhớ", "Có dấu hay không dấu đều được. App mở đúng ảnh, đúng trang.")
             Example()
             Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.share, null, tint = Hue.GREEN.ink()); Text("Lưu từ app khác", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
@@ -39,34 +36,40 @@ fun Guide(first: Boolean, start: () -> Unit, close: () -> Unit) {
             } }
             Text("Khi cần, app mới hỏi quyền micro để ghi âm và quyền thông báo để nhắc. Từ chối thì các phần khác vẫn dùng bình thường.", style = MaterialTheme.typography.bodyMedium, color = soft)
         }
-        Column(Modifier.padding(20.dp, 10.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.padding(16.dp, 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Button(start, Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (first) "Thử lưu ghi nhớ đầu tiên" else "Tạo ghi nhớ mới", style = MaterialTheme.typography.titleMedium) }
             TextButton(close, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (first) "Bỏ qua" else "Đóng") }
         }
     }
 }
 
+/** Một ví dụ đi suốt ba bước: chụp hóa đơn, gõ serial, mở đúng ảnh. Chỉ là hình vẽ bằng chữ. */
 @Composable
-private fun Step(icon: ImageVector, hue: Hue, title: String, text: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Tile(icon, hue, 44.dp)
-    Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-}
-
-/** Ví dụ vẽ bằng chữ: ảnh hóa đơn đã lưu, từ khóa đã gõ, kết quả có chữ được tô. */
-@Composable
-private fun Example() = Panel(Modifier.fillMaxWidth()) {
+private fun Example() {
     val line = MaterialTheme.colorScheme.outlineVariant; val soft = MaterialTheme.colorScheme.onSurfaceVariant; val mark = highlight(); val small = MaterialTheme.typography.bodyMedium
-    Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Text("Ví dụ: tìm lại số serial", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Bạn chụp hóa đơn này rồi bấm Lưu", style = small, color = soft)
-        Column(Modifier.fillMaxWidth().border(1.dp, line, RoundedCornerShape(12.dp)).padding(14.dp), Arrangement.spacedBy(2.dp)) {
+    Step(Ic.cam, Hue.BLUE, "1. Chụp hóa đơn, bấm Lưu", "Không cần đặt tên hay xếp nhóm. Ghi chú, PDF, link, ghi âm cũng vậy.") {
+        Column(Modifier.fillMaxWidth().border(1.dp, line, RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.spacedBy(2.dp)) {
             Text("HÓA ĐƠN BÁN HÀNG", fontWeight = FontWeight.Bold); Text("Máy lọc nước A8", style = small); Text("Serial: QX778899", style = small)
         }
-        Text("Nửa năm sau, bạn gõ", style = small, color = soft)
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary); Text("may loc nuoc") }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    }
+    Step(Ic.find, Hue.INDIGO, "2. Khi cần, gõ số serial", "Hoặc bất cứ từ nào còn nhớ, có dấu hay không dấu.") {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary); Text("QX778899") }
+    }
+    Step(Ic.done, Hue.GREEN, "3. App mở đúng ảnh, đúng trang PDF", "Chữ trong ảnh và PDF được đọc ngay trong máy, không gửi đi đâu.") {
+        Row(Modifier.fillMaxWidth().border(1.dp, line, RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Ic.image, null, Modifier.size(28.dp), tint = Hue.BLUE.ink())
-            Column { Text(buildAnnotatedString { withStyle(SpanStyle(background = mark)) { append("Máy lọc nước") }; append(" A8, Serial: QX778899") }, fontWeight = FontWeight.Medium); Text("Chữ trong ảnh", style = small, color = soft) }
+            Column { Text(buildAnnotatedString { append("Máy lọc nước A8, Serial: "); withStyle(SpanStyle(background = mark)) { append("QX778899") } }, fontWeight = FontWeight.Medium); Text("Chữ trong ảnh", style = small, color = soft) }
         }
+    }
+}
+
+@Composable
+private fun Step(icon: ImageVector, hue: Hue, title: String, text: String, shown: @Composable () -> Unit) = Panel(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tile(icon, hue, 40.dp)
+            Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        shown()
     }
 }

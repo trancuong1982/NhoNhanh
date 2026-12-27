@@ -94,7 +94,7 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
                     Row(Modifier.height(84.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         (if (mine) s.levels.takeLast(28) else emptyList()).forEach { v -> Box(Modifier.width(5.dp).height((6 + 78 * kotlin.math.sqrt(v / 32767f)).dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))) }
                     }
-                    Text(s.message?.takeIf { mine } ?: (if (notify) "Tắt màn hình vẫn ghi tiếp. Thông báo có nút Dừng." else "Tắt màn hình vẫn ghi tiếp. Thông báo đang tắt, muốn dừng phải mở lại app.") + " Bấm Dừng rồi Lưu để cất bản ghi.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(s.message?.takeIf { mine } ?: (if (notify) "Tắt màn hình vẫn ghi tiếp. Thông báo có nút Dừng." else "Tắt màn hình vẫn ghi tiếp. Thông báo đang tắt, muốn dừng phải mở lại app.") + " Bấm Dừng rồi Lưu để cất bản ghi. App chỉ giữ file âm thanh, không tự chép lời; muốn ra chữ thì dùng Nói thành chữ.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -127,7 +127,7 @@ fun Talk(close: () -> Unit, use: (String) -> Unit) {
         title = { Text(when (s) { is Dictate.State.Listening -> "Đang nghe"; is Dictate.State.Result -> "Máy nghe được"; is Dictate.State.No -> "Chưa nói được"; else -> "Đang chuẩn bị" }) },
         text = { if (s is Dictate.State.Result) Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(heard, { heard = it }, Modifier.fillMaxWidth(), minLines = 3, label = { Text("Sửa nếu máy nghe nhầm") })
-        } else Text(when (s) { is Dictate.State.Listening -> s.partial.ifEmpty { "Nói đi, chữ sẽ hiện ở đây." }; is Dictate.State.No -> s.why; else -> "Đang kiểm tra bộ nhận dạng trong máy." }) },
+        } else Text(when (s) { is Dictate.State.Listening -> s.partial.ifEmpty { "Nói đi, chữ sẽ hiện ở đây. Máy chỉ lấy chữ, không giữ âm thanh." }; is Dictate.State.No -> s.why; else -> "Đang kiểm tra bộ nhận dạng trong máy." }) },
         confirmButton = { when (s) {
             is Dictate.State.Result -> TextButton({ use(heard) }, enabled = heard.isNotBlank()) { Text("Dùng") }
             is Dictate.State.Listening -> TextButton({ d.stop() }) { Text("Xong") }

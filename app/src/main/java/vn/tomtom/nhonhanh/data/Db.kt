@@ -323,7 +323,7 @@ interface NoteDao {
     /** Chỉ ghi được vào nháp: gõ đến muộn không thể làm đổi bản đã lưu. */
     @Query("UPDATE note SET title=:t, body=:b, updatedAt=:now WHERE id=:id AND state='draft'")
     suspend fun typing(id: String, t: String, b: String, now: Long): Int
-    @Query("UPDATE note SET viewedAt=:now WHERE id=:id") suspend fun viewed(id: String, now: Long)
+    @Query("UPDATE note SET viewedAt=:now WHERE id=:id AND state='saved'") suspend fun viewed(id: String, now: Long)
 
     @Insert suspend fun insert(a: Attachment)
     @Update suspend fun update(a: Attachment)

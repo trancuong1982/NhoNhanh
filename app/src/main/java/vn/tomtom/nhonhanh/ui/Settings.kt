@@ -64,6 +64,16 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
     val keep by app.prefs.keepSearch.collectAsState()
 
     Page("Cài đặt", back) {
+        // Bốn mục giữ an toàn cho dữ liệu đứng đầu, rồi tới các mục chỉnh theo ý thích.
+        Head("Sao lưu, khôi phục")
+        val last = app.backupJob.last; val old = last > 0 && System.currentTimeMillis() - last > 30 * 86_400_000L
+        Panel { Line(Ic.cloud, if (last > 0 && !old) Hue.GREEN else Hue.AMBER, "Sao lưu và khôi phục", (if (last <= 0) "Chưa sao lưu lần nào. Mất máy là mất dữ liệu." else "Sao lưu gần nhất: ${moment(last)}." + if (old) " Đã hơn 30 ngày." else "") + " Tệp đã lưu chiếm ${bytes(used)}.", Modifier.clickable { go("backup") }) { Chevron() } }
+        Head("Nhắc lại")
+        Panel { Line(Ic.bell, Hue.AMBER, "Thông báo nhắc", if (alerts) "Đang bật. Chạm để chỉnh âm báo, rung trong cài đặt máy." else "Đang tắt. Lời nhắc chỉ hiện trong app. Chạm để bật.", Modifier.clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Chevron() } }
+        Head("Bảo mật")
+        Panel { LockSettings(app) }
+        Head("Cập nhật")
+        Updating(app)
         Head("Giao diện")
         Panel {
             Line(Ic.home, Hue.BLUE, "Các mục trên Tổng quan", if (off.isEmpty()) "Đang hiện đủ các mục" else "Đang ẩn: " + PARTS.filter { it.first in off }.joinToString(", ") { it.second }, Modifier.clickable { parts = true }) { Chevron() }
@@ -78,19 +88,10 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
         }
         Head("Tìm kiếm")
         Panel { Toggle(Ic.find, Hue.INDIGO, "Nhớ từ khóa đã tìm", "Tắt là xóa luôn các từ khóa đã lưu", keep) { app.prefs.setKeepSearch(it) } }
-        Head("Nhắc lại")
-        Panel { Line(Ic.bell, Hue.AMBER, "Thông báo nhắc", if (alerts) "Đang bật. Chạm để chỉnh âm báo, rung trong cài đặt máy." else "Đang tắt. Lời nhắc chỉ hiện trong app. Chạm để bật.", Modifier.clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Chevron() } }
         Head("Widget")
         Panel { Line(Ic.lib, Hue.PURPLE, "Thêm widget ra màn hình chính", "Năm widget. Nội dung luôn ẩn cho tới khi bạn bật trong cài đặt của từng widget.", Modifier.clickable { widgets = true }) { Chevron() } }
-        Head("Bảo mật")
-        Panel { LockSettings(app) }
-        Head("Sao lưu, khôi phục")
-        val last = app.backupJob.last; val old = last > 0 && System.currentTimeMillis() - last > 30 * 86_400_000L
-        Panel { Line(Ic.cloud, if (last > 0 && !old) Hue.GREEN else Hue.AMBER, "Sao lưu và khôi phục", (if (last <= 0) "Chưa sao lưu lần nào. Mất máy là mất dữ liệu." else "Sao lưu gần nhất: ${moment(last)}." + if (old) " Đã hơn 30 ngày." else "") + " Tệp đã lưu chiếm ${bytes(used)}.", Modifier.clickable { go("backup") }) { Chevron() } }
         Head("Hướng dẫn")
         Panel { Line(Ic.bulb, Hue.AMBER, "Xem lại hướng dẫn", "Cách lưu, cách tìm và cách nhận từ app khác", Modifier.clickable { go("guide") }) { Chevron() } }
-        Head("Cập nhật")
-        Updating(app)
         Head("Giới thiệu")
         Panel {
             Line(Ic.info, Hue.SLATE, "Nhớ Nhanh ${BuildConfig.VERSION_NAME}", "Mã bản ${BuildConfig.COMMIT}. Tác giả: Tom Tom.\nMọi thứ nằm trong máy này, kể cả việc đọc chữ trong ảnh. App chỉ dùng Internet khi bạn bấm Kiểm tra bản mới, và không gửi nội dung nào của bạn.")
@@ -139,7 +140,7 @@ private fun Updating(app: App) {
 @Composable
 fun UpdateCard(n: Update.New) {
     val ctx = LocalContext.current
-    Surface(shape = RoundedCornerShape(20.dp), color = Hue.GREEN.solid, contentColor = Color.White) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Hue.GREEN.solid, contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().background(Fresh).padding(16.dp), Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.down, null, Modifier.size(28.dp))

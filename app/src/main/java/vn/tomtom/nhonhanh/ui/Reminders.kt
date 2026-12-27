@@ -73,11 +73,11 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
         if (due.isNotEmpty()) Head("Đến hạn")
         due.forEach { f ->
             Panel {
-                Row2(app, f, "Hẹn lúc " + moment(f.reminder!!.dueAt!!), Modifier.clickable { go("note:${f.note.id}") })
+                Row2(app, f, dots(if (f.note.temp) "Cần hoàn thành" else "Đến giờ xem lại", moment(f.reminder!!.dueAt!!)), Modifier.clickable { go("note:${f.note.id}") })
                 if (f.note.temp) Todo("Nhắc sau", { finishNote(app, ctx, f.note.id, go, say) }, { later = f }, "Đã xem" to { scope.launch { app.remind.seen(f.note.id) }; Unit }, "Đổi lịch" to { plan = f }, "Hủy nhắc" to { stop(f) }, KEEP to { keepNote(app, ctx, f.note.id, go, say); Unit })
-                else { Row(Modifier.padding(start = 14.dp, end = 14.dp), Arrangement.spacedBy(8.dp)) {
-                    Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f)) { Text("Đã xem") }
-                    FilledTonalButton({ later = f }, Modifier.weight(1f)) { Text("Nhắc sau") }
+                else { Row(Modifier.padding(start = 14.dp, end = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                    Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f).fillMaxHeight()) { Text("Đã xem") }
+                    FilledTonalButton({ later = f }, Modifier.weight(1f).fillMaxHeight()) { Text("Nhắc sau") }
                 }
                 Row(Modifier.padding(horizontal = 6.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } } }
             }
@@ -115,9 +115,10 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
             Panel {
                 Row2(app, x.full, "Hết hạn ${x.fact.value}" + (if (x.sure) "" else ", chưa xác nhận") + (if (x.day == null) ", cần kiểm lại năm" else ""), Modifier.clickable { go("note:${x.full.note.id}") })
                 lostText(x.spot)?.let { Text(it, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-                    if (x.day != null) Button({ if (x.fit) ending = x else checking = x }, Modifier.weight(1f)) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, Modifier.weight(1f)) { Text("Kiểm lại") }
-                    FilledTonalButton({ app.prefs.skip(x.key) }, Modifier.weight(1f)) { Text("Bỏ qua") }
+                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                    val m = Modifier.weight(1f).fillMaxHeight()
+                    if (x.day != null) Button({ if (x.fit) ending = x else checking = x }, m) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, m) { Text("Kiểm lại") }
+                    FilledTonalButton({ app.prefs.skip(x.key) }, m) { Text("Bỏ qua") }
                 }
             }
         } }
@@ -160,7 +161,7 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
     var rep by if (save != null) rememberSaveable { rep0() } else remember { rep0() }
     // Chế độ lưu: mặc định lâu dài, nên ai không cần lưu tạm thì không phải chạm thêm gì.
     var temp by if (save != null) rememberSaveable { mutableStateOf(f.note.temp) } else remember { mutableStateOf(f.note.temp) }
-    fun put(d: LocalDate, h: Int, m: Int = 0) { at = d.atTime(h, m).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
+    var hour by if (save != null) rememberSaveable { mutableStateOf<Long?>(null) } else remember { mutableStateOf<Long?>(null) }   // mốc của nút Sau 1 giờ
     AlertDialog(onDismissRequest = close, title = { Text(if (save != null) "Nhắc lúc nào?" else if (old?.at != null) "Đổi lịch nhắc" else "Nhắc xem lại") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             NotifyBanner(app)
@@ -170,13 +171,14 @@ fun PlanDialog(app: App, f: Full, day: Pair<LocalDate, Boolean>? = null, save: (
             if (day != null) Text((if (day.second) "Hết hạn ngày " else "Ngày trong ghi nhớ: ") + "%02d/%02d/%04d".format(day.first.dayOfMonth, day.first.monthValue, day.first.year), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (near.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { near.forEach { (l, d) -> FilterChip(at == nine(d), { at = nine(d) }, { Text(l) }) } }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SuggestionChip({ at = System.currentTimeMillis() + 3_600_000 }, { Text("Sau 1 giờ") })
-                if (LocalTime.now().hour < 20) SuggestionChip({ put(today, 20) }, { Text("Tối nay 20:00") })
-                SuggestionChip({ put(today.plusDays(1), 9) }, { Text("Sáng mai 9:00") })
-                SuggestionChip({ put(today.plusWeeks(1), 9) }, { Text("Tuần sau") })
-                SuggestionChip({ put(today.plusMonths(1), 9) }, { Text("Tháng sau") })
-                SuggestionChip({ pick(ctx) { at = it } }, { Text("Chọn ngày giờ") })
+                // Giờ đang chọn sáng lên ngay trên nút vừa bấm. Không trùng nút nào thì là giờ tự chọn.
+                fun time(d: LocalDate, h: Int) = d.atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val quick = listOfNotNull(if (LocalTime.now().hour < 20) "Tối nay 20:00" to time(today, 20) else null, "Sáng mai 9:00" to time(today.plusDays(1), 9), "Tuần sau" to time(today.plusWeeks(1), 9), "Tháng sau" to time(today.plusMonths(1), 9))
+                FilterChip(at != null && at == hour, { at = System.currentTimeMillis() + 3_600_000; hour = at }, { Text("Sau 1 giờ") })
+                quick.forEach { (l, t) -> FilterChip(at == t, { at = t }, { Text(l) }) }
+                FilterChip(at != null && at != hour && quick.none { it.second == at } && near.none { nine(it.second) == at }, { pick(ctx) { at = it } }, { Text("Chọn ngày giờ") })
             }
+            Text("Chế độ lưu", style = MaterialTheme.typography.titleSmall)
             ModeRows(temp) { temp = it }
             Text("Lặp lại", style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Repeat.entries.forEach { r -> FilterChip(rep == r, { rep = r }, { Text(r.label) }) } }
