@@ -38,6 +38,7 @@ def dat(nhan, lop, toi, sang):
         c = find(nhan); shot(f"wd-chon-{lop}")
         if not c: print("KQ chưa thấy", nhan, texts()[:30]); continue
         print(f"KQ {lop}: tên ở {c}, kéo tới {toi}", flush=True); giu_keo((c[0], c[1] - 110), toi, sang); shot(f"wd-dat-{lop}-{lan}")
+        if lop not in so(): print("KQ LUOI", [x.strip() for x in sh("dumpsys activity com.google.android.apps.nexuslauncher", ok=False).splitlines() if re.search(r"num(Columns|Rows|Shown)|cellWidthPx|cellHeightPx|workspacePadding|CellLayout|isLandscape|mOccupied", x)][:30], flush=True)
         if lop in so(): say(f"đặt {lop} lên màn hình chính"); return
         print("KQ chưa đặt được", lop, "lần", lan, so(), texts()[:12], flush=True)
     raise SystemExit(f"LOI: không đặt được {lop}")
