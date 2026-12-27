@@ -9,10 +9,10 @@ def t(*s):
     return i
 def pdf(ten, *trang): trang[0].save("/tmp/mau.pdf", save_all=True, append_images=trang[1:]); adb("push", "/tmp/mau.pdf", f"/sdcard/Download/{ten}")
 chuan_bi()   # máy ảo phải mở xong bộ nhớ dùng chung thì mới chép tệp vào được
-TEP = ("Hóa đơn máy lọc nước.pdf", "Phiếu mua hàng.pdf", "Báo giá mâm Pajero.pdf", "Nội dung cuộc họp.wav", "Tem bảo hành.png")
+TEP = ("Hóa đơn máy lọc nước.pdf", "Phiếu mua hàng.pdf", "Báo giá mâm Pajero.pdf", "Nội dung cuộc họp.wav")
 pdf(TEP[0], t("HOA DON", "May loc nuoc"), t("Chi tiet", "Serial: QX778899"), t("Cam on"))
 pdf(TEP[1], t("PHIEU MUA HANG"), t("Chi tiet", "Serial: QX7788994")); pdf(TEP[2], t("BAO GIA", "Mam Pajero 18 inch"))
-adb("push", "/tmp/ghi_am.wav", f"/sdcard/Download/{TEP[3]}"); t("TEM BAO HANH", "Tu lanh").save("/tmp/tem.png"); adb("push", "/tmp/tem.png", f"/sdcard/Download/{TEP[4]}")
+adb("push", "/tmp/ghi_am.wav", f"/sdcard/Download/{TEP[3]}")
 sh("content call --method scan_volume --uri content://media --arg external_primary"); sh("settings put system accelerometer_rotation 0")
 def che(d, toi, f=1.0): sh(f"wm density {d}"); sh(f"settings put system font_scale {f}"); sh(f"cmd uimode night {'yes' if toi else 'no'}"); time.sleep(3)
 def tim(s): home(); tap("Tìm kiếm"); time.sleep(1); typ(0, s); time.sleep(2)

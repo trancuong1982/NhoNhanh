@@ -24,6 +24,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env: { NN_MA_APP: vn.tomtom.nhonhanh, PYTHONUNBUFFERED: '1' }
         with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_4, script: 'python3 tools/chup-mau.py ra/stable.apk ra/1.apk; R=$?; adb pull /sdcard/nnky || true; exit $R' }
+      - if: always()
+        run: python3 tools/anh-ra-log.py nnky 'mau-*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: anh-mau, path: nnky }
