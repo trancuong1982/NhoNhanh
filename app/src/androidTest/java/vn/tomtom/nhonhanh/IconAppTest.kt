@@ -27,7 +27,8 @@ class IconAppTest {
         assertEquals(255, Color.alpha(net.getPixel(216, 216))); listOf(150 to 150, 282 to 282).forEach { (x, y) -> assertEquals(0, Color.alpha(net.getPixel(x, y))) }
         val tam = Bitmap.createBitmap(1080, 700, Bitmap.Config.ARGB_8888); val k = Canvas(tam).apply { drawColor(0xFF8FA3B8.toInt()) }
         fun dat(x: Float, y: Float, s: Int, mat: Path, nenMau: Drawable, tren: Drawable) { k.save(); k.translate(x, y); k.clipPath(mat); val e = s / 4; listOf(nenMau, tren).forEach { it.setBounds(-e, -e, s + e, s + e); it.draw(k) }; k.restore() }
-        fun tron(s: Float) = Path().apply { addOval(0f, 0f, s, s, Path.Direction.CW) }; fun vuong(s: Float, g: Float) = Path().apply { addRoundRect(0f, 0f, s, s, s * g, s * g, Path.Direction.CW) }
+        fun tron(s: Float) = Path().apply { addOval(0f, 0f, s, s, Path.Direction.CW) }
+        fun vuong(s: Float, g: Float) = Path().apply { addRoundRect(0f, 0f, s, s, s * g, s * g, Path.Direction.CW) }
         dat(40f, 40f, 280, tron(280f), i.background, i.foreground); dat(370f, 40f, 280, vuong(280f, .28f), i.background, i.foreground); dat(700f, 40f, 280, vuong(280f, .1f), i.background, i.foreground)
         listOf(48, 72, 96, 144).fold(40f) { x, s -> dat(x, 380f, s, vuong(s.toFloat(), .28f), i.background, i.foreground); x + s + 30 }
         if (Build.VERSION.SDK_INT >= 33) { val m = i.monochrome; assertNotNull("thiếu lớp một màu", m); dat(520f, 380f, 240, tron(240f), ColorDrawable(0xFFDCE1FF.toInt()), m!!.mutate().apply { setTint(0xFF2A3678.toInt()) }); dat(790f, 380f, 240, tron(240f), ColorDrawable(0xFF2A3678.toInt()), m.apply { setTint(0xFFDCE1FF.toInt()) }) }
