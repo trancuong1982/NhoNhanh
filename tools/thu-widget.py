@@ -21,8 +21,8 @@ def giu_keo(a, b, sang=False):
     for k in range(1, 13): sh(f"input motionevent MOVE {a[0]+(b[0]-a[0])*k//12} {a[1]+(b[1]-a[1])*k//12}")
     time.sleep(1); sh(f"input motionevent UP {b[0]} {b[1]}"); time.sleep(3)
 def dat(nhan, lop, toi, sang):
-    for lan in range(4):
-        if lan: toi = (toi[0], [900, 1180, 700][lan - 1]) if toi[0] < 300 else toi
+    for lan in range(7):
+        if lan: toi = (toi[0], [1180, 700, 1420, 480, 1300, 1000][lan - 1]) if toi[0] < 300 else toi
         ve(); sh("input swipe 540 1560 540 1560 1200"); time.sleep(2)
         if not find("Widgets"): print("KQ thực đơn màn hình chính:", texts()[:20]); continue
         tap("Widgets"); time.sleep(3)
