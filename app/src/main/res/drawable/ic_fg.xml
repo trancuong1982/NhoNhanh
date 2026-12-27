@@ -1,4 +1,6 @@
+<!-- Tia sét đúng nét của logo trong app (Ic.bolt). Cỡ 40 trên vùng thấy được 72, bằng tỉ lệ 20 trên 36 của logo ở Tổng quan. Dùng cả cho lớp một màu. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M38,30h32a4,4 0,0 1,4 4v44l-20,-13 -20,13V34a4,4 0,0 1,4 -4z" />
-    <path android:strokeColor="#5146C9" android:strokeWidth="4.5" android:strokeLineCap="round" android:pathData="M59.5,51.500l5,5M61.500,46.500a8,8 0,1 1,-16 0a8,8 0,1 1,16 0" />
+    <group android:translateX="34" android:translateY="34" android:scaleX="1.6667" android:scaleY="1.6667">
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15.914 4a1.5 1.5 0 0 0 -2.474 -1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a0.5 0.5 0 0 1 0.471 0.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9 -9A1.5 1.5 0 0 0 18.5 10h-3.997a0.5 0.5 0 0 1 -0.472 -0.667z" />
+    </group>
 </vector>
