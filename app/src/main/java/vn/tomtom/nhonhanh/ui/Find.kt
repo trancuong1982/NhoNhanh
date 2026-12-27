@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -120,7 +121,7 @@ fun Find(app: App, go: (String) -> Unit) {
         Button({ more = false }, Modifier.weight(1f).heightIn(min = 52.dp)) { Text("Xem kết quả") }
     }) {
         whole?.let { k -> PickOne(k, lists[k].orEmpty(), chosen(k), { whole = null }) { v -> choose(k, v); whole = null } }
-        @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
+        @Composable fun part(t: String, body: @Composable FlowRowScope.() -> Unit) { Text(t, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), content = body) }
         // Hiện vài mục hay dùng, mục đang chọn luôn có mặt. Phần còn lại nằm sau nút Xem tất cả, không mục nào bị bỏ.
         @Composable fun some(k: String) { val l = lists[k].orEmpty(); if (l.isNotEmpty()) part(k) {
             val now = chosen(k); val top = l.take(SOME).let { t -> if (now == null || t.any { it.key == now }) t else t + l.filter { it.key == now } }
@@ -141,17 +142,20 @@ fun Find(app: App, go: (String) -> Unit) {
         }
     }
 
+    // Màn thấp hoặc chữ rất lớn thì bỏ tiêu đề, nhường chỗ cho kết quả; tên màn vẫn có ở thanh dưới.
+    val roomy = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 560 && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f
     Column(Modifier.imePadding()) {
-        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp),
+        if (roomy) Title("Tìm kiếm", Modifier.padding(start = 16.dp, top = 16.dp))
+        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(16.dp), colors = findColors(),
             placeholder = { Text("Gõ từ còn nhớ", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { app.prefs.searched(q); keys?.hide() }),
             trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ khóa") { q = "" } })
         // Một dòng duy nhất cho bộ lọc, để kết quả còn chỗ khi bàn phím đang mở.
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            FilterChip(on.isNotEmpty(), { keys?.hide(); more = true }, { Text(if (on.isEmpty()) "Bộ lọc" else "Bộ lọc (${on.size})") }, leadingIcon = { Icon(Ic.tune, null, Modifier.size(18.dp)) })
+            FilterChip(on.isNotEmpty(), { keys?.hide(); more = true }, { Text(if (on.isEmpty()) "Bộ lọc" else "Bộ lọc (${on.size})") })
             on.forEach { (l, off) -> InputChip(true, off, { Text(l) }, trailingIcon = { Icon(Ic.close, "Bỏ lọc $l", Modifier.size(18.dp)) }) }
             if (on.size > 1) TextButton({ clear() }) { Text("Xóa tất cả") }
-            if (on.isEmpty()) listOf(Kind.IMAGE, Kind.DOC, Kind.AUDIO).forEach { k -> FilterChip(false, { kind = k }, { Text(k.label) }, leadingIcon = { val (i, h) = faceOfKind(k); Icon(i, null, Modifier.size(18.dp), tint = h.ink()) }) }
+            if (on.isEmpty()) listOf(Kind.IMAGE, Kind.DOC, Kind.AUDIO).forEach { k -> FilterChip(false, { kind = k }, { Text(k.label) }) }
         }
         // Giữ kết quả của lượt vẽ này: danh sách vẽ trễ hơn, lúc đó từ khóa có thể đã bị xóa.
         val idle = terms.isEmpty() && !filter.narrows
@@ -166,28 +170,29 @@ fun Find(app: App, go: (String) -> Unit) {
                 if (unread.isNotEmpty()) Button({ go("unread") }) { Text("Xem tệp chưa đọc xong") }
                 if (filter.narrows) OutlinedButton({ clear() }) { Text("Bỏ lọc") }
             }
-            else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> LazyColumn(state = scroll, contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Text(if (!fresh) "Đang tìm…" else if (now.parts > 0) partsText(now) else if (now.near.isEmpty()) "${now.total} kết quả" else "${now.total} kết quả gần đúng", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (fresh && now.near.isNotEmpty()) Notice("Không có ghi nhớ nào khớp đúng “${ans.q.trim()}”" + (if (!filter.narrows) "" else " trong phạm vi đang lọc") + ". Đây là kết quả gần đúng, theo từ: ${now.near.take(4).joinToString(", ")}.", Modifier.padding(vertical = 6.dp))
-                    if (fresh && now.parts > 0 && now.parts == now.total) Notice("Không có số nào đúng trọn “${ans.q.trim()}”. Các ghi nhớ dưới đây chỉ trùng một phần.", Modifier.padding(vertical = 6.dp))
+                    if (fresh && now.near.isNotEmpty()) Notice("Không có ghi nhớ nào khớp đúng “${ans.q.trim()}”" + (if (!filter.narrows) "" else " trong phạm vi đang lọc") + ". Đây là kết quả gần đúng, theo từ: ${now.near.take(4).joinToString(", ")}.", Modifier.padding(vertical = 8.dp))
+                    if (fresh && now.parts > 0 && now.parts == now.total) Notice("Không có số nào đúng trọn “${ans.q.trim()}”. Các ghi nhớ dưới đây chỉ trùng một phần.", Modifier.padding(vertical = 8.dp))
                     if (unread.isNotEmpty()) UnreadLine(unread) { go("unread") } }
                 items(h, { it.full.note.id }) { x ->
                     val f = x.full
                     // Đang tìm từ mới: kết quả cũ mờ đi và không bấm được.
-                    Panel(Modifier.fillMaxWidth().alpha(if (fresh) 1f else 0.45f).clickable(enabled = fresh) { open(ans, x) }) {
-                        Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp)) {
+                    Panel(Modifier.fillMaxWidth().alpha(if (fresh) 1f else 0.45f).clip(RoundedCornerShape(16.dp)).clickable(enabled = fresh) { open(ans, x) }) {
+                        Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                             Thumb(app, f.files.firstOrNull { it.id == x.fileId } ?: f.files.firstOrNull(), iconOf(f), Modifier.size(60.dp), hueOf(f))
-                            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                                 val name = nameOf(app, f)
-                                Text(marked(name, x.marks), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(marked(name, x.marks), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 x.snippet?.let { if (it != f.name && it !in name) Text(marked(it, x.marks), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                                 if (x.part) Label(PART, Hue.RED) else if (now.near.isNotEmpty()) Label("Gần đúng", Hue.AMBER)
                                 // Nguồn khớp đứng đầu và đậm hơn: biết ngay chữ nằm trong ảnh, ở trang nào hay trong ghi chú.
                                 Text(androidx.compose.ui.text.buildAnnotatedString {
                                     append(dots(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null))
-                                    addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = hueOf(f).ink()), 0, x.where.ifEmpty { kindOf(f) }.length)
+                                    addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary), 0, x.where.ifEmpty { kindOf(f) }.length)
                                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Box(Modifier.align(Alignment.CenterVertically)) { Chevron() }
                         }
                     }
                 }
@@ -202,7 +207,7 @@ private const val SOME = 8
 
 /** Dùng chung cho mọi chỗ hiện kết quả tìm. */
 internal const val PART = "Chỉ trùng một phần số, mã"
-internal fun partsText(f: Found) = if (f.parts == f.total) "${f.total} kết quả chỉ trùng một phần" else "${f.total - f.parts} kết quả khớp đủ, ${f.parts} chỉ trùng một phần"
+internal fun partsText(f: Found) = if (f.parts == f.total) "${f.total} kết quả chỉ trùng một phần" else "${f.total - f.parts} khớp đủ · ${f.parts} trùng một phần"
 
 /** Ba ví dụ cho người mới. Chạm là gõ thử vào ô tìm, không tạo ghi nhớ nào. */
 private val TRY = listOf(Triple("Tên sản phẩm", "máy lọc nước", Ic.cart to Hue.ORANGE), Triple("Số serial", "QX778899", Ic.code to Hue.INDIGO), Triple("Nội dung hóa đơn", "tổng tiền", Ic.money to Hue.GREEN))
@@ -237,11 +242,12 @@ private fun Start(app: App, collections: List<vn.tomtom.nhonhanh.data.Collection
             Text("Tìm trong hồ sơ", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { dos.take(4).forEach { x -> AssistChip({ dossier(x.d.id) }, { Text(x.d.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.folder, null, Modifier.size(18.dp), tint = Hue.INDIGO.ink()) }) } }
         }
-        Text("Chạm để thử", Modifier.padding(top = 12.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Chạm để thử", Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Ví dụ chỉ ra kết quả khi bạn đã lưu ghi nhớ có những từ này.", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Panel(Modifier.fillMaxWidth()) { TRY.forEachIndexed { i, (what, w, icon) ->
-            if (i > 0) HorizontalDivider(Modifier.padding(start = 48.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Gõ thử") { word(w) }.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Icon(icon.first, null, Modifier.size(22.dp), tint = icon.second.ink())
+            if (i > 0) HorizontalDivider(Modifier.padding(start = 52.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Gõ thử") { word(w) }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Icon(icon.first, null, Modifier.size(24.dp), tint = icon.second.ink())
                 Column(Modifier.weight(1f)) { Text(w, fontWeight = FontWeight.Medium); Text(what, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         } }

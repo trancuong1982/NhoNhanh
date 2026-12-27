@@ -121,7 +121,7 @@ class SuaRc2Test {
         for (f in listOf(Filter(), Filter(newest = true))) r.search("778899", f).let { assertEquals("khớp đủ luôn đứng trước, kể cả khi xếp mới nhất", listOf("Máy đúng" to false, "Máy dài" to true), it.hits.map { h -> h.full.name to h.part }); assertEquals(1, it.parts) }
         r.search("778899", Filter(dossier = d)).let { assertEquals("trong hồ sơ chỉ có số dài hơn", listOf(true), it.hits.map { h -> h.part }); assertEquals(it.total, it.parts) }
         for (q in listOf("0903123456", "0903 123 456")) assertEquals(q, 0, r.search(q).parts); for (q in listOf("0903123", "0903 123")) assertEquals(q, 1, r.search(q).parts); assertEquals("năm, giá ngắn thì không chia", 0, r.search("77889").parts)
-        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("do:find") }) } }; ui.onNode(hasSetTextAction()).performTextInput("778899"); cho("1 kết quả khớp đủ, 1 chỉ trùng một phần"); cho("Chỉ trùng một phần số, mã"); chup("33-so-mot-phan")
+        ui.moManThat { NhoTheme { Main(app, remember { mutableStateOf("do:find") }) } }; ui.onNode(hasSetTextAction()).performTextInput("778899"); cho("1 khớp đủ · 1 trùng một phần"); cho("Chỉ trùng một phần số, mã"); chup("33-so-mot-phan")
         ui.onNode(hasSetTextAction()).performTextReplacement("77889900"); cho("Không có kết quả"); ui.onNode(hasSetTextAction()).performTextReplacement("0903123"); cho("Không có số nào đúng trọn")
     }
 

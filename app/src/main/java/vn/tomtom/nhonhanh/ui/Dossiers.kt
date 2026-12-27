@@ -29,7 +29,7 @@ private fun Cover(app: App, f: Folder, size: Dp) {
 }
 
 @Composable
-fun FolderRow(app: App, f: Folder, open: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(14.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun FolderRow(app: App, f: Folder, open: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = open).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Cover(app, f, 56.dp)
     Column(Modifier.weight(1f)) {
         Text(f.d.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -50,7 +50,7 @@ fun DossierList(app: App, go: (String) -> Unit) {
     val l = list ?: return
     LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (l.isEmpty()) item { Empty("Chưa có hồ sơ", "Gom ghi nhớ về cùng một việc vào một chỗ, ví dụ xe, chuyến đi hay một thiết bị. Một ghi nhớ nằm được trong nhiều hồ sơ.", Ic.folder, Hue.INDIGO) { Button({ adding = true }) { Text("Tạo hồ sơ") } } }
-        else item { FilledTonalButton({ adding = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) { Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Tạo hồ sơ") } }
+        else item { FilledTonalButton({ adding = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Tạo hồ sơ") } }
         items(l, { it.d.id }) { f -> Panel { FolderRow(app, f) { go("dos:${f.d.id}") } } }
     }
 }
@@ -108,7 +108,7 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     Cover(app, f, 72.dp)
                     Column(Modifier.weight(1f)) {
                         Text(f.d.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -121,7 +121,7 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
             if (all != null && all.isEmpty()) item { Empty("Hồ sơ chưa có gì", "Thêm ghi nhớ đã có hoặc tạo ghi nhớ mới ngay tại đây.", Ic.folder) }
             else {
                 item {
-                    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("Tìm trong hồ sơ", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) },
+                    OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp), colors = findColors(), placeholder = { Text("Tìm trong hồ sơ", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) },
                         trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ khóa") { q = "" } })
                     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { listOf(Kind.ALL, Kind.IMAGE, Kind.DOC, Kind.AUDIO, Kind.TEXT, Kind.LINK).forEach { k -> FilterChip(kind == k, { kind = k }, { Text(k.label) }) } }
                 }
@@ -141,10 +141,10 @@ fun DossierScreen(app: App, id: String, go: (String) -> Unit, back: () -> Unit, 
             }
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-            Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
-                FilledTonalButton({ picking = true }, m, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(8.dp)) { Text("Thêm có sẵn", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                Button(create, m, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(8.dp)) { Text("Ghi nhớ mới", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                FilledTonalButton({ picking = true }, m, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(8.dp)) { Text("Thêm có sẵn", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                Button(create, m, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(8.dp)) { Text("Ghi nhớ mới", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
             }
         }
     }
@@ -160,14 +160,14 @@ private fun PickNotes(app: App, id: String, have: Set<String>, close: () -> Unit
     androidx.activity.compose.BackHandler { close() }
     Column(Modifier.safeDrawingPadding()) {
         Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.close, "Đóng") { close() }; Text(if (sel.isEmpty()) "Thêm ghi nhớ có sẵn" else "Đã chọn ${sel.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("Tìm ghi nhớ để thêm", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) })
+        OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, shape = RoundedCornerShape(16.dp), colors = findColors(), placeholder = { Text("Tìm ghi nhớ để thêm", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) })
         val l = (if (T.terms(q).isEmpty()) recent else found?.takeIf { it.first == q }?.second?.map { it.full })?.filter { it.note.id !in have }; val part = found?.takeIf { it.first == q }?.second?.filter { it.part }?.map { it.full.note.id }?.toSet().orEmpty()
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (l != null && l.isEmpty()) item { Empty("Không có gì để thêm", "Thử từ khác. Ghi nhớ đã nằm trong hồ sơ không hiện lại ở đây.", Ic.find) }
             items(l.orEmpty(), { it.note.id }) { n -> val on = n.note.id in sel
                 Panel(Modifier.clickable(role = androidx.compose.ui.semantics.Role.Checkbox) { sel = if (on) sel - n.note.id else sel + n.note.id }) { Row2(app, n, if (n.note.id in part) PART else "${kindOf(n)}, ${day(n.note.createdAt)}") { Checkbox(on, null) } } }
         }
-        Button({ val x = sel.toList(); app.scope.launch { app.repo.link(id, x) }; close() }, Modifier.fillMaxWidth().padding(16.dp, 10.dp).heightIn(min = 52.dp), enabled = sel.isNotEmpty(), shape = RoundedCornerShape(14.dp)) { Text(if (sel.isEmpty()) "Chọn ghi nhớ để thêm" else "Thêm ${sel.size} ghi nhớ") }
+        Button({ val x = sel.toList(); app.scope.launch { app.repo.link(id, x) }; close() }, Modifier.fillMaxWidth().padding(16.dp, 12.dp).heightIn(min = 52.dp), enabled = sel.isNotEmpty(), shape = RoundedCornerShape(12.dp)) { Text(if (sel.isEmpty()) "Chọn ghi nhớ để thêm" else "Thêm ${sel.size} ghi nhớ") }
     }
 }
 
@@ -179,7 +179,7 @@ private fun CoverDialog(app: App, notes: List<Full>, now: String?, close: () -> 
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (l.isEmpty()) Text("Hồ sơ chưa có ảnh hay PDF nào. Thêm ghi nhớ có ảnh trước.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                l.forEach { a -> Box(Modifier.clickable(onClickLabel = "Dùng làm bìa") { ok(a.id) }.then(if (a.id == now) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier).padding(3.dp)) { Thumb(app, a, iconOf(a), Modifier.size(76.dp)); Icon(Ic.image, a.name, Modifier.size(1.dp)) } }
+                l.forEach { a -> Box(Modifier.clickable(onClickLabel = "Dùng làm bìa") { ok(a.id) }.then(if (a.id == now) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier).padding(3.dp)) { Thumb(app, a, iconOf(a), Modifier.size(76.dp)); Icon(Ic.image, a.name, Modifier.size(1.dp)) } }
             }
         }
     }, confirmButton = { if (now != null) TextButton({ ok(null) }) { Text("Bỏ bìa đã chọn") } }, dismissButton = { TextButton(close) { Text("Đóng") } })

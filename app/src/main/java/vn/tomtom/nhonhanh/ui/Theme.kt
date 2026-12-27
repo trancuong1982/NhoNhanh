@@ -1,36 +1,40 @@
 package vn.tomtom.nhonhanh.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF4B4FC4), onPrimary = Color.White, primaryContainer = Color(0xFFE6E7FA), onPrimaryContainer = Color(0xFF3A3EA8),
-    secondaryContainer = Color(0xFFE6E7FA), onSecondaryContainer = Color(0xFF3A3EA8),
-    tertiaryContainer = Color(0xFFFFEBD1), onTertiaryContainer = Color(0xFF6E3C00),
-    background = Color(0xFFF1F3FA), onBackground = Color(0xFF14151C), surface = Color(0xFFF1F3FA), onSurface = Color(0xFF14151C),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFFAFAFD),
-    surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
-    surfaceVariant = Color(0xFFE9E9F1), onSurfaceVariant = Color(0xFF5D5F6E), outline = Color(0xFF8A8C9C), outlineVariant = Color(0xFFE2E2EB),
-    error = Color(0xFFC4281C))
-private val Dark = darkColorScheme(
-    primary = Color(0xFFA9ADFF), onPrimary = Color(0xFF15163A), primaryContainer = Color(0xFF2B2D55), onPrimaryContainer = Color(0xFFC9CBFF),
-    secondaryContainer = Color(0xFF2B2D55), onSecondaryContainer = Color(0xFFC9CBFF),
-    tertiaryContainer = Color(0xFF46300F), onTertiaryContainer = Color(0xFFFFD9A8),
-    background = Color(0xFF0E0F14), onBackground = Color(0xFFF4F4F8), surface = Color(0xFF0E0F14), onSurface = Color(0xFFF4F4F8),
-    surfaceContainerLowest = Color(0xFF1B1C24), surfaceContainerLow = Color(0xFF1B1C24), surfaceContainer = Color(0xFF15161D),
-    surfaceContainerHigh = Color(0xFF1B1C24), surfaceContainerHighest = Color(0xFF1B1C24),
-    surfaceVariant = Color(0xFF282A35), onSurfaceVariant = Color(0xFFA5A7B8), outline = Color(0xFF7D7F92), outlineVariant = Color(0xFF30323E),
-    error = Color(0xFFFF8A7D))
+/**
+ * Bảng màu gốc, khai báo một lần ở đây. Sáng: Indigo Clean. Tối: Graphite Pro.
+ * Chữ phụ bản sáng đậm hơn màu tham chiếu #68758D một chút để đạt tương phản 4,5:1 cả trên nền nhấn.
+ */
+private class Skin(val back: Color, val card: Color, val text: Color, val soft: Color, val main: Color, val onMain: Color, val glow: Color, val onGlow: Color, val line: Color, val edge: Color, val well: Color,
+    val warn: Color, val onWarn: Color, val bad: Color, val onBad: Color, val mark: Color)
+private val Indigo = Skin(back = Color(0xFFF4F6FB), card = Color.White, text = Color(0xFF15243A), soft = Color(0xFF5C6880), main = Color(0xFF5146C9), onMain = Color.White, glow = Color(0xFFEDEAFF), onGlow = Color(0xFF3F35AE),
+    line = Color(0xFFDFE4EF), edge = Color(0xFF8490A6), well = Color(0xFFEFF1F7), warn = Color(0xFFFFF2D9), onWarn = Color(0xFF6B4200), bad = Color(0xFFC4283C), onBad = Color.White, mark = Color(0xFFFFE29A))
+private val Graphite = Skin(back = Color(0xFF131820), card = Color(0xFF1D2531), text = Color(0xFFF1F4F9), soft = Color(0xFFA7B2C4), main = Color(0xFFB4AEFF), onMain = Color(0xFF1B1740), glow = Color(0xFF343449), onGlow = Color(0xFFD6D2FF),
+    line = Color(0xFF34404E), edge = Color(0xFF7C889C), well = Color(0xFF2A3441), warn = Color(0xFF3D3222), onWarn = Color(0xFFFFD9A0), bad = Color(0xFFFF9DA6), onBad = Color(0xFF4A0A12), mark = Color(0xFF80591A))
+
+/** Cả hai chế độ đi qua cùng một phép gán, nên chỉ khác màu, không khác bố cục hay thành phần. */
+private fun scheme(base: ColorScheme, s: Skin, other: Skin) = base.copy(
+    primary = s.main, onPrimary = s.onMain, primaryContainer = s.glow, onPrimaryContainer = s.onGlow, secondary = s.main, onSecondary = s.onMain, secondaryContainer = s.glow, onSecondaryContainer = s.onGlow,
+    tertiary = s.main, onTertiary = s.onMain, tertiaryContainer = s.warn, onTertiaryContainer = s.onWarn, background = s.back, onBackground = s.text, surface = s.back, onSurface = s.text, surfaceTint = s.main,
+    surfaceContainerLowest = s.card, surfaceContainerLow = s.card, surfaceContainer = s.card, surfaceContainerHigh = s.card, surfaceContainerHighest = s.card, surfaceVariant = s.well, onSurfaceVariant = s.soft,
+    outline = s.edge, outlineVariant = s.line, error = s.bad, onError = s.onBad, inverseSurface = s.text, inverseOnSurface = s.back, inversePrimary = other.main)
+private val Light = scheme(lightColorScheme(), Indigo, Graphite)
+private val Dark = scheme(darkColorScheme(), Graphite, Indigo)
 
 // Bỏ giãn chữ mặc định: tiếng Việt có dấu đọc gọn và dễ hơn, nhất là trên phông của HONOR.
 private val Type = Typography().run { copy(
@@ -38,21 +42,21 @@ private val Type = Typography().run { copy(
     bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp), bodySmall = bodySmall.copy(letterSpacing = 0.sp),
     labelLarge = labelLarge.copy(letterSpacing = 0.sp), labelMedium = labelMedium.copy(letterSpacing = 0.sp), labelSmall = labelSmall.copy(letterSpacing = 0.sp)) }
 
-/** Độ bo góc chung: thẻ 16, ô và khối nhỏ 12, chip 8. Hộp thoại dùng 20 thay cho 28 mặc định để cùng dáng với thẻ. */
-private val Round = androidx.compose.material3.Shapes(small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), medium = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+/** Độ bo góc chung: thẻ và hộp thoại 16; ô nhập, nút, chip, bảng chọn 12. */
+private val Round = Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(16.dp), extraLarge = RoundedCornerShape(16.dp))
 
-/** Màu theo nghĩa, dùng giống nhau ở mọi màn: ảnh xanh dương, ghi chú cam, ghi âm đỏ, tệp và tài liệu xanh ngọc... Icon trắng trên các màu này đều đủ tương phản. */
-enum class Hue(val solid: Color) {
-    INDIGO(Color(0xFF4B4FC4)), BLUE(Color(0xFF2F6FED)), ORANGE(Color(0xFFC2570C)), RED(Color(0xFFC9304A)), TEAL(Color(0xFF0B7F8C)),
-    GREEN(Color(0xFF1B8553)), PURPLE(Color(0xFF8A3FC9)), AMBER(Color(0xFFC27C00)), SLATE(Color(0xFF5B6478));
-    /** Nền nhạt và nét đậm cùng tông, cho hình đại diện và nhãn. */
-    @Composable fun soft(): Color = if (isSystemInDarkTheme()) lerp(Color(0xFF1B1C24), solid, .38f) else lerp(Color.White, solid, .13f)
-    @Composable fun ink(): Color = if (isSystemInDarkTheme()) lerp(solid, Color.White, .62f) else lerp(solid, Color.Black, .25f)
+/** Màu theo nghĩa, dùng giống nhau ở mọi màn: ghi chú cam, ảnh xanh dương, tài liệu xanh ngọc, ghi âm đỏ hồng, tìm và nhắc indigo. */
+enum class Hue(private val day: Color, private val pale: Color, private val night: Color) {
+    INDIGO(Color(0xFF5146C9), Color(0xFFEDEAFF), Color(0xFFB4AEFF)), BLUE(Color(0xFF2563C9), Color(0xFFE7F0FE), Color(0xFF82B4FF)), ORANGE(Color(0xFFAD5217), Color(0xFFFDEEE0), Color(0xFFF2A469)),
+    RED(Color(0xFFB92F53), Color(0xFFFCE7EC), Color(0xFFF496AC)), TEAL(Color(0xFF0A766F), Color(0xFFDFF4EF), Color(0xFF70D3BF)), GREEN(Color(0xFF1B7A4B), Color(0xFFE2F4E9), Color(0xFF82D3A2)),
+    PURPLE(Color(0xFF8540BF), Color(0xFFF3E9FC), Color(0xFFCFA9F3)), AMBER(Color(0xFF8F5B08), Color(0xFFFFF2D9), Color(0xFFEDC271)), SLATE(Color(0xFF5C6880), Color(0xFFEDF0F6), Color(0xFFB2BCCC));
+    /** Nét icon và chữ. */
+    @Composable fun ink(): Color = if (isSystemInDarkTheme()) night else day
+    /** Nền ô icon: pastel nhẹ khi sáng, than chì khi tối. */
+    @Composable fun tile(): Color = if (isSystemInDarkTheme()) Graphite.well else pale
+    /** Nền nhãn chữ: luôn mang tông của nhãn. */
+    @Composable fun soft(): Color = if (isSystemInDarkTheme()) lerp(Graphite.card, night, .2f) else pale
 }
-val Brand: Brush get() = Brush.linearGradient(listOf(Color(0xFF4B4FC4), Color(0xFF2F6FED)))
-/** Riêng cho thẻ có bản mới, để không lẫn với ô Tìm. */
-val Fresh: Brush get() = Brush.linearGradient(listOf(Color(0xFF1B8553), Color(0xFF0B7F8C)))
 
 /** Icon và màu của nhóm. Nhóm có sẵn có hình riêng; nhóm tự đặt dùng thư mục, màu cố định theo tên. */
 fun faceOf(name: String): Pair<ImageVector, Hue> = when (val k = vn.tomtom.nhonhanh.core.Text.index(name).trim()) {
@@ -66,4 +70,8 @@ fun NhoTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, typography = Type, shapes = Round, content = content)
 
 @Composable
-fun highlight(): Color = if (isSystemInDarkTheme()) Color(0xFF6B5200) else Color(0xFFFFE27A)
+fun highlight(): Color = (if (isSystemInDarkTheme()) Graphite else Indigo).mark
+
+/** Thẻ sáng tách nền bằng màu trắng; thẻ tối cần thêm viền mảnh mới thấy mép. */
+@Composable
+fun cardLine(): BorderStroke? = if (isSystemInDarkTheme()) BorderStroke(1.dp, Graphite.line) else null

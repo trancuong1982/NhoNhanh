@@ -65,4 +65,4 @@ Mỗi lần build đạt kiểm thử tạo một bản nháp riêng, kèm tệp
 
 Bản chính (`vn.tomtom.nhonhanh`) và bản thử (`vn.tomtom.nhonhanh.thu`) là hai app riêng, cài song song. Chuyển dữ liệu từ bản thử sang bản chính bằng sao lưu và khôi phục. versionCode của bản chính nằm ở `tools/ma-ban-chinh.txt`, mỗi lần phát hành phải tăng.
 
-Khóa ký không nằm trong kho này. Icon lấy từ Material Symbols của Google, giấy phép Apache 2.0. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Vân tay công khai của hai khóa nằm ở `tools/van-tay-thu.txt` và `tools/van-tay-chinh.txt`; bản build trên `main` ký sai khóa thử sẽ bị chặn.
+Khóa ký không nằm trong kho này. Icon lấy từ Lucide, giấy phép ISC, bản đầy đủ ở `app/src/main/assets/giay-phep-icon.txt`. Chủ kho chạy `tools/tao-khoa.ps1` trên máy tính của mình rồi tự thêm bốn giá trị vào GitHub Secrets. Vân tay công khai của hai khóa nằm ở `tools/van-tay-thu.txt` và `tools/van-tay-chinh.txt`; bản build trên `main` ký sai khóa thử sẽ bị chặn.

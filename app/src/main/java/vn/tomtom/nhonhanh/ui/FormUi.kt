@@ -56,7 +56,7 @@ fun FormFields(app: App, note: Full, form: Form?, body: String, values: Map<Stri
         val from = fromText(note, file, page) ?: return
         FlowRow(verticalArrangement = Arrangement.Center) { Text("Lấy từ $from", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodyMedium, color = soft); TextButton({ look = file!! to page }, Modifier.heightIn(min = 48.dp)) { Text("Xem nguồn") } }
     }
-    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
+    Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Text(form?.let { "${it.label}: điền ô nào cũng được" } ?: "Thông tin đã điền", fontWeight = FontWeight.SemiBold)
         form?.slots?.forEach { s -> key(s.key) { Column {
             One(s, values[s.key].orEmpty(), lock) { set(s.key, it, null) }

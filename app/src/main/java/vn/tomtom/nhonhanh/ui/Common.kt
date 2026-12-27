@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,8 +87,8 @@ fun <T> onResume(f: () -> T): T {
 
 @Composable
 fun Notice(text: String, modifier: Modifier = Modifier, action: String? = null, onClick: () -> Unit = {}) =
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Row(Modifier.padding(start = 14.dp, end = 6.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, Modifier.weight(1f).padding(vertical = 12.dp))
             if (action != null) TextButton(onClick) { Text(action, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold) }
         }
@@ -127,7 +128,7 @@ fun rememberThumb(app: App, a: Attachment): State<ImageBitmap?> = produceState<I
 @Composable
 fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modifier, hue: Hue = a?.let { hueOf(it) } ?: Hue.INDIGO) {
     val img = if (a != null && (a.isImage || a.isPdf)) rememberThumb(app, a).value else null
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(hue.soft()), Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
         // Viền mảnh để trang giấy trắng không lẫn vào thẻ trắng.
         if (img != null) Image(img, null, Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop,
             // Ảnh dọc và trang giấy thường có phần dễ nhận ra ở trên cùng: tên cửa hàng, tiêu đề.
@@ -140,20 +141,20 @@ fun Thumb(app: App, a: Attachment?, icon: ImageVector, modifier: Modifier = Modi
 fun marked(s: String, terms: List<Term>) = buildAnnotatedString {
     append(s)
     val c = highlight()
-    T.hits(s, terms).forEach { addStyle(SpanStyle(background = c), it.first, it.last + 1) }
+    T.hits(s, terms).forEach { addStyle(SpanStyle(background = c, fontWeight = FontWeight.SemiBold), it.first, it.last + 1) }
 }
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) { Column(content = content) }
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = cardLine()) { Column(content = content) }
 
 @Composable
 fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: String? = null, peek: String? = null, end: @Composable () -> Unit = {}) =
-    Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         val a = f.files.firstOrNull()
         Thumb(app, a, iconOf(f), Modifier.size(48.dp), hueOf(f))
         Column(Modifier.weight(1f)) {
-            Text(nameOf(app, f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(nameOf(app, f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (peek != null) Text(peek, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (f.note.temp) TempTag()
@@ -167,7 +168,7 @@ fun Row2(app: App, f: Full, sub: String, modifier: Modifier = Modifier, more: St
 
 /** Nhãn nhỏ, một kiểu cho cả app. */
 @Composable
-fun Label(t: String, hue: Hue = Hue.INDIGO) = Surface(shape = RoundedCornerShape(6.dp), color = hue.soft(), contentColor = hue.ink()) { Text(t, Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium) }
+fun Label(t: String, hue: Hue = Hue.INDIGO) = Surface(shape = RoundedCornerShape(8.dp), color = hue.soft(), contentColor = hue.ink()) { Text(t, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), style = MaterialTheme.typography.labelMedium) }
 /** Nhãn của ghi nhớ lưu tạm. */
 @Composable
 fun TempTag() = Label("Tạm")
@@ -178,7 +179,7 @@ fun dots(vararg s: String?) = s.filter { !it.isNullOrEmpty() }.joinToString(" ·
 @Composable
 fun ModeRows(temp: Boolean, set: (Boolean) -> Unit) = Column(Modifier.selectableGroup()) {
     listOf(Triple(false, "Lưu lâu dài", "Nhắc xong vẫn giữ ghi nhớ."), Triple(true, "Lưu tạm đến khi hoàn thành", "Hoàn thành thì chuyển vào Thùng rác.")).forEach { (k, t, s) ->
-        Row(Modifier.fillMaxWidth().selectable(temp == k, role = Role.RadioButton) { set(k) }.heightIn(min = 48.dp).padding(vertical = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().selectable(temp == k, role = Role.RadioButton) { set(k) }.heightIn(min = 48.dp).padding(vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             RadioButton(temp == k, null)
             Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.bodyLarge); Text(s, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -197,38 +198,39 @@ fun keepNote(app: App, c: Context, id: String, go: (String) -> Unit, say: (Say) 
 }
 private suspend fun again(c: Context, id: String, go: (String) -> Unit) = withContext(Dispatchers.Main) { toast(c, "Giờ nhắc cũ đã qua, hãy chọn giờ khác"); go("note:$id:plan") }
 
-/** Ô vuông bo góc. Màu đậm chỉ dành cho nút ghi nhanh và chỗ cần nhấn; danh sách dùng màu nhạt để không rối mắt. */
+/** Ô vuông bo góc chứa icon màu trên nền nhẹ. Dùng chung cho nút ghi nhanh, cài đặt và hướng dẫn. */
 @Composable
-fun Tile(icon: ImageVector, hue: Hue, size: androidx.compose.ui.unit.Dp = 40.dp, soft: Boolean = false) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(if (soft) hue.soft() else hue.solid), Alignment.Center) { Icon(icon, null, Modifier.size(size * .58f), tint = if (soft) hue.ink() else Color.White) }
+fun Tile(icon: ImageVector, hue: Hue, size: androidx.compose.ui.unit.Dp = 40.dp, back: Color = hue.tile()) =
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * .3f)).background(back), Alignment.Center) { Icon(icon, null, Modifier.size(size * .56f), tint = hue.ink()) }
 
 @Composable
-fun Head(t: String, m: Modifier = Modifier) = Text(t, m.semantics { heading() }.padding(vertical = 6.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+fun Head(t: String, m: Modifier = Modifier) = Text(t, m.semantics { heading() }.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp), fontWeight = FontWeight.Bold)
 
 /** Dòng có icon màu, tên, mô tả và phần cuối dòng. Dùng cho Cài đặt và Cần xử lý. */
 @Composable
-fun Line(icon: ImageVector, hue: Hue, title: String, sub: String? = null, modifier: Modifier = Modifier, end: @Composable () -> Unit = {}) =
-    Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(14.dp, 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Tile(icon, hue, soft = true)
+fun Line(icon: ImageVector, hue: Hue, title: String, sub: String? = null, modifier: Modifier = Modifier, back: Color = hue.tile(), end: @Composable () -> Unit = {}) =
+    Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Tile(icon, hue, back = back)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         end()
     }
+/** Dấu mở tiếp ở cuối thẻ. Chữ máy rất lớn thì nhường chỗ cho chữ. */
 @Composable
-fun Chevron() = Icon(Ic.next, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Chevron(tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) { if (androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) Icon(Ic.next, null, Modifier.size(20.dp), tint = tint) }
 @Composable
 fun Split() = HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-fun IconBtn(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) =
+fun IconBtn(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant, onClick: () -> Unit) =
     IconButton(onClick, Modifier.size(48.dp)) { Icon(icon, label, tint = tint) }
 
 @Composable
 fun Empty(title: String, text: String, icon: ImageVector = Ic.inbox, hue: Hue = Hue.INDIGO, action: @Composable () -> Unit = {}) =
-    Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape).background(hue.soft()), Alignment.Center) { Icon(icon, null, Modifier.size(42.dp), tint = hue.ink()) }
+    Column(Modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(84.dp).clip(androidx.compose.foundation.shape.CircleShape).background(hue.tile()), Alignment.Center) { Icon(icon, null, Modifier.size(40.dp), tint = hue.ink()) }
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         action()

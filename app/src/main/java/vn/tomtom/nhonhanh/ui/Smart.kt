@@ -142,7 +142,7 @@ fun FactsPanel(app: App, full: Full, pieces: List<Piece>, locked: Boolean, view:
                     }
                 }
             }
-            if (all.size > 3) TextButton({ open = !open }, Modifier.padding(horizontal = 6.dp)) { Text(if (open) "Thu gọn" else "Xem thêm ${all.size - 3}") }
+            if (all.size > 3) TextButton({ open = !open }, Modifier.padding(horizontal = 8.dp)) { Text(if (open) "Thu gọn" else "Xem thêm ${all.size - 3}") }
         }
     }
 }
@@ -154,7 +154,7 @@ internal fun InfoRow(top: String?, value: String, sub: String?, warn: String?, i
     val soft = MaterialTheme.colorScheme.onSurfaceVariant; val small = MaterialTheme.typography.bodyMedium
     val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, top = 6.dp, bottom = if (checks.isEmpty()) 6.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, top = 8.dp, bottom = if (checks.isEmpty()) 8.dp else 0.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             icon?.let { (i, h) -> Icon(i, null, Modifier.size(24.dp), tint = h.ink()) }
             @Composable fun words(m: Modifier) = Column(m) {
                 top?.let { Text(it, style = small, color = soft) }
@@ -162,7 +162,7 @@ internal fun InfoRow(top: String?, value: String, sub: String?, warn: String?, i
                 sub?.let { Text(it, style = small, color = soft) }
                 warn?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
             }
-            @Composable fun button() = main?.let { (t, run) -> FilledTonalButton(run, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) { Text(t) } }
+            @Composable fun button() = main?.let { (t, run) -> FilledTonalButton(run, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { Text(t) } }
             // Chữ rất lớn thì nút xuống dưới, để giá trị luôn hiện đủ. Còn lại mọi dòng thẳng hàng như nhau.
             if (big) Column(Modifier.weight(1f)) { words(Modifier); button() } else { words(Modifier.weight(1f)); button() }
             end()
@@ -207,7 +207,7 @@ fun RelatedPanel(app: App, f: Full, pieces: List<Piece>, open: (String) -> Unit)
     if (list.isEmpty()) return
     Column {
         Head("Có thể liên quan")
-        Panel { list.forEachIndexed { i, k -> if (i > 0) HorizontalDivider(Modifier.padding(start = 78.dp), color = MaterialTheme.colorScheme.outlineVariant); Row2(app, k.full, k.why, Modifier.clickable { open(k.full.note.id) }) } }
+        Panel { list.forEachIndexed { i, k -> if (i > 0) HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant); Row2(app, k.full, k.why, Modifier.clickable { open(k.full.note.id) }) } }
     }
 }
 

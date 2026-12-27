@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import vn.tomtom.nhonhanh.ui.Gate
+import vn.tomtom.nhonhanh.ui.FilterChip
 import vn.tomtom.nhonhanh.ui.NhoTheme
 
 class WidgetSetup : ComponentActivity() {

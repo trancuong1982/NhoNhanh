@@ -81,7 +81,7 @@ fun Sheet(title: String, close: () -> Unit, foot: @Composable RowScope.() -> Uni
                     IconBtn(Ic.close, "Đóng bảng", MaterialTheme.colorScheme.onSurfaceVariant) { close() }
                 }
                 Column(Modifier.weight(1f, false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), content = content)
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp, 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically, foot)
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically, foot)
             }
         }
     }
@@ -97,12 +97,12 @@ fun PickOne(title: String, list: List<Choice>, now: String?, close: () -> Unit, 
     val show = remember(list, k) { if (k.isEmpty()) list else list.filter { k in T.index(it.label) } }
     AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
         Column {
-            if (list.size > 10) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Tìm trong ${list.size} mục", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) })
+            if (list.size > 10) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text("Tìm trong ${list.size} mục", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Ic.find, null) })
             if (show.isEmpty()) Text("Không có mục nào khớp.", Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(Modifier.weight(1f, false)) {
                 items(show, { it.key }) { c ->
                     val on = c.key == now
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { pick(c.key) }.semantics { stateDescription = if (on) "Đang chọn" else "Chưa chọn" }.heightIn(min = 48.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { pick(c.key) }.semantics { stateDescription = if (on) "Đang chọn" else "Chưa chọn" }.heightIn(min = 48.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         c.icon?.let { (i, h) -> Icon(i, null, Modifier.size(22.dp), tint = h.ink()) }
                         Text(c.label, Modifier.weight(1f), fontWeight = if (on) FontWeight.Bold else null, color = if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                         if (on) Icon(Ic.done, null, tint = MaterialTheme.colorScheme.primary)

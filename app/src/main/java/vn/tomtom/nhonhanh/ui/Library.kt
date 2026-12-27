@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -104,7 +105,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             if (sel.isEmpty()) {
                 Title(when (place) { "archived" -> "Lưu trữ"; "trash" -> "Thùng rác"; else -> "Thư viện" }, Modifier.weight(1f))
                 // Nằm trên thanh tiêu đề, không nổi đè lên thẻ và ô chọn.
-                if (place == "active") FilledIconButton(create, Modifier.size(48.dp), shape = RoundedCornerShape(14.dp)) { Icon(Ic.plus, "Ghi nhớ mới") }
+                if (place == "active") FilledIconButton(create, Modifier.size(48.dp), shape = RoundedCornerShape(12.dp)) { Icon(Ic.plus, "Ghi nhớ mới") }
                 if (!folders) IconBtn(if (grid) Ic.list else Ic.lib, if (grid) "Xem dạng danh sách" else "Xem dạng lưới") { app.prefs.setGrid(type.name, !grid); changed++ }
                 Box {
                     IconBtn(Ic.more, "Tùy chọn") { menu = true }
@@ -123,7 +124,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             }
         }
         if (place == "active" && sel.isEmpty()) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 4.dp)) {
-            listOf(false to "Ghi nhớ", true to "Hồ sơ").forEachIndexed { i, (k, l) -> SegmentedButton(folders == k, { folders = k }, SegmentedButtonDefaults.itemShape(i, 2), Modifier.heightIn(min = 48.dp)) { Text(l) } }
+            listOf(false to "Ghi nhớ", true to "Hồ sơ").forEachIndexed { i, (k, l) -> SegmentedButton(folders == k, { folders = k }, SegmentedButtonDefaults.itemShape(i, 2, RoundedCornerShape(12.dp)), Modifier.heightIn(min = 48.dp)) { Text(l) } }
         }
         if (folders && place == "active") { DossierList(app, go); return@Column }
         if (sel.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
@@ -187,7 +188,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             gridItems(list, { it.note.id }) { f ->
                 Panel(Modifier.pick(f)) {
                     Thumb(app, f.files.firstOrNull(), iconOf(f), Modifier.fillMaxWidth().height(120.dp), hueOf(f))
-                    Column(Modifier.padding(12.dp, 10.dp)) {
+                    Column(Modifier.padding(12.dp, 12.dp)) {
                         Text(nameOf(app, f), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -200,7 +201,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
                 }
             }
         } else LazyColumn(contentPadding = pad, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, dots(kindOf(f), on(f)), more = where(f), peek = peek(f)) } }
+            items(list, { it.note.id }) { f -> Panel(Modifier.pick(f)) { Row2(app, f, dots(kindOf(f), on(f)), more = where(f), peek = peek(f)) { if (sel.isEmpty()) Chevron() } } }
         }
     }
 }
@@ -208,7 +209,7 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
 @Composable
 private fun Modifier.selectable(f: Full, sel: Set<String>): Modifier {
     val on = f.note.id in sel
-    return (if (on) border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else this).semantics { if (sel.isNotEmpty()) selected = on }
+    return clip(RoundedCornerShape(16.dp)).then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier).semantics { if (sel.isNotEmpty()) selected = on }
 }
 
 @Composable
@@ -237,14 +238,14 @@ fun TagDialog(app: App, close: () -> Unit, ok: (String) -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             if (known.isNotEmpty()) {
                 val w = T.index(q).trim(); val fit = known.filter { it !in sel && (w.isEmpty() || w in T.index(it)) }
-                if (known.size > 8) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), label = { Text("Tìm tag đã dùng") }, leadingIcon = { Icon(Ic.find, null) }, trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ tìm tag") { q = "" } })
+                if (known.size > 8) OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), label = { Text("Tìm tag đã dùng") }, leadingIcon = { Icon(Ic.find, null) }, trailingIcon = { if (q.isNotEmpty()) IconBtn(Ic.close, "Xóa từ tìm tag") { q = "" } })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { (sel.toList() + fit.take(20)).forEach { t -> FilterChip(t in sel, { sel = if (t in sel) sel - t else sel + t }, { Text("#$t") }) } }
                 if (fit.isEmpty() && w.isNotEmpty()) Text("Không có tag nào khớp.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (fit.size > 20) Text("Còn ${fit.size - 20} tag khác. Gõ tên để tìm.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val f = fresh
             if (f == null) TextButton({ fresh = "" }, contentPadding = PaddingValues(horizontal = 4.dp)) { Icon(Ic.plus, null); Spacer(Modifier.width(8.dp)); Text("Tạo tag mới") }
-            else OutlinedTextField(f, { fresh = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), label = { Text("Tên tag mới") }, supportingText = { Text("Nhiều tag thì cách nhau bằng dấu phẩy") })
+            else OutlinedTextField(f, { fresh = it }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), label = { Text("Tên tag mới") }, supportingText = { Text("Nhiều tag thì cách nhau bằng dấu phẩy") })
         }
     }, confirmButton = { TextButton({
         // Tên mới trùng tag đã có, chỉ khác dấu hay hoa thường, thì dùng đúng tag cũ.

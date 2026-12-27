@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -50,14 +51,14 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
         Column(Modifier.padding(top = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.padding(end = 10.dp).size(34.dp).background(Brand, RoundedCornerShape(10.dp)), Alignment.Center) { Icon(Ic.bolt, null, Modifier.size(22.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                Box(Modifier.padding(end = 12.dp).size(36.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)), Alignment.Center) { Icon(Ic.bolt, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) }
                 Title("Nhớ Nhanh", Modifier.weight(1f))
                 IconBtn(Ic.gear, "Cài đặt") { go("settings") }
             }
-            // Tìm lại là việc chính của app nên đứng đầu và nổi nhất.
-            Surface({ tab("find") }, Modifier.padding(top = 4.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary)
+            // Tìm lại là việc chính của app nên đứng đầu. Viền trung tính; viền indigo chỉ có khi đang gõ ở màn Tìm kiếm.
+            Surface({ tab("find") }, Modifier.padding(top = 4.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Icon(Ic.find, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Bạn muốn tìm lại điều gì?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -84,7 +85,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         }
         val rec by app.rec.collectAsState()
         if (rec.phase in LIVE) Surface({ go("rec:${rec.noteId}") }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Icon(Ic.audio, null)
                 Text((if (rec.phase == RecPhase.PAUSED) "Đã tạm dừng ghi âm " else "Đang ghi âm ") + clock(rec.ms), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Text("Mở lại")
@@ -105,13 +106,15 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         val open by remember { dao.openTemps() }.collectAsState(0)
         val need: @Composable () -> Unit = { Fold(app, "need", "Cần xử lý") {
             val jobs = ArrayList<Need>()
-            if (due > 0) jobs += Need(Ic.bell, Hue.AMBER, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
+            if (due > 0) jobs += Need(Ic.bell, Hue.INDIGO, "$due ghi nhớ đến hạn xem lại", "Chạm để xem") { tab("due") }
             if (open > 0) jobs += Need(Ic.done, Hue.GREEN, "$open ghi nhớ tạm cần hoàn thành", "Chạm để xem") { tab("due") }
             drafts.firstOrNull()?.let { d ->
                 jobs += Need(Ic.edit, Hue.ORANGE, if (drafts.size > 1) "${drafts.size} bản nháp chưa lưu" else "Có bản nháp chưa lưu", if (drafts.size > 1) "Chạm để chọn bản cần viết tiếp" else "Viết tiếp: ${d.name}") { if (drafts.size > 1) go("drafts") else go("edit:${d.note.id}:") }
             }
             if (unread.isNotEmpty()) jobs += Need(Ic.doc, Hue.TEAL, unreadText(unread).trimEnd('.'), "Tìm kiếm có thể chưa đủ") { go("unread") }
-            Panel { jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open)) { Chevron() } } }
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onSurface) { Column {
+                jobs.forEachIndexed { i, x -> if (i > 0) Split(); Line(x.icon, x.hue, x.title, x.sub, Modifier.clickable(onClick = x.open), MaterialTheme.colorScheme.surfaceContainerLowest) { Chevron(MaterialTheme.colorScheme.primary) } }
+            } }
         } }
         // Việc chờ người dùng thì đứng ngay sau Vừa xem. Chỉ còn tệp máy đang đọc dở thì để cuối trang, vì đọc xong là tự hết.
         val waits = due > 0 || open > 0 || drafts.isNotEmpty()
@@ -126,7 +129,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
         if (a.isNotEmpty()) Fold(app, "pin", "Đã ghim", "Xem tất cả" to { go("lib:pin") }) { Rows(app, a, go) { it.note.createdAt } }
         val folders by remember { dao.folders() }.collectAsState(emptyList())
         if ("dos" !in off) folders.filter { it.d.pinned }.take(3).let { l -> if (l.isNotEmpty()) Fold(app, "dos", "Hồ sơ đã ghim", "Tất cả hồ sơ" to { go("lib:dos") }) {
-            Panel { l.forEachIndexed { i, f -> if (i > 0) HorizontalDivider(Modifier.padding(start = 82.dp), color = MaterialTheme.colorScheme.outlineVariant); FolderRow(app, f) { go("dos:${f.d.id}") } } }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { l.forEach { f -> Panel { FolderRow(app, f) { go("dos:${f.d.id}") } } } }
         } }
         val names = collections.associate { it.id to it.name }
         val count = groups.associate { it.id to it.n }
@@ -149,24 +152,23 @@ private class Need(val icon: ImageVector, val hue: Hue, val title: String, val s
 
 @Composable
 private fun Quick(icon: ImageVector, label: String, hue: Hue, onClick: () -> Unit) =
-    Surface(onClick, Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    Surface(onClick, Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.heightIn(min = 84.dp).padding(4.dp, 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Tile(icon, hue, 44.dp)
-            Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Tile(icon, hue, 40.dp)
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 
 @Composable
-private fun Rows(app: App, list: List<Full>, go: (String) -> Unit, at: (Full) -> Long) = Panel { list.forEachIndexed { i, f ->
-    if (i > 0) HorizontalDivider(Modifier.padding(start = 74.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    Row2(app, f, dots(kindOf(f), day(at(f))), Modifier.clickable { go("note:${f.note.id}") })
+private fun Rows(app: App, list: List<Full>, go: (String) -> Unit, at: (Full) -> Long) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { list.forEach { f ->
+    Panel(Modifier.clip(RoundedCornerShape(16.dp)).clickable { go("note:${f.note.id}") }) { Row2(app, f, dots(kindOf(f), day(at(f)))) { Chevron() } }
 } }
 
 /** Một dòng chọn được, đủ cao cho ngón tay và đọc đúng bằng TalkBack. */
 @Composable
 fun CheckLine(on: Boolean, label: String, enabled: Boolean = true, set: () -> Unit) =
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Checkbox, onClick = set).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(on, null, Modifier.padding(end = 10.dp), enabled = enabled); Text(label)
+        Checkbox(on, null, Modifier.padding(end = 12.dp), enabled = enabled); Text(label)
     }
 
 @Composable

@@ -25,13 +25,13 @@ fun Guide(first: Boolean, start: () -> Unit, close: () -> Unit) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp, 16.dp), Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Title("Lưu trong vài giây, tìm lại bất cứ lúc nào")
                 Text("Không cần nhớ đã lưu ở đâu. Chỉ cần nhớ một từ.", style = MaterialTheme.typography.bodyLarge, color = soft)
             }
             Example()
             Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.share, null, tint = Hue.GREEN.ink()); Text("Lưu từ app khác", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Ic.share, null, tint = Hue.GREEN.ink()); Text("Lưu từ app khác", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
                 Text("Đang xem ở Zalo, Thư viện ảnh, Chrome hay app đọc PDF: bấm Chia sẻ, chọn Nhớ Nhanh, rồi bấm Lưu.")
             } }
             Text("Khi cần, app mới hỏi quyền micro để ghi âm và quyền thông báo để nhắc. Từ chối thì các phần khác vẫn dùng bình thường.", style = MaterialTheme.typography.bodyMedium, color = soft)
@@ -53,7 +53,7 @@ private fun Example() {
         }
     }
     Step(Ic.find, Hue.INDIGO, "2. Khi cần, gõ số serial", "Hoặc bất cứ từ nào còn nhớ, có dấu hay không dấu.") {
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary); Text("QX778899") }
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Ic.find, null, tint = MaterialTheme.colorScheme.primary); Text("QX778899") }
     }
     Step(Ic.done, Hue.GREEN, "3. App mở đúng ảnh, đúng trang PDF", "Chữ trong ảnh và PDF được đọc ngay trong máy, không gửi đi đâu.") {
         Row(Modifier.fillMaxWidth().border(1.dp, line, RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

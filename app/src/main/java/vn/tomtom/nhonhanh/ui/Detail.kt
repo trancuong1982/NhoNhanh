@@ -121,9 +121,9 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: B
         },
         bottomBar = {
             // Cùng nền với thanh bốn mục và thanh Lưu, để nội dung là phần nổi nhất.
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer) { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp, 8.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                 val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                val p = PaddingValues(6.dp)
+                val p = PaddingValues(8.dp)
                 if (trashed) {
                     Button({ scope.launch { repo.recover(id) } }, m) { Text("Khôi phục") }
                     OutlinedButton({ purge = true }, m) { Text("Xóa vĩnh viễn") }
@@ -151,7 +151,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: B
             Missing(app, id, intake)
             intake.count { it.state == Intake.WAITING }.let { if (it > 0) Text("Đang chép $it tệp vào máy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (copy != null && !trashed) Notice("Có phần đang sửa chưa lưu.", action = "Sửa tiếp") { change() }
-            if (n.temp && !trashed) Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(14.dp), Arrangement.spacedBy(10.dp)) {
+            if (n.temp && !trashed) Panel(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
                 Text("Lưu tạm đến khi hoàn thành", fontWeight = FontWeight.SemiBold)
                 Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                     // ending: bấm dồn cũng chỉ hoàn thành và rời màn đúng một lần.
@@ -171,7 +171,7 @@ fun Detail(app: App, id: String, go: (String) -> Unit, back: () -> Unit, plan: B
                         val on = l.startsWith(Checks.ON)
                         if (on || l.startsWith(Checks.OFF)) Row(
                             Modifier.fillMaxWidth().clickable(enabled = !trashed, role = Role.Checkbox) { scope.launch { repo.toggleCheck(id, i) } }.heightIn(min = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically) { Checkbox(on, null, Modifier.padding(horizontal = 10.dp)); Text(l.drop(2)) }
+                            verticalAlignment = Alignment.CenterVertically) { Checkbox(on, null, Modifier.padding(horizontal = 12.dp)); Text(l.drop(2)) }
                         else if (l.isNotBlank()) Text(l, Modifier.padding(8.dp, 4.dp))
                     }
                 } else SelectionContainer { Text(n.body, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge) }
@@ -224,7 +224,7 @@ private fun FileRow(app: App, a: Attachment) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     Panel(Modifier.fillMaxWidth().clickable { scope.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }) {
-        Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Thumb(app, null, iconOf(a), Modifier.size(52.dp), hueOf(a))
             Column(Modifier.weight(1f)) {
                 Text(a.name, fontWeight = FontWeight.Medium)
@@ -406,7 +406,7 @@ private fun ShareDialog(f: Full, close: () -> Unit, ok: (String, List<Attachment
     AlertDialog(onDismissRequest = close, title = { Text("Chọn nội dung chia sẻ") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             @Composable fun line(on: Boolean, label: String, set: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Checkbox) { set(!on) }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(on, null, Modifier.padding(end = 10.dp)); Text(label, maxLines = 4)
+                Checkbox(on, null, Modifier.padding(end = 12.dp)); Text(label, maxLines = 4)
             }
             if (full.isNotEmpty()) line(text, full.take(200)) { text = it }
             f.files.forEach { a -> line(pick[a.id] == true, "${a.name} (${bytes(a.size)})") { pick[a.id] = it } }
@@ -525,7 +525,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp, 4.dp), Arrangement.spacedBy(8.dp)) {
                 listOf("Bản gốc", "Chữ máy đọc", "Chữ đã sửa").forEachIndexed { i, l ->
-                    FilterChip(tab == i, { tab = i }, { Text(l) }, colors = FilterChipDefaults.filterChipColors(labelColor = Color.White))
+                    androidx.compose.material3.FilterChip(tab == i, { tab = i }, { Text(l) }, colors = FilterChipDefaults.filterChipColors(labelColor = Color.White), shape = RoundedCornerShape(12.dp))
                 }
             }
         }
@@ -542,7 +542,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             LaunchedEffect(Unit) { if (s.isEmpty()) runCatching { focus.requestFocus() } }
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(s, { seek = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Từ cần tìm", maxLines = 1) },
+                OutlinedTextField(s, { seek = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text("Từ cần tìm", maxLines = 1) },
                     colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface))
                 val k = spots.indexOf(pager.currentPage)
                 fun to(d: Int) { if (spots.isNotEmpty()) scope.launch { pager.scrollToPage(spots[Math.floorMod((if (k < 0) 0 else k) + d, spots.size)]) } }
@@ -551,7 +551,7 @@ fun Viewer(app: App, id: String, fileId: String, page: Int, startTab: Int, q: St
             }
             if (s.isNotBlank()) {
                 val lack = pieces.any { p -> p.state != PageState.DONE && sheets.any { it.a.id == p.attachmentId && it.page == p.page } }
-                Text((if (spots.isEmpty()) "Không thấy trong phần đã đọc" else "Có ở ${spots.size} ${if (first?.isPdf == true) "trang" else "ảnh"}") + if (lack) ". Còn trang chưa đọc xong." else "", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White)
+                Text((if (spots.isEmpty()) "Không thấy trong phần đã đọc" else "Có ở ${spots.size} ${if (first?.isPdf == true) "trang" else "ảnh"}") + if (lack) ". Còn trang chưa đọc xong." else "", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White)
             }
           }
         }

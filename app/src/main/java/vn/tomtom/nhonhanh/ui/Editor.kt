@@ -300,15 +300,15 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
                     if (pending > 0) Text(if (waiting) "Đã lưu chữ, đang chép nốt $pending tệp. Đừng đóng app." else "Đang chép ${intake.size - pending}/${intake.size} tệp", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     error?.let { Text(it, Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive }, color = MaterialTheme.colorScheme.error) }
                     if (saving && slow && !waiting) Text("Máy đang ghi chậm. Nội dung đã được giữ" + if (shared) "." else ", có thể quay lại, lưu xong app sẽ báo.", Modifier.padding(bottom = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(12.dp)) {
                         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
                         val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp)
-                        if (isNew) FilledTonalButton({ saveAndRemind() }, m, enabled = loaded && !lock, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                        if (isNew) FilledTonalButton({ saveAndRemind() }, m, enabled = loaded && !lock, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             // Chữ rất lớn thì nhường chỗ của hình chuông cho chữ.
                             if (!big) { Icon(Ic.bell, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
                             Text("Lưu & nhắc", style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
-                        Button({ save() }, m.semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                        Button({ save() }, m.semantics { liveRegion = LiveRegionMode.Polite }, enabled = loaded && !lock, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             Text(if (saving) "Đang lưu…" else "Lưu", style = MaterialTheme.typography.titleMedium)
                         }
                     }
@@ -330,12 +330,12 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             } } }
             // Một ảnh thì xem to, nhiều ảnh thì xếp hàng. Mỗi tệp tự nói đang chép, đang đọc chữ hay đã xong.
             val side = if (looks.size == 1 && coming.isEmpty() && !looks[0].let { !it.isImage && !it.isPdf }) 160.dp else 112.dp
-            if (looks.isNotEmpty() || coming.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+            if (looks.isNotEmpty() || coming.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
                 looks.forEach { a ->
                     Column(Modifier.width(side), Arrangement.spacedBy(2.dp)) {
                         Box {
                             Thumb(app, a, iconOf(a), Modifier.size(side).clickable(onClickLabel = "Xem thử") { focusing.clearFocus(); if (a.isImage || a.isPdf) peek = a.id else ui.launch { runCatching { openFile(app, ctx, a) }.onFailure { toast(ctx, "Không mở được tệp") } } }.semantics { contentDescription = "Xem ${a.name}" })
-                            FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(6.dp), enabled = !lock) {
+                            FilledTonalIconButton({ app.scope.launch { repo.detach(a) } }, Modifier.align(Alignment.TopEnd).size(48.dp).padding(8.dp), enabled = !lock) {
                                 Icon(Ic.close, "Bỏ tệp ${a.name}", Modifier.size(18.dp))
                             }
                         }
@@ -465,8 +465,8 @@ fun Missing(app: App, noteId: String, intake: List<Intake>) {
     var drop by remember { mutableStateOf(false) }
     if (drop) Confirm("Bỏ ${failed.size} tệp thiếu?", "Ghi nhớ sẽ chỉ còn ${intake.size - failed.size} trên ${intake.size} tệp và không nhắc về phần thiếu nữa.", "Bỏ ${failed.size} tệp", { drop = false }) { drop = false; app.scope.launch { app.repo.giveUp(noteId) } }
     val done = intake.count { it.state == Intake.DONE }
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text((if (done == 0) "Chưa chép được tệp nào, " else "Đã lưu $done/${intake.size} tệp, ") + "${failed.size} tệp chưa hoàn tất", fontWeight = FontWeight.SemiBold)
             failed.take(10).forEach { i ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

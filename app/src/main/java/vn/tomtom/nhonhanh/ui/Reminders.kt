@@ -63,7 +63,7 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
     var later by remember { mutableStateOf<Full?>(null) }
     later?.let { f -> LaterDialog(app, f) { later = null } }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
-        Title("Nhắc lại", Modifier.padding(top = 14.dp))
+        Title("Nhắc lại", Modifier.padding(top = 16.dp))
         /** Hủy nhắc ngay, có Hoàn tác trả lại đúng lịch cũ. */
         fun stop(f: Full) { val old = f.reminder!!.plan; app.scope.launch { app.repo.remind(f.note.id, null) }; say(Say("Đã hủy nhắc", "Hoàn tác" to { app.scope.launch { app.repo.remind(f.note.id, old) } })) }
         NotifyBanner(app)
@@ -75,11 +75,11 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
             Panel {
                 Row2(app, f, dots(if (f.note.temp) "Cần hoàn thành" else "Đến giờ xem lại", moment(f.reminder!!.dueAt!!)), Modifier.clickable { go("note:${f.note.id}") })
                 if (f.note.temp) Todo("Nhắc sau", { finishNote(app, ctx, f.note.id, go, say) }, { later = f }, "Đã xem" to { scope.launch { app.remind.seen(f.note.id) }; Unit }, "Đổi lịch" to { plan = f }, "Hủy nhắc" to { stop(f) }, KEEP to { keepNote(app, ctx, f.note.id, go, say); Unit })
-                else { Row(Modifier.padding(start = 14.dp, end = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                else { Row(Modifier.padding(start = 16.dp, end = 16.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                     Button({ scope.launch { app.remind.seen(f.note.id) } }, Modifier.weight(1f).fillMaxHeight()) { Text("Đã xem") }
                     FilledTonalButton({ later = f }, Modifier.weight(1f).fillMaxHeight()) { Text("Nhắc sau") }
                 }
-                Row(Modifier.padding(horizontal = 6.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } } }
+                Row(Modifier.padding(horizontal = 8.dp)) { TextButton({ plan = f }) { Text("Đổi lịch") }; TextButton({ stop(f) }) { Text("Hủy nhắc") } } }
             }
         }
         // Đã xem hay hết lượt nhắc không có nghĩa là đã xong: ghi nhớ tạm nằm lại đây cho tới khi người dùng xác nhận.
@@ -104,7 +104,7 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
                 }
             }
         } }
-        if (due.isEmpty() && soon.isEmpty() && todo.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.AMBER)
+        if (due.isEmpty() && soon.isEmpty() && todo.isEmpty() && ends.isEmpty()) Empty("Chưa có lời nhắc", "Mở một ghi nhớ rồi bấm Nhắc lại để hẹn ngày xem lại.", Ic.bell, Hue.INDIGO)
         // Ghi nhớ cũ hiện trong app thôi, không gửi thông báo.
         val old = System.currentTimeMillis() - 90 * 86_400_000L
         val cold = list.filter { (it.note.viewedAt ?: it.note.createdAt) < old && it.reminder == null && !it.note.temp }.sortedBy { it.note.viewedAt ?: it.note.createdAt }.take(5)
@@ -114,8 +114,8 @@ fun Due(app: App, go: (String) -> Unit, say: (Say) -> Unit) {
         hints.forEach { x -> key(x.key) {
             Panel {
                 Row2(app, x.full, "Hết hạn ${x.fact.value}" + (if (x.sure) "" else ", chưa xác nhận") + (if (x.day == null) ", cần kiểm lại năm" else ""), Modifier.clickable { go("note:${x.full.note.id}") })
-                lostText(x.spot)?.let { Text(it, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
-                Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+                lostText(x.spot)?.let { Text(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium) }
+                Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
                     val m = Modifier.weight(1f).fillMaxHeight()
                     if (x.day != null) Button({ if (x.fit) ending = x else checking = x }, m) { Text("Tạo nhắc") } else Button({ go("note:${x.full.note.id}") }, m) { Text("Kiểm lại") }
                     FilledTonalButton({ app.prefs.skip(x.key) }, m) { Text("Bỏ qua") }
@@ -135,11 +135,11 @@ const val KEEP = "Giữ ghi nhớ & tắt nhắc"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Todo(second: String, done: () -> Unit, next: () -> Unit, vararg more: Pair<String, () -> Unit>) {
-    Row(Modifier.padding(horizontal = 14.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
         Button(done, Modifier.weight(1f).fillMaxHeight()) { Text("Đã hoàn thành", textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
         FilledTonalButton(next, Modifier.weight(1f).fillMaxHeight()) { Text(second, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
     }
-    FlowRow(Modifier.padding(horizontal = 6.dp)) { more.forEach { (l, f) -> TextButton(f) { Text(l) } } }
+    FlowRow(Modifier.padding(horizontal = 8.dp)) { more.forEach { (l, f) -> TextButton(f) { Text(l) } } }
 }
 
 fun whenText(p: Plan) = (p.next?.let { moment(it) } ?: "Đã nhắc xong") + if (p.repeat != Repeat.NONE) ", lặp " + p.repeat.label.lowercase() else ""

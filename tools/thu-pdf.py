@@ -28,7 +28,7 @@ while not find("hoa_don_3.pdf"):
     if time.time() - d > 180: shot("loi"); raise SystemExit(f"LOI: chưa đọc xong trang 2: {texts()}")
     time.sleep(5); tim(SE[2])
 time.sleep(5); tim(SE[0]); l = texts(); shot("pdf-ket-qua"); print("KQ tìm", SE[0], l, flush=True)
-assert "hoa_don_1.pdf" in l and "hoa_don_2.pdf" not in l, l; assert "1 kết quả khớp đủ, 1 chỉ trùng một phần" in l and "Chỉ trùng một phần số, mã" in l, l; assert l.index("hoa_don_1.pdf") < l.index("hoa_don_3.pdf"), l
+assert "hoa_don_1.pdf" in l and "hoa_don_2.pdf" not in l, l; assert "1 khớp đủ · 1 trùng một phần" in l and "Chỉ trùng một phần số, mã" in l, l; assert l.index("hoa_don_1.pdf") < l.index("hoa_don_3.pdf"), l
 tap("hoa_don_1.pdf"); wait("Trang 2 trên 3"); time.sleep(1); shot("pdf-dung-trang"); say("tìm đúng serial: hóa đơn 1 khớp đủ đứng đầu, hóa đơn 3 có nhãn trùng một phần, hóa đơn 2 không lẫn vào; mở đúng trang 2")
 tim(SE[1]); tap("hoa_don_2.pdf"); wait("Trang 2 trên 3"); say("serial gần giống mở đúng tệp của nó, đúng trang 2")
 khong_dung(); adb("uninstall", P); print("PDF: TAT CA DAT")

@@ -145,7 +145,7 @@ object Widgets {
         setTextViewText(R.id.w_date, SimpleDateFormat(if (due && width >= 250) "dd/MM HH:mm" else "dd/MM", Locale.US).format(Date(t)))
         val sp = if (f.big) 17f else 14f
         setTextViewTextSize(R.id.w_text, TypedValue.COMPLEX_UNIT_SP, sp); setTextViewTextSize(R.id.w_date, TypedValue.COMPLEX_UNIT_SP, sp - 2)
-        if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) Color.WHITE else INK); setTextColor(R.id.w_date, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }
+        if (f.theme != 0) { val d = f.theme == 2; setTextColor(R.id.w_text, if (d) SNOW else INK); setTextColor(R.id.w_date, if (d) 0xFFA7B2C4.toInt() else 0xFF5C6880.toInt()) }
         // Khóa bằng id ghi nhớ, không bằng vị trí trong danh sách.
         setOnClickPendingIntent(R.id.w_row, go(app, id, "nhac/${x.note.id}"))
     }
@@ -154,8 +154,9 @@ object Widgets {
         if (f.theme == 0) return
         val d = f.theme == 2
         v.setInt(R.id.w_root, "setBackgroundResource", if (d) R.drawable.w_bg_dark else R.drawable.w_bg_light)
-        if (v.layoutId == R.layout.w_list) { v.setTextColor(R.id.w_title, if (d) Color.WHITE else INK); v.setTextColor(R.id.w_empty, if (d) 0xFFA5A7B8.toInt() else 0xFF5D5F6E.toInt()) }
+        if (v.layoutId == R.layout.w_list) { v.setTextColor(R.id.w_title, if (d) SNOW else INK); v.setTextColor(R.id.w_empty, if (d) 0xFFA7B2C4.toInt() else 0xFF5C6880.toInt()) }
     }
     private const val WEEK = 7 * 86_400_000L
-    private const val INK = 0xFF14151C.toInt()
+    private const val SNOW = 0xFFF1F4F9.toInt()
+    private const val INK = 0xFF15243A.toInt()
 }

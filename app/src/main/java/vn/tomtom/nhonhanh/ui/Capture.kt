@@ -86,7 +86,7 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
                 else -> {
                     val on = mine && s.phase == RecPhase.RECORDING
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (on) { Box(Modifier.size(14.dp).background(MaterialTheme.colorScheme.error, CircleShape)); Spacer(Modifier.width(10.dp)) }
+                        if (on) { Box(Modifier.size(16.dp).background(MaterialTheme.colorScheme.error, CircleShape)); Spacer(Modifier.width(12.dp)) }
                         Text(when { on -> "Đang ghi âm"; mine && s.phase == RecPhase.PAUSED -> "Đã tạm dừng"; mine && s.phase == RecPhase.SAVING -> "Đang lưu bản ghi"; else -> "Đang mở micro" },
                             style = MaterialTheme.typography.titleMedium, color = if (on) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                     }
@@ -101,12 +101,12 @@ fun RecordScreen(app: App, id: String, done: () -> Unit, back: () -> Unit) {
         if (live) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
             val m = Modifier.weight(1f).heightIn(min = 60.dp)
             val on = s.phase == RecPhase.RECORDING
-            FilledTonalButton({ RecordService.send(ctx, if (on) RecordService.PAUSE else RecordService.RESUME, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp)) {
-                Icon(if (on) Ic.pause else Ic.mic, null); Spacer(Modifier.width(6.dp)); Text(if (on) "Tạm dừng" else "Ghi tiếp")
+            FilledTonalButton({ RecordService.send(ctx, if (on) RecordService.PAUSE else RecordService.RESUME, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(12.dp)) {
+                Icon(if (on) Ic.pause else Ic.mic, null); Spacer(Modifier.width(8.dp)); Text(if (on) "Tạm dừng" else "Ghi tiếp")
             }
-            Button({ RecordService.send(ctx, RecordService.STOP, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(14.dp),
+            Button({ RecordService.send(ctx, RecordService.STOP, id) }, m, enabled = s.phase != RecPhase.SAVING, shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) {
-                Icon(Ic.stop, null); Spacer(Modifier.width(6.dp)); Text("Dừng")
+                Icon(Ic.stop, null); Spacer(Modifier.width(8.dp)); Text("Dừng")
             }
         }
     }

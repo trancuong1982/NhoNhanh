@@ -69,7 +69,7 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
         val last = app.backupJob.last; val old = last > 0 && System.currentTimeMillis() - last > 30 * 86_400_000L
         Panel { Line(Ic.cloud, if (last > 0 && !old) Hue.GREEN else Hue.AMBER, "Sao lưu và khôi phục", (if (last <= 0) "Chưa sao lưu lần nào. Mất máy là mất dữ liệu." else "Sao lưu gần nhất: ${moment(last)}." + if (old) " Đã hơn 30 ngày." else "") + " Tệp đã lưu chiếm ${bytes(used)}.", Modifier.clickable { go("backup") }) { Chevron() } }
         Head("Nhắc lại")
-        Panel { Line(Ic.bell, Hue.AMBER, "Thông báo nhắc", if (alerts) "Đang bật. Chạm để chỉnh âm báo, rung trong cài đặt máy." else "Đang tắt. Lời nhắc chỉ hiện trong app. Chạm để bật.", Modifier.clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Chevron() } }
+        Panel { Line(Ic.bell, Hue.INDIGO, "Thông báo nhắc", if (alerts) "Đang bật. Chạm để chỉnh âm báo, rung trong cài đặt máy." else "Đang tắt. Lời nhắc chỉ hiện trong app. Chạm để bật.", Modifier.clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)) } }) { Chevron() } }
         Head("Bảo mật")
         Panel { LockSettings(app) }
         Head("Cập nhật")
@@ -140,15 +140,15 @@ private fun Updating(app: App) {
 @Composable
 fun UpdateCard(n: Update.New) {
     val ctx = LocalContext.current
-    Surface(shape = RoundedCornerShape(16.dp), color = Hue.GREEN.solid, contentColor = Color.White) {
-        Column(Modifier.fillMaxWidth().background(Fresh).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.down, null, Modifier.size(28.dp))
                 Text("Có bản mới ${n.name}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Text(if (Update.trial) "Đây là bản thử. Bản tải về là bản chính, cài song song và không mang theo dữ liệu ở đây."
                 else "Trình duyệt sẽ tải tệp cài" + (if (n.size > 0) " (${bytes(n.size)})" else "") + ". Tải xong thì mở tệp để cài đè. Ghi nhớ giữ nguyên, không cần gỡ app.")
-            Button({ openLink(ctx, n.url) }, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF0E5C38))) { Text(if (Update.trial) "Tải bản chính" else "Cập nhật", fontWeight = FontWeight.Bold) }
+            Button({ openLink(ctx, n.url) }, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onPrimary, contentColor = MaterialTheme.colorScheme.primary)) { Text(if (Update.trial) "Tải bản chính" else "Cập nhật", fontWeight = FontWeight.Bold) }
         }
     }
 }

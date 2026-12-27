@@ -138,7 +138,7 @@ fun Main(app: App, open: MutableState<String?>) {
 @Composable
 private fun SayBar(x: Say, m: Modifier, done: () -> Unit) {
     LaunchedEffect(x) { delay(8000); done() }
-    Snackbar(m.padding(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp), actionOnNewLine = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f, action = {
+    Snackbar(m.padding(12.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), actionOnNewLine = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f, action = {
         Row { x.acts.forEach { (l, f) -> TextButton({ done(); f() }) { Text(l, color = MaterialTheme.colorScheme.inversePrimary) } } }
     }) { Text(x.text) }
 }
@@ -151,18 +151,21 @@ private fun Tabs(at: String, dao: NoteDao, open: (String) -> Unit) {
     val due by remember { dao.dueCount() }.collectAsState(0)
     /** Chấm nhỏ khi có ghi nhớ đến hạn. Số cụ thể nằm ở Cần xử lý và màn Nhắc lại. */
     @Composable fun Dot(k: String, body: @Composable () -> Unit) = Box { body(); if (k == "due" && due > 0) Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(MaterialTheme.colorScheme.error, CircleShape)) }
-    val l = listOf(Triple("home", if (at == "home") Ic.homeOn else Ic.home, "Tổng quan"), Triple("lib", if (at == "lib") Ic.libOn else Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", if (at == "due") Ic.bell else Ic.bellOff, "Nhắc lại"))
+    val l = listOf(Triple("home", Ic.home, "Tổng quan"), Triple("lib", Ic.lib, "Thư viện"), Triple("find", Ic.find, "Tìm kiếm"), Triple("due", Ic.bell, "Nhắc lại"))
     if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.15f) {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Dot(k) { Icon(i, null) } }, label = { Text(t, maxLines = 1, softWrap = false) }) } }
+        val tint = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.primary, selectedTextColor = MaterialTheme.colorScheme.primary, indicatorColor = MaterialTheme.colorScheme.secondaryContainer)
+        Column { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) { l.forEach { (k, i, t) -> NavigationBarItem(at == k, { open(k) }, { Dot(k) { Icon(i, null) } }, label = { Text(t, fontWeight = if (at == k) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false) }, colors = tint) } }
+        }
         return
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxWidth().windowInsetsPadding(NavigationBarDefaults.windowInsets).height(IntrinsicSize.Min).selectableGroup()) {
             l.forEach { (k, i, t) ->
                 val on = at == k
-                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
-                    Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Box(Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) { Dot(k) { Icon(i, null, Modifier.size(24.dp), tint = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant) } } }
-                    Text(t, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f).fillMaxHeight().selectable(on, role = Role.Tab) { open(k) }.padding(horizontal = 8.dp, vertical = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
+                    Surface(shape = CircleShape, color = if (on) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent) { Box(Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) { Dot(k) { Icon(i, null, Modifier.size(24.dp), tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) } } }
+                    Text(t, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp), fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -188,7 +191,7 @@ private fun Unread(app: App, go: (String) -> Unit, back: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(16.dp, 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(list, { it.id }) { u ->
                 Panel(Modifier.clickable { go("note:${u.noteId}") }) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(u.name, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(when (u.textState) {

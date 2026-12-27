@@ -102,7 +102,7 @@ fun LockSettings(app: App) {
     Line(Ic.lock, Hue.PURPLE, "Khóa app", if (secure) "Mở bằng vân tay, khuôn mặt hoặc mã khóa của máy. Khi bật, widget và thông báo ẩn nội dung. Khóa này che giao diện, không mã hóa dữ liệu trong máy."
                 else "Máy chưa đặt khóa màn hình. Đặt khóa cho máy trước rồi mới bật được.",
         Modifier.toggleable(on, secure, androidx.compose.ui.semantics.Role.Switch) { app.lock.prompt()?.let { ask.launch(it) } ?: toast(ctx, "Hãy đặt khóa màn hình cho máy trước") }) { Switch(on, null, enabled = secure) }
-    if (on) FlowRow(Modifier.padding(start = 68.dp, end = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (on) FlowRow(Modifier.padding(start = 68.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(0L to "Khóa ngay", 60_000L to "Sau 1 phút", 300_000L to "Sau 5 phút").forEach { (v, l) -> FilterChip(grace == v, { grace = v; app.lock.grace = v }, { Text(l) }) }
     }
 }
@@ -262,7 +262,7 @@ fun BackupScreen(app: App, back: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Bar("Sao lưu và khôi phục", back)
         Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Tile(Ic.cloud, Hue.GREEN, 52.dp)
                 Text(if (app.backupJob.last > 0) "Lần sao lưu gần nhất: " + moment(app.backupJob.last) else "Chưa sao lưu lần nào", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
