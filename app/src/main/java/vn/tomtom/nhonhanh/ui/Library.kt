@@ -124,7 +124,8 @@ fun Library(app: App, start: String?, go: (String) -> Unit, create: () -> Unit, 
             }
         }
         if (place == "active" && sel.isEmpty()) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(16.dp, 4.dp)) {
-            listOf(false to "Ghi nhớ", true to "Hồ sơ").forEachIndexed { i, (k, l) -> SegmentedButton(folders == k, { folders = k }, SegmentedButtonDefaults.itemShape(i, 2, RoundedCornerShape(12.dp)), Modifier.heightIn(min = 48.dp)) { Text(l) } }
+            listOf(false to "Ghi nhớ", true to "Hồ sơ").forEachIndexed { i, (k, l) -> SegmentedButton(folders == k, { folders = k }, SegmentedButtonDefaults.itemShape(i, 2, RoundedCornerShape(12.dp)), Modifier.heightIn(min = 48.dp),
+                colors = SegmentedButtonDefaults.colors(inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) { Text(l) } }
         }
         if (folders && place == "active") { DossierList(app, go); return@Column }
         if (sel.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {

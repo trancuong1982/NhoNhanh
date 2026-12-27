@@ -26,7 +26,7 @@ val LIVE = setOf(RecPhase.RECORDING, RecPhase.PAUSED, RecPhase.SAVING)
 fun hueOfQuick(k: String) = when (k) { "cam", "pic" -> Hue.BLUE; "note" -> Hue.ORANGE; "talk" -> Hue.INDIGO; "rec" -> Hue.RED; "file" -> Hue.TEAL; else -> Hue.SLATE }
 fun quickOf(k: String): Pair<ImageVector, String> = when (k) {
     "cam" -> Ic.cam to "Chụp ảnh"; "pic" -> Ic.image to "Chọn ảnh"; "note" -> Ic.note to "Ghi chú"; "talk" -> Ic.mic to "Nói thành chữ"
-    "rec" -> Ic.audio to "Ghi âm"; "file" -> Ic.file to "Ảnh/tệp"; else -> Ic.paste to "Dán"
+    "rec" -> Ic.audio to "Ghi âm"; "file" -> Ic.doc to "Ảnh/tệp"; else -> Ic.paste to "Dán"
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -48,7 +48,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
     var choosing by remember { mutableStateOf(false) }
     if (choosing) PinDialog(app, collections) { choosing = false }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
         Column(Modifier.padding(top = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(end = 12.dp).size(36.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)), Alignment.Center) { Icon(Ic.bolt, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) }
@@ -63,7 +63,7 @@ fun Home(app: App, go: (String) -> Unit, tab: (String) -> Unit, create: (String)
                 }
             }
         }
-        BoxWithConstraints {
+        BoxWithConstraints(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
             // Bốn nút một hàng; màn hẹp hoặc chữ lớn thì tự thành hai hàng.
             val two = maxWidth / 4 / LocalDensity.current.fontScale < 66.dp
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

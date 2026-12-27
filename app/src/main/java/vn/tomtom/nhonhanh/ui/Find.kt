@@ -187,9 +187,11 @@ fun Find(app: App, go: (String) -> Unit) {
                                 x.snippet?.let { if (it != f.name && it !in name) Text(marked(it, x.marks), maxLines = 3, overflow = TextOverflow.Ellipsis) }
                                 if (x.part) Label(PART, Hue.RED) else if (now.near.isNotEmpty()) Label("Gần đúng", Hue.AMBER)
                                 // Nguồn khớp đứng đầu và đậm hơn: biết ngay chữ nằm trong ảnh, ở trang nào hay trong ghi chú.
+                                // Tên tệp đã là tên thẻ thì không nhắc lại ở dòng này.
+                                val at = x.where.removeSuffix(", $name").ifEmpty { kindOf(f) }
                                 Text(androidx.compose.ui.text.buildAnnotatedString {
-                                    append(dots(x.where.ifEmpty { kindOf(f) }, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null))
-                                    addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary), 0, x.where.ifEmpty { kindOf(f) }.length)
+                                    append(dots(at, day(f.note.createdAt), if (f.note.archived) "đã lưu trữ" else null))
+                                    addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary), 0, at.length)
                                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Box(Modifier.align(Alignment.CenterVertically)) { Chevron() }

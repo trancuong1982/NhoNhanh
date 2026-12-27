@@ -37,7 +37,7 @@ private val Light = scheme(lightColorScheme(), Indigo, Graphite)
 private val Dark = scheme(darkColorScheme(), Graphite, Indigo)
 
 // Bỏ giãn chữ mặc định: tiếng Việt có dấu đọc gọn và dễ hơn, nhất là trên phông của HONOR.
-private val Type = Typography().run { copy(
+private val Type = Typography().run { copy(headlineSmall = headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
     titleLarge = titleLarge.copy(letterSpacing = 0.sp), titleMedium = titleMedium.copy(letterSpacing = 0.sp), titleSmall = titleSmall.copy(letterSpacing = 0.sp),
     bodyLarge = bodyLarge.copy(letterSpacing = 0.sp), bodyMedium = bodyMedium.copy(letterSpacing = 0.sp), bodySmall = bodySmall.copy(letterSpacing = 0.sp),
     labelLarge = labelLarge.copy(letterSpacing = 0.sp), labelMedium = labelMedium.copy(letterSpacing = 0.sp), labelSmall = labelSmall.copy(letterSpacing = 0.sp)) }

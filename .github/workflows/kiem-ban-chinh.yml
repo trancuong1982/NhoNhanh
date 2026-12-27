@@ -108,6 +108,9 @@ jobs:
           - { ten: nang-cap-tu-060, lenh: 'python3 tools/thu-nang-cap.py ra/cu60.apk ra/1.apk' }
           - { ten: nang-cap-tu-061, lenh: 'python3 tools/thu-nang-cap.py ra/cu61.apk ra/1.apk' }
           - { ten: nang-cap-tu-062rc1, lenh: 'python3 tools/thu-nang-cap.py ra/cu62rc.apk ra/1.apk' }
+          - { ten: nang-cap-tu-062, lenh: 'python3 tools/thu-nang-cap.py ra/stable.apk ra/1.apk' }
+          - { ten: chup-mau, lenh: 'python3 tools/chup-mau.py ra/stable.apk ra/1.apk' }
+          - { ten: widget-tu-062, lenh: 'python3 tools/thu-widget.py ra/stable.apk ra/1.apk' }
           - { ten: kho-man, lenh: 'python3 tools/thu-man.py ra/1.apk' }
           - { ten: widget-tu-061, lenh: 'python3 tools/thu-widget.py ra/cu61.apk ra/1.apk' }
           - { ten: tim, lenh: 'python3 tools/thu-tim.py ra/1.apk' }
@@ -137,8 +140,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
-      - if: ${{ always() && contains(fromJSON('["chup-man", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim", "kho-man"]'), matrix.ten) }}
-        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'mh-*.png' 'loi.png' || true
+      - if: ${{ always() && contains(fromJSON('["chup-man", "chup-mau", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim", "kho-man"]'), matrix.ten) }}
+        run: python3 tools/anh-ra-log.py nnky 'c[0-9]-*.png' 'mau-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'mh-*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

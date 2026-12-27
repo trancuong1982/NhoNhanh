@@ -34,7 +34,7 @@ def bo(ban, apk, them):
         tim("QX778899"); shot(n("3-dang-go")); sh("input keyevent 4"); time.sleep(1.5); shot(n("4-ket-qua"))
         if not het: return
         tap("Bộ lọc"); wait("Xem kết quả"); shot(n("5-bo-loc")); home(); tap("Tìm kiếm"); time.sleep(1); sh("input keyevent 4"); time.sleep(1); shot(n("6-chua-go"))
-        home(); tap("Thư viện"); time.sleep(1.5); shot(n("7-thu-vien")); tap(TEP[0]); wait("Chia sẻ"); time.sleep(1); shot(n("8-chi-tiet"))
+        home(); tap("Thư viện"); time.sleep(1.5); shot(n("7-thu-vien")); scroll_to(TEP[0]); tap(TEP[0]); wait("Chia sẻ"); time.sleep(1); shot(n("8-chi-tiet"))
         home(); cai_dat(); time.sleep(1); shot(n("9-cai-dat")); home(); soan(); shot(n("a-soan"))
         home(); soan(); typ(0, "Nhac_thu"); sh("input keyevent 4"); time.sleep(1); tap("Lưu & nhắc"); time.sleep(2); shot(n("b-luu-nhac"))
     for toi in (0, 1): che(420, toi); man(f"412-{'toi' if toi else 'sang'}", them)

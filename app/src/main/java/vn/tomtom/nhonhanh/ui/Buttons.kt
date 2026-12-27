@@ -14,6 +14,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -34,7 +35,7 @@ fun FilledTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enable
 
 @Composable
 fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, shape: Shape = round, contentPadding: PaddingValues = ButtonDefaults.ContentPadding, content: @Composable RowScope.() -> Unit) =
-    androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, shape, contentPadding = contentPadding) { Mid(this, content) }
+    androidx.compose.material3.OutlinedButton(onClick, modifier, enabled, shape, ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest), border = edge(false), contentPadding = contentPadding) { Mid(this, content) }
 
 // Chip: nền thẻ, viền mảnh; đang chọn thì nền nhấn và viền indigo để không chỉ dựa vào màu nền.
 @Composable private fun edge(on: Boolean) = BorderStroke(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
@@ -45,8 +46,13 @@ fun FilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> 
         colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, labelColor = MaterialTheme.colorScheme.onSurfaceVariant), border = edge(selected))
 
 @Composable
-fun AssistChip(onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, leadingIcon: @Composable (() -> Unit)? = null) =
-    androidx.compose.material3.AssistChip(onClick, label, modifier.heightIn(min = 40.dp), enabled, leadingIcon, shape = round, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest), border = edge(false))
+fun AssistChip(onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, leadingIcon: @Composable (() -> Unit)? = null, trailingIcon: @Composable (() -> Unit)? = null) =
+    androidx.compose.material3.AssistChip(onClick, label, modifier.heightIn(min = 40.dp), enabled, leadingIcon, trailingIcon, shape = round, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest), border = edge(false))
+
+@Composable
+fun SuggestionChip(onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: @Composable (() -> Unit)? = null) =
+    androidx.compose.material3.SuggestionChip(onClick, label, modifier.heightIn(min = 40.dp), enabled, icon, shape = round,
+        colors = SuggestionChipDefaults.suggestionChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest, labelColor = MaterialTheme.colorScheme.onSurface), border = edge(false))
 
 @Composable
 fun InputChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, trailingIcon: @Composable (() -> Unit)? = null) =
