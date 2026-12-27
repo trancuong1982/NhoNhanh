@@ -76,6 +76,8 @@ jobs:
           gh release download v0.6.0 -p '*.apk' -O cu60.apk
           echo "962e1682aa691e3ac0b826c8f2479d8753f569c93834d3555a430eceb9749f9e  cu60.apk" | sha256sum -c
           # Các bản đã công khai trước đó.
+          gh release download v0.6.2-rc1 -p '*.apk' -O cu62rc.apk
+          echo "77f456770af2bc2ce81a03cbfef95b41fb8b646610ab2e10eac05189ae394ffe  cu62rc.apk" | sha256sum -c
           gh release download v0.6.1 -p '*.apk' -O cu61.apk
           echo "34e833b804ab0b634db76dcc321606f326433aa4dc6da684123d1aa27781a57a  cu61.apk" | sha256sum -c
           gh release download v0.4.2 -p '*.apk' -O cu42.apk
@@ -105,6 +107,7 @@ jobs:
           - { ten: tam, lenh: 'python3 tools/thu-tam.py ra/curc3.apk ra/1.apk' }
           - { ten: nang-cap-tu-060, lenh: 'python3 tools/thu-nang-cap.py ra/cu60.apk ra/1.apk' }
           - { ten: nang-cap-tu-061, lenh: 'python3 tools/thu-nang-cap.py ra/cu61.apk ra/1.apk' }
+          - { ten: nang-cap-tu-062rc1, lenh: 'python3 tools/thu-nang-cap.py ra/cu62rc.apk ra/1.apk' }
           - { ten: kho-man, lenh: 'python3 tools/thu-man.py ra/1.apk' }
           - { ten: widget-tu-061, lenh: 'python3 tools/thu-widget.py ra/cu61.apk ra/1.apk' }
           - { ten: tim, lenh: 'python3 tools/thu-tim.py ra/1.apk' }
