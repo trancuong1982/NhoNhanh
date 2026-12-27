@@ -1,6 +1,6 @@
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
-**Bản ứng viên để nghiệm thu, chưa phải bản chính thức. Mới so với 0.6.2, chỉ đổi giao diện**
+**Mới so với 0.6.2, chỉ đổi giao diện**
 
 - Bảng màu mới: chế độ sáng Indigo Clean, chế độ tối Graphite Pro. Hai chế độ cùng bố cục, chỉ khác màu.
 - Bộ icon nét mảnh đồng nhất. Ghi chú cam, ảnh xanh dương, tài liệu xanh ngọc, ghi âm đỏ hồng, tìm và nhắc indigo.
@@ -13,7 +13,7 @@ Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy tron
 
 **Cài đặt**
 
-- Đang dùng 0.4.0, 0.4.2, 0.5.0, 0.6.0, 0.6.1, 0.6.2 hoặc một bản thử 0.6.0-rc, 0.6.2-rc1, 0.6.3-rc1: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
+- Đang dùng 0.4.0, 0.4.2, 0.5.0, 0.6.0, 0.6.1, 0.6.2 hoặc một bản thử 0.6.0-rc, 0.6.2-rc1, 0.6.3-rc1, 0.6.3-rc2: sao lưu trước, rồi mở tệp APK để cài đè. Dữ liệu, bốn nút ghi nhanh và lựa chọn cũ giữ nguyên.
 - Tệp sao lưu làm từ bản này không mở được ở 0.5.0 trở về trước. Android cũng không cho cài lùi nếu không gỡ app, vì vậy hãy giữ tệp sao lưu làm từ bản đang dùng.
 - Bản chính là app riêng, cài song song với bản thử, không cài đè lên bản thử.
 
