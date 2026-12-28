@@ -86,7 +86,10 @@ fun rememberPicker(many: Boolean = true, got: (List<Uri>) -> Unit): Picker {
 @Composable
 fun PickNote(p: Picker, enabled: Boolean = true, also: Opening? = null) {
     val s = maxOf(p.opening.step, also?.step ?: Opening.Step.NONE)
-    if (s != Opening.Step.NONE) Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    // Máy mở nhanh thì không chớp dòng này lên rồi tắt ngay: chỉ hiện khi đã chờ quá một phần tư giây.
+    val busy = s != Opening.Step.NONE; var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (busy) delay(250); shown = busy }
+    if (busy && shown) Row(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Text(if (s == Opening.Step.WAIT) "Đang mở nơi chọn…" else "Máy mở nơi chọn hơi lâu, đợi thêm một chút.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
