@@ -1,15 +1,12 @@
 Nhớ Nhanh: lưu trong vài giây, tìm lại bất cứ lúc nào. Chạy trong máy, không quảng cáo, không đăng nhập.
 
-**Mới so với 0.6.2, chỉ đổi giao diện**
+**Bản ứng viên để nghiệm thu, chưa phải bản chính thức. Mới so với 0.6.3**
 
-- Bảng màu mới: chế độ sáng Indigo Clean, chế độ tối Graphite Pro. Hai chế độ cùng bố cục, chỉ khác màu.
-- Bộ icon nét mảnh đồng nhất. Ghi chú cam, ảnh xanh dương, tài liệu xanh ngọc, ghi âm đỏ hồng, tìm và nhắc indigo.
-- Icon ngoài màn hình chính là tia sét trắng nền indigo, giống logo trong app.
-- Chi tiết PDF ghi Đọc tiếp trang số mấy, thay cho Đang xem trang.
-- Tổng quan: mỗi ghi nhớ một thẻ; mục Cần xử lý có nền nhấn riêng.
-- Tìm kiếm: ô tìm, nút lọc và thẻ kết quả gọn hơn; dòng nguồn không lặp lại tên tệp. Ví dụ chạm thử ghi rõ chỉ ra kết quả khi đã lưu dữ liệu.
-- Nút, thẻ, nút lọc, hộp thoại và thông báo cùng một kiểu ở mọi màn. Năm widget chỉ đổi màu và icon.
-- Cách tìm, đọc chữ, nhắc việc, sao lưu, khóa app và dữ liệu không đổi.
+- Bấm Thêm tệp hoặc Chọn ảnh là app báo ngay đang mở nơi chọn. Trước đây máy mở chậm thì màn hình đứng im, trông như treo.
+- Mở nơi chọn mà không lấy được tệp thì có nút Thử cách khác, đi qua app quản lý tệp của máy.
+- Một tệp không tải về được (ví dụ nằm trên mây) không còn giữ chân các tệp khác. Quá 90 giây không phản hồi thì app báo để chọn lại.
+- Chạm dòng số phiên bản ở cuối Cài đặt cũng kiểm tra được bản mới. Đã bỏ mục Mở trang tải.
+- Dữ liệu, tìm kiếm, nhắc việc, sao lưu, khóa app và widget không đổi.
 
 **Cài đặt**
 

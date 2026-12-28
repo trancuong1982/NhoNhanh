@@ -170,7 +170,8 @@ class App : Application() {
         scope.launch { runCatching { db.invalidationTracker.addObserver(watch) } }
         scope.launch {
             runCatching { remind.syncAll() }
-            runCatching { repo.copyWaiting() }
+            // Tệp cũ bị kẹt không được giữ chân việc đưa bản ghi âm về và đọc chữ.
+            val rest = launch { runCatching { repo.copyWaiting() } }; withTimeoutOrNull(10_000) { rest.join() }
             runCatching { RecordService.recover(this@App) }
             read()
             runCatching { repo.freshenIndex() }

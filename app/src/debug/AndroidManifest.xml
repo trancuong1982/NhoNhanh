@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chỉ bản debug: cho bài thử nhìn thấy nơi chứa tệp giả nằm trong gói thử. Không có trong bản phát hành. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><provider android:authorities="vn.tomtom.nhonhanh.nguontreo" /></queries>
+</manifest>

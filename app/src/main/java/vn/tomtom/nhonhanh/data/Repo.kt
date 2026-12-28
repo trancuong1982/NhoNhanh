@@ -1,12 +1,15 @@
 package vn.tomtom.nhonhanh.data
 
 import android.net.Uri
+import android.os.CancellationSignal
 import androidx.room.withTransaction
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import vn.tomtom.nhonhanh.core.*
 import vn.tomtom.nhonhanh.core.Text
 import java.io.File
@@ -188,7 +191,9 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
     suspend fun receive(noteId: String, uris: List<Uri>, source: String = "", title: String = "", body: String = "") {
         val rows = record(noteId, uris, source, title, body)
         // Tên và kích thước để người dùng biết đang thiếu tệp nào. Lỗi ở đây không ảnh hưởng sổ.
-        withContext(Dispatchers.IO) { rows.forEach { i -> files.info(Uri.parse(i.uri))?.let { dao.nameIntake(i.id, it.first, it.second) } } }
+        // Chạy riêng và chỉ đợi một chút: nơi chứa tệp không trả lời thì vẫn chép tiếp, không đứng ở bước hỏi tên.
+        val names = copies.launch { rows.forEach { i -> runCatching { files.info(Uri.parse(i.uri))?.let { dao.nameIntake(i.id, it.first, it.second) } } } }
+        withTimeoutOrNull(2000) { names.join() }
     }
 
     private suspend fun record(noteId: String, uris: List<Uri>, source: String, title: String, body: String) = db.withTransaction {
@@ -197,32 +202,72 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
         uris.mapIndexed { i, u -> Intake(uid(), noteId, u.toString(), null, from + i, createdAt = now()) }.also { dao.addIntake(it) }
     }
 
-    private val intakeLock = Mutex()
+    /** Việc chép chạy ở đây, không thuộc về màn hình hay lần gọi nào, nên một tệp kẹt không giữ chân ai. */
+    private val copies = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val copying = ConcurrentHashMap<String, Deferred<Boolean>>()
+    private val turn = Mutex()
+    /** Im lặng quá mức này thì nhường lượt cho tệp sau, vẫn chép tiếp ở phía sau. */
+    var quietMs = 5_000L
+    /** Im lặng quá mức này thì coi là không chép được, để người dùng chọn lại. */
+    var stallMs = 90_000L
+    private fun mono() = System.nanoTime() / 1_000_000
 
     /**
      * Bước 2: chép từng tệp đang chờ. Cũng được gọi lúc mở app để làm nốt phiên bị ngắt.
      * Tệp vào ghi nhớ và dòng sổ của nó đổi sang done trong MỘT giao dịch, nên chạy lại không sinh bản trùng.
+     * Bình thường chép lần lượt để giữ đúng thứ tự đã chọn; chỉ khi một nguồn không phản hồi thì tệp sau mới đi trước.
      */
-    suspend fun copyWaiting() = intakeLock.withLock {
-        withContext(Dispatchers.IO) {
-            var any = false
-            for (id in dao.waitingIntake()) {
-                val from = dao.intake(id)?.uri ?: continue
-                val e = runCatching { any = put(id, files.read(Uri.parse(from))) || any }.exceptionOrNull() ?: continue
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                dao.markIntake(id, Intake.FAILED, (e as? java.io.IOException)?.message?.takeIf { it.any { c -> c.code > 127 } } ?: "Chưa chép được, app gửi không cho đọc nữa")
+    suspend fun copyWaiting() {
+        val mine = turn.withLock {
+            dao.waitingIntake().map { id ->
+                copying[id] ?: run {
+                    val beat = AtomicLong(mono())
+                    val j = copies.async(start = CoroutineStart.LAZY) { copyOne(id, beat) }
+                    copying[id] = j; j.invokeOnCompletion { copying.remove(id, j) }; j.start()
+                    while (withTimeoutOrNull(250) { j.join(); true } == null) if (mono() - beat.get() > quietMs) break
+                    j
+                }
             }
-            if (any) onFiles()
+        }
+        // Tệp đã vào thì đọc chữ ngay, không đợi tệp còn kẹt.
+        val (done, late) = mine.partition { it.isCompleted }
+        if (done.count { it.await() } > 0) onFiles()
+        if (late.count { it.await() } > 0) onFiles()
+    }
+
+    private suspend fun copyOne(id: String, beat: AtomicLong): Boolean {
+        val from = dao.intake(id)?.takeIf { it.state == Intake.WAITING }?.uri ?: return false
+        return try { put(id, fetch(Uri.parse(from), beat)) } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            dao.markIntake(id, Intake.FAILED, (e as? java.io.IOException)?.message?.takeIf { it.any { c -> c.code > 127 } } ?: "Chưa chép được, app gửi không cho đọc nữa")
+            false
         }
     }
 
+    /** Đọc tệp từ nơi khác nhưng không chờ vô hạn. Nguồn có thể kẹt trong lời gọi hệ thống không ngắt được, nên bỏ lại luồng đó và đi tiếp. */
+    private suspend fun fetch(uri: Uri, beat: AtomicLong): Imported {
+        val end = AtomicInteger(); val stop = CancellationSignal()
+        val r = copies.async {
+            val i = files.read(uri, stop) { beat.set(mono()) }
+            if (!end.compareAndSet(0, 1)) { i.tmp.delete(); throw java.io.IOException(DEAD) }
+            i
+        }
+        while (true) {
+            if (withTimeoutOrNull(500) { r.join(); true } != null) return r.await()
+            if (mono() - beat.get() > stallMs && end.compareAndSet(0, 2)) { runCatching { stop.cancel() }; throw java.io.IOException(DEAD) }
+        }
+    }
+
+    /** Hỏi tên tệp, không đợi quá hai giây. */
+    private suspend fun nameOf(uri: Uri): String? { val j = copies.async { files.info(uri)?.first }; return withTimeoutOrNull(2000) { j.await() } }
+
     /** Chọn lại đúng một tệp thiếu. Các dòng khác giữ nguyên. */
-    suspend fun refill(intake: String, uri: Uri) { dao.refillIntake(intake, uri.toString(), withContext(Dispatchers.IO) { files.info(uri) }?.first); copyWaiting() }
+    suspend fun refill(intake: String, uri: Uri) { dao.refillIntake(intake, uri.toString(), nameOf(uri)); copyWaiting() }
 
     /** Chọn lại nhiều tệp: khớp theo tên trước, còn lại theo thứ tự. Chọn thiếu thì phần chưa chọn vẫn nằm trong danh sách thiếu. */
     suspend fun refillMany(noteId: String, uris: List<Uri>) {
         val left = dao.intakeOf(noteId).filter { it.state == Intake.FAILED }.toMutableList()
-        val picked = withContext(Dispatchers.IO) { uris.map { it to files.info(it)?.first } }.toMutableList()
+        val picked = uris.map { it to nameOf(it) }.toMutableList()
         fun put(i: Intake, u: Uri) = i.id to u
         val plan = ArrayList<Pair<String, Uri>>()
         picked.toList().forEach { p -> left.firstOrNull { it.name != null && it.name == p.second }?.let { plan += put(it, p.first); left -= it; picked -= p } }
@@ -795,3 +840,5 @@ class Repo(private val db: Db, val files: FileStore, private val onChange: suspe
             }
     }
 }
+
+private const val DEAD = "Nơi chứa tệp không phản hồi. Kiểm tra mạng nếu tệp nằm trên mây, hoặc tải tệp về máy rồi chọn lại."

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.CancellationSignal
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import vn.tomtom.nhonhanh.core.Magic
@@ -24,26 +25,27 @@ class FileStore(private val c: Context, root: File = c.filesDir, var free: () ->
     fun file(sha: String) = File(blobs, sha)
 
     /** Tên và kích thước do app gửi khai, nếu có. */
-    fun info(uri: Uri): Pair<String?, Long?>? = runCatching {
-        c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+    fun info(uri: Uri, stop: CancellationSignal? = null): Pair<String?, Long?>? = runCatching {
+        c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null, stop)?.use {
             if (!it.moveToFirst()) null else (if (it.isNull(0)) null else it.getString(0)) to (if (it.isNull(1)) null else it.getLong(1))
         }
     }.getOrNull()
 
-    fun read(uri: Uri): Imported {
+    /** beat được gọi mỗi khi có thêm dữ liệu, để nơi gọi biết nguồn còn sống. */
+    fun read(uri: Uri, stop: CancellationSignal? = null, beat: () -> Unit = {}): Imported {
         // Không cho app khác đẩy đường dẫn trỏ vào chính vùng dữ liệu riêng của Nhớ Nhanh.
         if (uri.scheme != "content") throw IOException("Nguồn tệp không được hỗ trợ")
-        val i = info(uri)
+        val i = info(uri, stop); beat()
         val name = i?.first ?: "tệp"
         val declaredSize = i?.second ?: -1L
         if (declaredSize > MAX) throw IOException("Tệp lớn hơn 500 MB")
-        val input = (try { c.contentResolver.openInputStream(uri) } catch (e: SecurityException) { throw IOException("App gửi không cho đọc tệp này nữa") }) ?: throw IOException("Không mở được tệp")
-        return take(input, name.substringAfterLast('/').take(120), c.contentResolver.getType(uri), declaredSize)
+        val input = (try { c.contentResolver.openAssetFileDescriptor(uri, "r", stop)?.createInputStream() } catch (e: SecurityException) { throw IOException("App gửi không cho đọc tệp này nữa") }) ?: throw IOException("Không mở được tệp")
+        return take(input, name.substringAfterLast('/').take(120), c.contentResolver.getType(uri), declaredSize, beat)
     }
 
     fun readLocal(f: File, name: String, mime: String): Imported = take(f.inputStream(), name, mime, f.length())
 
-    private fun take(input: java.io.InputStream, name: String, declared: String?, declaredSize: Long): Imported {
+    private fun take(input: java.io.InputStream, name: String, declared: String?, declaredSize: Long, beat: () -> Unit = {}): Imported {
         if (maxOf(declaredSize, 0) + RESERVE > free()) { input.close(); throw IOException("Máy không đủ dung lượng trống") }
         val out = File.createTempFile("nhap", null, tmp)
         try {
@@ -57,6 +59,7 @@ class FileStore(private val c: Context, root: File = c.filesDir, var free: () ->
                     while (true) {
                         val n = i.read(buf)
                         if (n < 0) break
+                        beat()
                         for (k in 0 until n) { if (headLen >= head.size) break; head[headLen++] = buf[k] }
                         size += n
                         if (size > MAX) throw IOException("Tệp lớn hơn 500 MB")

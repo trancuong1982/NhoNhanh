@@ -34,8 +34,11 @@ jobs:
           NN_VC=499 NN_VN=0.3.9 gradle assembleRelease --no-daemon -q && cp $O ra/xua.apk
           # Cùng cách đó nhưng từ đúng mã 0.4.2, để đi trọn đường: bấm Cập nhật, tải, cài đè bản đang công khai.
           git worktree add /tmp/cu v0.4.2; ( cd /tmp/cu; NN_VC=499 NN_VN=0.3.9 gradle assembleRelease --no-daemon -q ) && cp /tmp/cu/$O ra/xua42.apk
+          # Các bản công khai trước đây đã gỡ khỏi trang phát hành: dựng lại từ đúng mã, ký cùng khóa, để vẫn thử được cài đè.
+          ( cd /tmp/cu; NN_VC=505 gradle assembleRelease --no-daemon -q ) && cp /tmp/cu/$O ra/cu42.apk
+          git worktree add /tmp/cu61 v0.6.1; ( cd /tmp/cu61; NN_VC=512 gradle assembleRelease --no-daemon -q ) && cp /tmp/cu61/$O ra/cu61.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
-          for i in 1 2 xua xua42; do
+          for i in 1 2 xua xua42 cu42 cu61; do
             C=$(${BT}apksigner verify --print-certs ra/$i.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1); [ "$C" = "$(cat tools/van-tay-chinh.txt)" ] || { echo "::error::Sai khóa: $C"; exit 1; }
             B=$(${BT}aapt2 dump badging ra/$i.apk); echo "$B" | head -1
             echo "$B" | grep -q "name='vn.tomtom.nhonhanh' " || { echo "::error::Sai mã app"; exit 1; }
@@ -49,49 +52,27 @@ jobs:
           json.dump(dict(package='vn.tomtom.nhonhanh',versionName=e['VN'],versionCode=int(e['VC']),commit=e['GITHUB_SHA'],run=e['GITHUB_RUN_ID'],sha256=hashlib.sha256(d).hexdigest(),size=len(d),cert=e['CERT'],permissions=open('tools/quyen.txt').read().split()),open('ra/nguon-goc.json','w'),indent=1)
           PY
           cat ra/nguon-goc.json
+      - name: Bản thử cùng mã, để thử chuyển dữ liệu sang bản chính
+        env:
+          B64: ${{ secrets.NN_THU_KEYSTORE_B64 }}
+          MK: ${{ secrets.NN_THU_PASS }}
+        run: |
+          umask 077; K=$RUNNER_TEMP/thu.p12; trap 'rm -f $K' EXIT; echo "$B64" | base64 -d > $K
+          export NN_THU_KEYSTORE=$K NN_THU_PASS="$MK" NN_THU_ALIAS=$(keytool -list -keystore $K -storepass:env MK -storetype PKCS12 | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          gradle assembleThu --no-daemon -q && cp app/build/outputs/apk/thu/app-thu.apk ra/thu.apk
       - uses: actions/upload-artifact@v4
         with: { name: ban-chinh, path: ra, retention-days: 3 }
-  lay-ban-thu:
-    # Đúng APK thu.101 đã giao cho người dùng. Bản nháp chỉ đọc được bằng quyền ghi, nên quyền đó chỉ có ở bước tải này.
+  lay-ban-cong-khai:
+    # Đúng APK đang công khai, tải không cần đăng nhập, như người dùng.
     runs-on: ubuntu-latest
-    permissions: { contents: write }
-    env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
     steps:
       - run: |
-          gh release download thu/0.4.0-rc2-thu.101 -p '*.apk' -O thu.apk
-          echo "fe86cddeecfe62d7d8a1d34db1990b9ced0f36d148a51394c924ed960d4ddf79  thu.apk" | sha256sum -c
-          # Bản 0.5.0 chính thức đã giao: cài đè từ đúng tệp này.
-          gh release download v0.5.0 -p '*.apk' -O cu.apk
-          echo "5caef57f81b5ffca87dd0fa911607f1716de439e2b8962a77dc0bb0d5a65dca8  cu.apk" | sha256sum -c
-          gh release download v0.4.0 -p '*.apk' -O cu40.apk
-          echo "5eb829745dcbd61fe7194ad1577b6504d4bee1fc52d42ea3ea9241efac894316  cu40.apk" | sha256sum -c
-          # Bản ứng viên trước, đã giao để nghiệm thu.
-          gh release download v0.6.0-rc1 -p '*.apk' -O curc.apk
-          echo "8c41f8c73a0744d439f024a2174c77292206e5f894312e7f8b8b00038eeb3152  curc.apk" | sha256sum -c
-          gh release download v0.6.0-rc2 -p '*.apk' -O curc2.apk
-          echo "422b4dfbb90647cfe24e86259be146b9f72cc701fe0a7fd0e5e82acc92c1de5a  curc2.apk" | sha256sum -c
-          gh release download v0.6.0-rc3 -p '*.apk' -O curc3.apk
-          echo "fff271b74de52ef70889d3d97bcce7570e2153220345459072c3fc9b63a409bb  curc3.apk" | sha256sum -c
-          # Bản 0.6.0 đã giao, chưa công khai.
-          gh release download v0.6.0 -p '*.apk' -O cu60.apk
-          echo "962e1682aa691e3ac0b826c8f2479d8753f569c93834d3555a430eceb9749f9e  cu60.apk" | sha256sum -c
-          # Các bản đã công khai trước đó.
-          gh release download v0.6.2-rc1 -p '*.apk' -O cu62rc.apk
-          echo "77f456770af2bc2ce81a03cbfef95b41fb8b646610ab2e10eac05189ae394ffe  cu62rc.apk" | sha256sum -c
-          gh release download v0.6.3-rc2 -p '*.apk' -O cu63rc2.apk
-          echo "c00e129a337ccf6f03f88b9ab7c0bcab7e8b5875605d42e97320ec5d56b9318e  cu63rc2.apk" | sha256sum -c
-          gh release download v0.6.3-rc1 -p '*.apk' -O cu63rc.apk
-          echo "f77372e18190d71e3dbbaff8f0a9d686d5c9e7fc4b75d929318b3ae192351725  cu63rc.apk" | sha256sum -c
-          gh release download v0.6.1 -p '*.apk' -O cu61.apk
-          echo "34e833b804ab0b634db76dcc321606f326433aa4dc6da684123d1aa27781a57a  cu61.apk" | sha256sum -c
-          gh release download v0.4.2 -p '*.apk' -O cu42.apk
-          echo "9176c932cb8b1ef7e2e59e3c95b4f6b1bf56e5843b9b132f78f4c8f07112b250  cu42.apk" | sha256sum -c
-          # Bản Stable mới nhất, lấy không cần đăng nhập, như người dùng.
-          gh api repos/$GH_REPO/releases/latest --jq '.tag_name' | tee the.txt; T=$(cat the.txt); curl -fsSL -o stable.apk https://github.com/$GH_REPO/releases/download/$T/NhoNhanh-${T#v}.apk; sha256sum stable.apk
+          R=https://github.com/$GITHUB_REPOSITORY/releases; T=$(curl -fsSLI -o /dev/null -w '%{url_effective}' $R/latest); T=${T##*/}; echo "$T" | tee the.txt
+          curl -fsSL -o stable.apk $R/download/$T/NhoNhanh-${T#v}.apk; sha256sum stable.apk
       - uses: actions/upload-artifact@v4
-        with: { name: ban-thu, path: '*.*', retention-days: 3 }
+        with: { name: ban-stable, path: '*.*', retention-days: 3 }
   thu:
-    needs: [build, lay-ban-thu]
+    needs: [build, lay-ban-cong-khai]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -99,37 +80,24 @@ jobs:
         include:
           - { ten: chuyen-ban, lenh: 'python3 tools/thu-chuyen.py ra/thu.apk ra/1.apk' }
           - { ten: chuoi-day-du, lenh: 'python3 tools/thu-thao-tac.py ra/1.apk && python3 tools/thu-ban-ky.py ra/1.apk ra/2.apk' }
-          - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/cu.apk ra/1.apk' }
+          - { ten: cai-de-ban-da-phat-hanh, lenh: 'python3 tools/thu-cap-nhat.py ra/1.apk && python3 tools/thu-ban-ky.py ra/stable.apk ra/1.apk' }
           - { ten: cap-nhat-that, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua42.apk ra/stable.apk ra/the.txt' }
           - { ten: cap-nhat-ma-moi, lenh: 'python3 tools/thu-cap-nhat-that.py ra/xua.apk ra/stable.apk ra/the.txt chi-tai' }
-          - { ten: nang-cap-du-lieu, lenh: 'python3 tools/thu-nang-cap.py ra/cu.apk ra/1.apk' }
-          - { ten: nang-cap-tu-040, lenh: 'python3 tools/thu-nang-cap.py ra/cu40.apk ra/1.apk' }
+          - { ten: them-tep, lenh: 'python3 tools/thu-them-tep.py ra/stable.apk ra/1.apk' }
+          - { ten: nang-cap-tu-stable, lenh: 'python3 tools/thu-nang-cap.py ra/stable.apk ra/1.apk' }
           - { ten: nang-cap-tu-042, lenh: 'python3 tools/thu-nang-cap.py ra/cu42.apk ra/1.apk' }
-          - { ten: nang-cap-tu-rc1, lenh: 'python3 tools/thu-nang-cap.py ra/curc.apk ra/1.apk' }
-          - { ten: nang-cap-tu-rc2, lenh: 'python3 tools/thu-nang-cap.py ra/curc2.apk ra/1.apk' }
-          - { ten: nang-cap-tu-rc3, lenh: 'python3 tools/thu-nang-cap.py ra/curc3.apk ra/1.apk' }
-          - { ten: tam, lenh: 'python3 tools/thu-tam.py ra/curc3.apk ra/1.apk' }
-          - { ten: nang-cap-tu-060, lenh: 'python3 tools/thu-nang-cap.py ra/cu60.apk ra/1.apk' }
           - { ten: nang-cap-tu-061, lenh: 'python3 tools/thu-nang-cap.py ra/cu61.apk ra/1.apk' }
-          - { ten: nang-cap-tu-062rc1, lenh: 'python3 tools/thu-nang-cap.py ra/cu62rc.apk ra/1.apk' }
-          - { ten: nang-cap-tu-062, lenh: 'python3 tools/thu-nang-cap.py ra/stable.apk ra/1.apk' }
-          - { ten: chup-mau, lenh: 'python3 tools/chup-mau.py ra/stable.apk ra/1.apk' }
-          - { ten: widget-tu-062, lenh: 'python3 tools/thu-widget.py ra/stable.apk ra/1.apk' }
-          - { ten: icon, lenh: 'python3 tools/thu-icon.py ra/stable.apk ra/1.apk' }
-          - { ten: nang-cap-tu-063rc1, lenh: 'python3 tools/thu-nang-cap.py ra/cu63rc.apk ra/1.apk' }
-          - { ten: nang-cap-tu-063rc2, lenh: 'python3 tools/thu-nang-cap.py ra/cu63rc2.apk ra/1.apk' }
-          - { ten: widget-tu-063rc1, lenh: 'python3 tools/thu-widget.py ra/cu63rc.apk ra/1.apk' }
-          - { ten: kho-man, lenh: 'python3 tools/thu-man.py ra/1.apk' }
+          - { ten: widget-tu-stable, lenh: 'python3 tools/thu-widget.py ra/stable.apk ra/1.apk' }
           - { ten: widget-tu-061, lenh: 'python3 tools/thu-widget.py ra/cu61.apk ra/1.apk' }
+          - { ten: tam, lenh: 'python3 tools/thu-tam.py ra/stable.apk ra/1.apk' }
+          - { ten: ho-so, lenh: 'python3 tools/thu-ho-so.py ra/stable.apk ra/1.apk' }
+          - { ten: khoa, lenh: 'python3 tools/thu-khoa.py ra/stable.apk ra/1.apk' }
+          - { ten: kho-man, lenh: 'python3 tools/thu-man.py ra/1.apk' }
           - { ten: tim, lenh: 'python3 tools/thu-tim.py ra/1.apk' }
           - { ten: luu-loi, lenh: 'python3 tools/thu-luu-loi.py ra/1.apk' }
-          - { ten: ho-so-tu-050, lenh: 'python3 tools/thu-ho-so.py ra/cu.apk ra/1.apk' }
-          - { ten: ho-so-tu-rc1, lenh: 'python3 tools/thu-ho-so.py ra/curc.apk ra/1.apk' }
           - { ten: ngay, lenh: 'python3 tools/thu-ngay.py ra/1.apk' }
           - { ten: pdf-nguoi-moi, lenh: 'python3 tools/thu-pdf.py ra/1.apk' }
           - { ten: chup-man, lenh: 'python3 tools/chup-man.py ra/1.apk' }
-          - { ten: widget, lenh: 'python3 tools/thu-widget.py ra/cu.apk ra/1.apk' }
-          - { ten: khoa, lenh: 'python3 tools/thu-khoa.py ra/cu.apk ra/1.apk' }
           - { ten: talkback, lenh: 'python3 tools/thu-talkback.py ra/1.apk' }
     steps:
       - uses: actions/checkout@v5
@@ -148,8 +116,8 @@ jobs:
           target: google_apis
           profile: pixel_4
           script: ${{ matrix.lenh }}; R=$?; adb pull /sdcard/nnky || true; exit $R
-      - if: ${{ always() && contains(fromJSON('["icon", "chup-man", "chup-mau", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim", "kho-man"]'), matrix.ten) }}
-        run: python3 tools/anh-ra-log.py nnky 'ic-*.png' 'c[0-9]-*.png' 'mau-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'mh-*.png' 'loi.png' || true
+      - if: ${{ always() && contains(fromJSON('["them-tep", "chup-man", "chup-mau", "pdf-nguoi-moi", "ho-so-tu-rc1", "ngay", "chuoi-day-du", "luu-loi", "tam", "tim", "kho-man"]'), matrix.ten) }}
+        run: python3 tools/anh-ra-log.py nnky 'tep-*.png' 'c[0-9]-*.png' 'mau-*.png' 'anh-truoc-khi-luu.png' 'pdf-*.png' 'hs-*.png' 'ng-*.png' 'tt-[567]*.png' 'll-*.png' 'gt-*.png' 'tk-*.png' 'mh-*.png' 'loi.png' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.ten }}', path: nnky }

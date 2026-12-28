@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -94,9 +95,12 @@ internal fun Settings(app: App, go: (String) -> Unit, back: () -> Unit) {
         Panel { Line(Ic.bulb, Hue.AMBER, "Xem lại hướng dẫn", "Cách lưu, cách tìm và cách nhận từ app khác", Modifier.clickable { go("guide") }) { Chevron() } }
         Head("Giới thiệu")
         Panel {
-            Line(Ic.info, Hue.SLATE, "Nhớ Nhanh ${BuildConfig.VERSION_NAME}", "Mã bản ${BuildConfig.COMMIT}. Tác giả: Tom Tom.\nMọi thứ nằm trong máy này, kể cả việc đọc chữ trong ảnh. App chỉ dùng Internet khi bạn bấm Kiểm tra bản mới, và không gửi nội dung nào của bạn.")
-            Split()
-            Line(Ic.link, Hue.SLATE, "Mở trang tải", "Xem mọi bản đã phát hành trên GitHub", Modifier.clickable { openLink(ctx, Update.PAGE) }) { Chevron() }
+            // Nhiều người tìm chỗ cập nhật ngay dưới số phiên bản, nên chạm dòng này cũng kiểm tra được.
+            val st by app.update.state.collectAsState(); val fresh by app.update.found.collectAsState(); var asked by rememberSaveable { mutableStateOf(false) }
+            if (asked) fresh?.let { n -> Column(Modifier.padding(16.dp)) { UpdateCard(n) } }
+            val now = if (!asked) "Chạm để kiểm tra bản mới" else when (val s = st) { Update.State.Busy -> "Đang kiểm tra…"; Update.State.Latest -> "Đây là bản mới nhất"; is Update.State.Failed -> s.why; Update.State.Idle -> fresh?.let { "Có bản ${it.name}, cập nhật ở ngay trên" } ?: "Chạm để kiểm tra bản mới" }
+            Line(Ic.info, Hue.SLATE, "Nhớ Nhanh ${BuildConfig.VERSION_NAME}", now.trimEnd('.') + ".\nMã bản ${BuildConfig.COMMIT}. Tác giả: Tom Tom.\nMọi thứ nằm trong máy này, kể cả việc đọc chữ trong ảnh. App chỉ dùng Internet khi bạn bấm Kiểm tra bản mới, và không gửi nội dung nào của bạn.",
+                Modifier.clickable(enabled = st != Update.State.Busy, onClickLabel = "Kiểm tra bản mới") { asked = true; app.update.check() }.semantics { liveRegion = LiveRegionMode.Polite }) { if (asked && st == Update.State.Busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp) else Chevron() }
         }
     }
 }

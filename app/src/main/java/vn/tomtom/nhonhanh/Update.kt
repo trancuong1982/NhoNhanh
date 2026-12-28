@@ -61,14 +61,14 @@ class Update(c: Context, private val scope: CoroutineScope, private val ask: () 
          */
         fun parse(s: String): New {
             val j = runCatching { JSONObject(s) }.getOrNull() ?: throw Odd("Trang tải trả lời không đúng dạng. Thử lại sau.")
-            val name = Ver.ofTag(j.optString("tag_name")) ?: throw Odd("Không đọc được số phiên bản mới nhất. Thử lại sau hoặc bấm Mở trang tải.")
+            val name = Ver.ofTag(j.optString("tag_name")) ?: throw Odd("Không đọc được số phiên bản mới nhất. Thử lại sau.")
             if (j.optBoolean("draft") || j.optBoolean("prerelease")) throw Odd("Bản mới nhất chưa phát hành chính thức. Thử lại sau.")
             val l = j.optJSONArray("assets")
             for (i in 0 until (l?.length() ?: 0)) {
                 val a = l!!.optJSONObject(i) ?: continue
                 if (a.optString("browser_download_url") == link(name) && a.optString("state", "uploaded") == "uploaded") return New(name, link(name), a.optLong("size"))
             }
-            throw Odd("Bản $name chưa có đúng tệp cài. Thử lại sau hoặc bấm Mở trang tải.")
+            throw Odd("Bản $name chưa có đúng tệp cài. Thử lại sau.")
         }
 
         private fun fetch(): String {

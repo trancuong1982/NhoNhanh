@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Nơi chứa tệp giả, chạy ở tiến trình riêng: có tệp trả lời ngay, có tệp không bao giờ trả lời. Chỉ nằm trong gói thử. -->
+    <application><provider android:name="vn.tomtom.nhonhanh.NguonTreo" android:authorities="vn.tomtom.nhonhanh.nguontreo" android:exported="true" /></application>
+</manifest>

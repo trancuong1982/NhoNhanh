@@ -243,7 +243,7 @@ fun BackupScreen(app: App, back: () -> Unit) {
     target?.let { t ->
         PasswordDialog("Nhập lại mật khẩu", true, { target = null; app.backupJob.abandon(Uri.parse(t)) }, "App đã bị đóng và mở lại trong lúc bạn chọn nơi lưu, nên mật khẩu không còn. Chưa có gì được ghi ra tệp.") { target = null; app.backupJob.save(Uri.parse(t), it) }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) app.backupJob.load(u, null) }
+    val pick = rememberPicker(false) { app.backupJob.load(it.first(), null) }
     val name = "NhoNhanh-" + SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(Date()) + ".nnbk"
     val busy = st as? Bk.Busy
     BackHandler { back() }
@@ -271,7 +271,8 @@ fun BackupScreen(app: App, back: () -> Unit) {
             Button({ ask = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Sao lưu có mật khẩu") }
             TextButton({ plain = true }, enabled = busy == null) { Text("Sao lưu không mật khẩu") }
             HorizontalDivider()
-            OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Khôi phục từ tệp") }
+            OutlinedButton({ pick.open() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), enabled = busy == null) { Text("Khôi phục từ tệp") }
+            PickNote(pick, busy == null)
             if (app.backup.canUndo) {
                 Notice("Còn giữ sổ trước lần đổi gần nhất, có ${app.backup.swap.previousNotes} ghi nhớ.", action = "Quay lại") { if (busy == null) undo = true }
                 TextButton({ forget = true }, enabled = busy == null) { Text("Xóa dữ liệu cũ đó để lấy lại dung lượng") }

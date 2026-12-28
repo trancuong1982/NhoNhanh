@@ -109,9 +109,10 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         camera?.let { if (ok) app.import(id, listOf(Uri.parse(it))) }
         camera = null
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { app.import(id, it) }
-    val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) app.import(id, listOf(u)) }
-    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { app.import(id, it) }
+    val gallery = rememberOpening()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { gallery.end(); if (it.isNotEmpty()) app.import(id, it) }
+    val single = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> gallery.end(); if (u != null) app.import(id, listOf(u)) }
+    val docs = rememberPicker { app.import(id, it) }
     // Sắp thêm ảnh hay tệp thì hạ bàn phím, để lúc quay lại thấy ngay tệp vừa thêm.
     val focusing = androidx.compose.ui.platform.LocalFocusManager.current
     fun takePhoto() {
@@ -121,7 +122,11 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         camera = u.toString()
         runCatching { shoot.launch(u) }.onFailure { camera = null; toast(ctx, "Máy không có app chụp ảnh") }
     }
-    fun pickImages() { focusing.clearFocus(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val images = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+    /** Mở thư viện ảnh. Đang mở rồi thì bấm thêm không mở chồng; máy không có thì chuyển sang chọn tệp. */
+    fun openGallery(open: () -> Unit) { if (gallery.step == Opening.Step.WAIT) return; focusing.clearFocus(); gallery.begin(); if (runCatching(open).isFailure) { gallery.end(); docs.open() } }
+    fun pickImages() = openGallery { pick.launch(images) }
+    fun pickFiles() { focusing.clearFocus(); docs.open() }
 
     /** Chỉ đọc bộ nhớ tạm đúng lúc người dùng bấm Dán. */
     fun paste() {
@@ -151,7 +156,7 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
         loaded = true
         if (!started) {
             started = true
-            when (start) { "cam" -> takePhoto(); "image" -> pickImages(); "pic" -> single.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)); "talk" -> talking = true; "paste" -> { withTimeoutOrNull(2000) { snapshotFlow { window.isWindowFocused }.first { it } }; paste() }; "note" -> typing = true; "file" -> docs.launch(arrayOf("*/*")) }
+            when (start) { "cam" -> takePhoto(); "image" -> pickImages(); "pic" -> openGallery { single.launch(images) }; "talk" -> talking = true; "paste" -> { withTimeoutOrNull(2000) { snapshotFlow { window.isWindowFocused }.first { it } }; paste() }; "note" -> typing = true; "file" -> pickFiles() }
         }
     }
 
@@ -361,7 +366,8 @@ fun Editor(app: App, id: String, start: String = "", shared: Boolean = false, no
             // Sáu công cụ trong một khối: chữ thường thì một hàng, chữ lớn thì tự chia hàng.
             Tools(!lock, listOf(
                 Tool(Ic.paste, Hue.SLATE, "Dán") { paste() }, Tool(Ic.mic, Hue.INDIGO, "Nói thành chữ") { talking = true }, Tool(Ic.cam, Hue.BLUE, "Chụp ảnh") { takePhoto() }, Tool(Ic.image, Hue.BLUE, "Chọn ảnh") { pickImages() },
-                Tool(Ic.file, Hue.TEAL, "Thêm tệp") { focusing.clearFocus(); docs.launch(arrayOf("*/*")) }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
+                Tool(Ic.file, Hue.TEAL, "Thêm tệp") { pickFiles() }, Tool(Ic.check, Hue.GREEN, "Ô đánh dấu") { body = (if (body.isBlank() || body.endsWith("\n")) body else body + "\n") + Checks.OFF }))
+            PickNote(docs, !lock, gallery)
             val held by remember(id) { repo.dao.watchDossiersOf(id) }.collectAsState(emptyList())
             val folders by remember { repo.dao.folders() }.collectAsState(emptyList())
             // Mọi thứ không bắt buộc nằm sau một nút. Đã chọn gì thì tóm tắt ngay dưới nút, không cần mở ra.
@@ -460,8 +466,8 @@ fun Missing(app: App, noteId: String, intake: List<Intake>) {
     val failed = intake.filter { it.state == Intake.FAILED }
     if (failed.isEmpty()) return
     var target by rememberSaveable { mutableStateOf<String?>(null) }
-    val one = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> val i = target; if (u != null && i != null) app.scope.launch { app.repo.refill(i, u) } }
-    val many = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { u -> if (u.isNotEmpty()) app.scope.launch { app.repo.refillMany(noteId, u) } }
+    val one = rememberPicker(false) { u -> target?.let { i -> app.scope.launch { app.repo.refill(i, u.first()) } } }
+    val many = rememberPicker { u -> app.scope.launch { app.repo.refillMany(noteId, u) } }
     var drop by remember { mutableStateOf(false) }
     if (drop) Confirm("Bỏ ${failed.size} tệp thiếu?", "Ghi nhớ sẽ chỉ còn ${intake.size - failed.size} trên ${intake.size} tệp và không nhắc về phần thiếu nữa.", "Bỏ ${failed.size} tệp", { drop = false }) { drop = false; app.scope.launch { app.repo.giveUp(noteId) } }
     val done = intake.count { it.state == Intake.DONE }
@@ -474,13 +480,14 @@ fun Missing(app: App, noteId: String, intake: List<Intake>) {
                         Text((i.name ?: "Tệp thứ ${i.position + 1}") + (i.size?.let { " (${bytes(it)})" } ?: ""), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         i.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     }
-                    TextButton({ target = i.id; one.launch(arrayOf("*/*")) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)) { Text("Chọn lại") }
+                    TextButton({ target = i.id; one.open() }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)) { Text("Chọn lại") }
                 }
             }
             if (failed.size > 10) Text("và ${failed.size - 10} tệp khác")
+            PickNote(if (many.lost || many.opening.step != Opening.Step.NONE) many else one)
             FlowRow {
                 val c = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
-                if (failed.size > 1) TextButton({ many.launch(arrayOf("*/*")) }, colors = c) { Text("Chọn nhiều tệp") }
+                if (failed.size > 1) TextButton({ many.open() }, colors = c) { Text("Chọn nhiều tệp") }
                 TextButton({ app.scope.launch { app.repo.retryIntake(noteId) } }, colors = c) { Text("Thử lại") }
                 TextButton({ drop = true }, colors = c) { Text("Bỏ phần thiếu") }
             }
